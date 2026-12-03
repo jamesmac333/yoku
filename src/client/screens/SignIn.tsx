@@ -91,6 +91,10 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
         <p className="m-0 max-w-[270px] text-[17px] font-semibold leading-snug text-quiet">
           Pop through a better day. Habits earn points, chores earn pocket money.
         </p>
+        <p className="m-0 max-w-[320px] text-sm font-medium leading-relaxed text-quiet">
+          Yoku turns your day into a blister pack: each habit or chore is a pill you pop when it's done. Habits earn points toward an
+          optional daily goal, and household chores earn pocket money you pay yourself on payday. No streaks, no guilt.
+        </p>
       </div>
       <div className="flex flex-col items-center gap-3 pt-10">
         <div ref={buttonRef} className="flex min-h-[44px] w-full justify-center" aria-busy={busy} />
@@ -102,7 +106,8 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
         )}
         {error && <p role="alert" className="m-0 text-center text-sm font-bold text-[#B4235A]">{error}</p>}
         <p className="m-0 text-center text-xs font-semibold leading-relaxed text-quiet">
-          We only use your name and email. No passwords, no ads, no selling your data.
+          We only use your name and email. No passwords, no ads, no selling your data.{" "}
+          <a href="/privacy" className="font-extrabold text-ink">Privacy and terms</a>
         </p>
       </div>
     </main>

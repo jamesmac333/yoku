@@ -3,6 +3,7 @@ import { LEVELS, type Me, type PayFrequency, type Settings as S } from "../../sh
 import { addDays, appDate } from "../../shared/rules.ts";
 import { api } from "../api.ts";
 import { Sheet } from "../components/Sheet.tsx";
+import { canTapFeel } from "../today/feel.ts";
 import { Chip, FIELD, PrimaryButton, TextButton } from "../components/ui.tsx";
 
 function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
@@ -163,7 +164,9 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
 
       <Section title="Feel">
         <Row label="Pop sound"><Switch label="Pop sound" on={s.sound} onChange={(v) => save({ sound: v })} /></Row>
-        <Row label="Vibration" sub="On phones that support it"><Switch label="Vibration" on={s.haptics} onChange={(v) => save({ haptics: v })} /></Row>
+        {canTapFeel() && (
+          <Row label="Tap feel" sub="A light tap when you pop (iPhone needs iOS 18)"><Switch label="Tap feel" on={s.haptics} onChange={(v) => save({ haptics: v })} /></Row>
+        )}
         <Row label="Reduce motion" sub="Calmer pops and no flip"><Switch label="Reduce motion" on={s.reducedMotion} onChange={(v) => save({ reducedMotion: v })} /></Row>
       </Section>
 
@@ -180,6 +183,7 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
       </Section>
       {resetting && <StartOverSheet onClose={() => setResetting(false)} onDone={onChanged} />}
 
+      <a href="/privacy" className="text-center text-[13px] font-extrabold text-ink">Privacy and terms</a>
       <button type="button" onClick={async () => { await api.signOut(); onSignedOut(); }}
         className="rounded-[18px] border-[1.5px] border-line bg-white p-4 text-base font-extrabold text-ink">Sign out</button>
     </main>
