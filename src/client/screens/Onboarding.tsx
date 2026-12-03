@@ -223,12 +223,12 @@ function FrequencyPicker({ value, onChange, day, onDay }: { value: Frequency; on
   );
 }
 
-function StepComposer({ theme, onAdd, onCancel }: { theme: ThemeDraft; onAdd: (s: StepInput) => void; onCancel?: () => void }) {
+function StepComposer({ theme, onAdd, onCancel, initial }: { theme: ThemeDraft; onAdd: (s: StepInput) => void; onCancel?: () => void; initial?: StepInput }) {
   const ideas = ideasFor(theme.name);
-  const [name, setName] = useState("");
-  const [level, setLevel] = useState<Level>(0);
-  const [frequency, setFrequency] = useState<Frequency>("daily");
-  const [day, setDay] = useState<Weekday | null>(null);
+  const [name, setName] = useState(initial?.name ?? "");
+  const [level, setLevel] = useState<Level>(initial?.level ?? 0);
+  const [frequency, setFrequency] = useState<Frequency>(initial?.frequency ?? "daily");
+  const [day, setDay] = useState<Weekday | null>(initial?.preferredDay ?? null);
   const submit = () => {
     if (!name.trim()) return;
     onAdd({ name: name.trim().replace(/\s+/g, " ").slice(0, 80), level, frequency, preferredDay: frequency === "daily" || frequency === "adhoc" ? null : day });
@@ -237,7 +237,7 @@ function StepComposer({ theme, onAdd, onCancel }: { theme: ThemeDraft; onAdd: (s
   };
   return (
     <form className="flex flex-col gap-2.5 rounded-2xl border-[1.5px] border-ink bg-white p-3.5" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      <input value={name} onChange={(e) => setName(e.target.value)} placeholder={`e.g. ${ideas[0]?.name.toLowerCase() ?? "5-minute practice"}`} aria-label={`A small step for ${theme.name}`}
+      <input autoFocus={!!initial} value={name} onChange={(e) => setName(e.target.value)} placeholder={`e.g. ${ideas[0]?.name.toLowerCase() ?? "5-minute practice"}`} aria-label={`A small step for ${theme.name}`}
         maxLength={80} className="border-0 p-0 text-[15px] font-extrabold text-ink outline-none placeholder:font-semibold placeholder:text-[#A19DB0]" />
       <LevelPicker value={level} onChange={setLevel} colour={theme.colour} />
       <FrequencyPicker value={frequency} onChange={setFrequency} day={day} onDay={setDay} />
@@ -257,13 +257,16 @@ function StepComposer({ theme, onAdd, onCancel }: { theme: ThemeDraft; onAdd: (s
 function Steps({ themes, setThemes }: { themes: ThemeDraft[]; setThemes: (t: ThemeDraft[]) => void }) {
   const [composing, setComposing] = useState<string | null>(null);
   const [ideasOpen, setIdeasOpen] = useState<string | null>(null);
+  // An idea tapped from the bank, waiting in the step box to be edited and added
+  const [draft, setDraft] = useState<{ theme: string; step: StepInput; key: number } | null>(null);
   const update = (t: ThemeDraft, steps: StepInput[]) => setThemes(themes.map((x) => (x === t ? { ...x, steps } : x)));
   return (
     <>
       <Heading title="Small steps" sub="Write your own first. Small enough to do on a tired day." />
       {themes.map((t) => {
         const ideas = ideasFor(t.name).filter((i) => !t.steps.some((s) => s.name === i.name));
-        const showComposer = t.steps.length === 0 || composing === t.name;
+        const showComposer = t.steps.length === 0 || composing === t.name || draft?.theme === t.name;
+        const initial = draft?.theme === t.name ? draft.step : undefined;
         return (
           <Card key={t.name}>
             <div className="flex items-center gap-2.5"><Dot colour={t.colour} /><h2 className="m-0 text-[17px] font-extrabold">{t.name}</h2></div>
@@ -279,7 +282,9 @@ function Steps({ themes, setThemes }: { themes: ThemeDraft[]; setThemes: (t: The
               </div>
             ))}
             {showComposer && (
-              <StepComposer theme={t} onAdd={(s) => { update(t, [...t.steps, s]); setComposing(null); }} onCancel={t.steps.length ? () => setComposing(null) : undefined} />
+              <StepComposer key={draft?.theme === t.name ? draft.key : "blank"} theme={t} initial={initial}
+                onAdd={(s) => { update(t, [...t.steps, s]); setComposing(null); setDraft(null); }}
+                onCancel={t.steps.length || initial ? () => { setComposing(null); setDraft(null); } : undefined} />
             )}
             <div className="flex items-center justify-between pt-0.5">
               {!showComposer ? <TextButton onClick={() => setComposing(t.name)}>+ Another step</TextButton> : <span />}
@@ -291,8 +296,9 @@ function Steps({ themes, setThemes }: { themes: ThemeDraft[]; setThemes: (t: The
             </div>
             {ideasOpen === t.name && (
               <div className="flex flex-wrap gap-2">
+                <span className="w-full text-xs font-semibold text-quiet">Tap one to put it in the box above, then make it yours.</span>
                 {ideas.map((i: BankTask) => (
-                  <Chip key={i.name} small onClick={() => update(t, [...t.steps, { name: i.name, level: i.level, frequency: i.frequency, preferredDay: null }])}>+ {i.name}</Chip>
+                  <Chip key={i.name} small onClick={() => setDraft({ theme: t.name, step: { name: i.name, level: i.level, frequency: i.frequency, preferredDay: null }, key: Date.now() })}>{i.name}</Chip>
                 ))}
               </div>
             )}
@@ -307,13 +313,22 @@ function Steps({ themes, setThemes }: { themes: ThemeDraft[]; setThemes: (t: The
 
 function Chores({ chores, setChores }: { chores: ChoreDraft[]; setChores: (c: ChoreDraft[]) => void }) {
   const [adding, setAdding] = useState<string | null>(null);
+  // The chore just picked, asking how hard it is for you
+  const [asking, setAsking] = useState<string | null>(null);
   const [custom, setCustom] = useState("");
   const [customLevel, setCustomLevel] = useState<Level>(0);
   const [customFreq, setCustomFreq] = useState<Frequency>("weekly");
   const picked = (name: string) => chores.some((c) => c.name === name);
-  const toggle = (b: BankTask) =>
-    setChores(picked(b.name) ? chores.filter((c) => c.name !== b.name)
-      : [...chores, { name: b.name, level: b.level, frequency: b.frequency, preferredDay: null, category: b.category, colour: CATEGORY_COLOUR[b.category] }]);
+  const toggle = (b: BankTask) => {
+    if (picked(b.name)) {
+      setChores(chores.filter((c) => c.name !== b.name));
+      if (asking === b.name) setAsking(null);
+    } else {
+      setChores([...chores, { name: b.name, level: b.level, frequency: b.frequency, preferredDay: null, category: b.category, colour: CATEGORY_COLOUR[b.category] }]);
+      setAsking(b.name);
+    }
+  };
+  const setLevel = (name: string, level: Level) => setChores(chores.map((c) => (c.name === name ? { ...c, level } : c)));
   const addCustom = (category: string) => {
     const name = custom.trim().replace(/\s+/g, " ").slice(0, 80);
     if (!name || picked(name)) return;
@@ -323,7 +338,7 @@ function Chores({ chores, setChores }: { chores: ChoreDraft[]; setChores: (c: Ch
   const customs = chores.filter((c) => !CHORE_BANK.some((b) => b.name === c.name));
   return (
     <>
-      <Heading title="Pick your chores" sub="Tap the ones you do. Sensible difficulty and frequency are set for you." />
+      <Heading title="Pick your chores" sub="Tap the ones you do, then say how hard each one is for you." />
       {[...CHORE_CATEGORIES, "Other chores"].map((cat) => {
         const bank = CHORE_BANK.filter((b) => b.category === cat);
         const mine = customs.filter((c) => c.category === cat);
@@ -343,6 +358,17 @@ function Chores({ chores, setChores }: { chores: ChoreDraft[]; setChores: (c: Ch
               {mine.map((m) => <Chip key={m.name} colour={colour} on onClick={() => setChores(chores.filter((c) => c !== m))}>{m.name}</Chip>)}
               {adding !== cat && <TextButton quiet onClick={() => { setAdding(cat); setCustom(""); }}>+ Add your own</TextButton>}
             </div>
+            {(() => {
+              const c = chores.find((x) => x.name === asking && x.category === cat);
+              if (!c) return null;
+              return (
+                <div role="group" aria-label={`How hard is ${c.name} for you?`} className="flex flex-col gap-2.5 rounded-2xl border-[1.5px] border-ink bg-white p-3.5">
+                  <span className="text-sm font-extrabold">How hard is “{c.name}” for you?</span>
+                  <LevelPicker value={c.level} onChange={(l) => { setLevel(c.name, l); setAsking(null); }} colour={colour} />
+                  <div className="flex justify-end"><TextButton quiet onClick={() => setAsking(null)}>Keep {LEVELS[c.level]}</TextButton></div>
+                </div>
+              );
+            })()}
             {adding === cat && (
               <form className="flex flex-col gap-2.5 rounded-2xl border-[1.5px] border-ink bg-white p-3.5" onSubmit={(e) => { e.preventDefault(); addCustom(cat); }}>
                 <input autoFocus value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="e.g. give the cat her medicine" aria-label={`Your own ${cat} chore`}

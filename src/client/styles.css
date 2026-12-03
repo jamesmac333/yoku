@@ -47,6 +47,11 @@ body {
     repeating-linear-gradient(-45deg, rgba(50,52,66,.16) 0 1px, transparent 1px 4px);
 }
 
+/* iPhones zoom into any text box under 16px; keep every form control at 16px on touch screens */
+@media (pointer: coarse) {
+  input, select, textarea { font-size: 16px !important; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }
