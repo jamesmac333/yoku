@@ -6,6 +6,7 @@ import { api, type AddItem } from "../api.ts";
 import { Sheet } from "../components/Sheet.tsx";
 import { PrimaryButton, TextButton } from "../components/ui.tsx";
 import { popFeel, prefersCalm } from "./feel.ts";
+import { FlipPack } from "./AllPopped.tsx";
 import { Pack } from "./Pack.tsx";
 import { GroupedOptions, TopOptions } from "./Options.tsx";
 import { EditTaskSheet, PickerSheet } from "./Sheets.tsx";
@@ -53,6 +54,12 @@ export function Today({ me, onSignedOut, onSettingsChanged }: { me: Me; onSigned
   const [bank, setBank] = useState<BankView | null>(null);
   const undoTimer = useRef<number | null>(null);
   const calm = prefersCalm(settings.reducedMotion);
+  // The all-popped flip: idle (face up), animate (play the turn once), shown (labelled back, no motion)
+  const [flip, setFlip] = useState<"idle" | "animate" | "shown">("idle");
+  const flipPending = useRef(false);
+  const celebratedKey = `yoku.celebrated.${me.user.id}`;
+  const celebrated = (date: string) => { try { return localStorage.getItem(celebratedKey) === date; } catch { return false; } };
+  const markCelebrated = (date: string) => { try { localStorage.setItem(celebratedKey, date); } catch { /* storage unavailable */ } };
 
   const refreshRecs = useCallback(() => api.recommendations().then(setRecs).catch(() => {}), []);
   const load = useCallback(async () => {
@@ -71,6 +78,16 @@ export function Today({ me, onSignedOut, onSettingsChanged }: { me: Me; onSigned
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [load]);
+
+  const isAllPopped = !!today && today.pack.items.length > 0 && today.pack.items.every((i) => i.completionId);
+  useEffect(() => {
+    if (!today) return;
+    if (!isAllPopped) { setFlip("idle"); return; }
+    if (flipPending.current || flip !== "idle") return;
+    // Opening the app on a finished day: show the label, and play the turn if it hasn't been seen today
+    setFlip(calm || celebrated(today.date) ? "shown" : "animate");
+    markCelebrated(today.date);
+  }, [today, isAllPopped]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const groupById = useMemo(() => new Map(groups.map((g) => [g.id, g])), [groups]);
   const colourOf = useCallback((item: PackItem): ColourKey => (item.oneOff ? "social" : groupById.get(item.groupId ?? "")?.colour ?? "organising"), [groupById]);
@@ -96,6 +113,12 @@ export function Today({ me, onSignedOut, onSettingsChanged }: { me: Me; onSigned
     setUndo({ id: item.id, name: item.name });
     if (undoTimer.current) window.clearTimeout(undoTimer.current);
     undoTimer.current = window.setTimeout(() => setUndo(null), UNDO_MS);
+    if (res.today.pack.items.length > 0 && res.today.pack.items.every((i) => i.completionId)) {
+      // Last pill: let the pop land, then turn the pack over
+      flipPending.current = true;
+      markCelebrated(res.today.date);
+      window.setTimeout(() => { flipPending.current = false; setFlip(calm ? "shown" : "animate"); }, 650);
+    }
     if (res.goalJustReached) {
       showToast({ title: "Daily goal reached", sub: res.today.pack.goalBonusCents > 0 ? `+${formatCents(res.today.pack.goalBonusCents)} bonus added` : undefined });
     }
@@ -115,6 +138,8 @@ export function Today({ me, onSignedOut, onSettingsChanged }: { me: Me; onSigned
     setToday(t);
     refreshRecs();
   };
+
+  const onFlipDone = useCallback(() => setFlip("shown"), []);
 
   if (error && !today) {
     return (
@@ -192,11 +217,22 @@ export function Today({ me, onSignedOut, onSettingsChanged }: { me: Me; onSigned
           <div className="w-full pt-1.5"><PrimaryButton onClick={() => setSheet({ kind: "add" })}>Fill my pack</PrimaryButton></div>
         </div>
       ) : (
-        <Pack items={items} colourOf={colourOf} justPopped={justPopped} highlight={sheet && "item" in sheet ? sheet.item.id : null}
-          onPop={pop} onHold={(item) => setSheet({ kind: "hold", item })} onAdd={() => setSheet({ kind: "add" })} />
+        <FlipPack flipped={allPopped && flip !== "idle"} animate={flip === "animate"} colourOf={colourOf}
+          onAnimated={onFlipDone}
+          summary={{ name: me.user.name, date: today.date, items, points: today.pointsToday, cents: settings.householdOn ? today.centsToday : null, goalReached: today.goalReached }}
+          front={<Pack items={items} colourOf={colourOf} justPopped={justPopped} highlight={sheet && "item" in sheet ? sheet.item.id : null}
+            onPop={pop} onHold={(item) => setSheet({ kind: "hold", item })} onAdd={() => setSheet({ kind: "add" })} />} />
       )}
 
-      {allPopped && <p className="m-0 text-center text-base font-extrabold">All popped. Lovely day.</p>}
+      {allPopped && (
+        <div className="flex flex-col items-center gap-2 pt-3">
+          <p className="m-0 text-center text-base font-extrabold">All popped. Lovely day.</p>
+          <div className="flex gap-4">
+            {flip === "shown" && !calm && <TextButton quiet onClick={() => setFlip("animate")}>Replay</TextButton>}
+            <TextButton quiet onClick={() => setSheet({ kind: "add" })}>Add something else</TextButton>
+          </div>
+        </div>
+      )}
       {items.length > 0 && !allPopped && <p className="m-0 text-center text-xs font-semibold text-quiet">Tap a pill to pop it. Hold one to edit, swap or remove it.</p>}
       {error && <p role="alert" className="m-0 text-center text-sm font-bold text-[#B4235A]">{error}</p>}
 

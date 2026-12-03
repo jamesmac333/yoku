@@ -164,6 +164,8 @@ export interface TodayView {
   paydayDue: boolean;
   /** Chore money and goal bonuses so far this pay period */
   earnedThisPeriodCents: number;
+  /** Chore money and goal bonus earned today */
+  centsToday: number;
 }
 
 export interface PopResult {
