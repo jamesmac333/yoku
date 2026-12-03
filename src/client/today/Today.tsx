@@ -49,6 +49,7 @@ export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [recs, setRecs] = useState<Recommendation[]>([]);
   const [sheet, setSheet] = useState<SheetState>(null);
+  const [replays, setReplays] = useState(0);
   const [justPopped, setJustPopped] = useState<{ id: string; text: string } | null>(null);
   const [undo, setUndo] = useState<{ id: string; name: string } | null>(null);
   const [toast, setToast] = useState<{ title: string; sub?: string } | null>(null);
@@ -103,6 +104,7 @@ export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
 
   async function pop(item: PackItem) {
     if (!today) return;
+    const tapped = performance.now();
     popFeel(settings);
     // If this is the last pill, hold the flip until the pop has landed (the effect below would otherwise start it now)
     const last = today.pack.items.every((i) => i.id === item.id || i.completionId);
@@ -122,7 +124,10 @@ export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
       // Last pill: let the pop land, then turn the pack over
       flipPending.current = true;
       markCelebrated(res.today.date);
-      window.setTimeout(() => { flipPending.current = false; setFlip((f) => (f === "idle" ? (calm ? "shown" : "animate") : f)); }, 650);
+      // Turn over about 0.9s after the tap: long enough to see the pill crush and the reward,
+      // and at least a beat after the reward appears if the server was slow
+      const wait = Math.max(350, 900 - (performance.now() - tapped));
+      window.setTimeout(() => { flipPending.current = false; setFlip((f) => (f === "idle" ? (calm ? "shown" : "animate") : f)); }, wait);
     } else {
       flipPending.current = false;
     }
@@ -237,10 +242,11 @@ export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
       )}
 
       {allPopped && (
-        <div className="flex flex-col items-center gap-2 pt-3">
+        // Hidden (but holding its space) until the pack has turned over, then it rises in as the pack lands
+        <div key={replays} className={`flex flex-col items-center gap-2 pt-3 ${flip === "idle" ? "invisible" : flip === "animate" ? "after-flip" : ""}`}>
           <p className="m-0 text-center text-base font-extrabold">All popped. Lovely day.</p>
           <div className="flex gap-4">
-            {flip === "shown" && !calm && <TextButton quiet onClick={() => setFlip("animate")}>Replay</TextButton>}
+            {flip === "shown" && !calm && <TextButton quiet onClick={() => { setReplays((n) => n + 1); setFlip("animate"); }}>Replay</TextButton>}
             <TextButton quiet onClick={() => setSheet({ kind: "add" })}>Add something else</TextButton>
           </div>
         </div>
