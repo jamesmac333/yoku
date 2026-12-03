@@ -51,6 +51,8 @@ export interface Task {
   priceCents: number | null;
   /** Who in a household does it. Always the owner for now. */
   memberId: string;
+  /** App date it was last popped, for the due score */
+  lastDone: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -65,6 +67,8 @@ export interface PackItem {
   level: Level;
   oneOff: boolean;
   completionId: string | null; // set once popped
+  /** For repeatable tasks: which go at it this is today (1, 2, 3…) */
+  round: number;
 }
 
 /** The pack for one app day (days start at the reset hour, 3am by default) */
@@ -88,6 +92,8 @@ export interface Completion {
   points: number;
   cents: number;
   memberId: string;
+  /** The task's lastDone before this pop, so undo can put it back */
+  prevLastDone: string | null;
 }
 
 export interface PayPeriod {
@@ -107,6 +113,8 @@ export interface Settings {
   dayStartHour: number; // 3 = the day resets at 3am
   payFrequency: PayFrequency;
   nextPayday: string | null; // YYYY-MM-DD
+  /** First day of the current pay period; set by the server */
+  periodStart: string | null;
   payCapCents: number;
   goalEnabled: boolean;
   goalPoints: number | null; // null until calibrated after 14 days
@@ -126,6 +134,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dayStartHour: 3,
   payFrequency: "fortnightly",
   nextPayday: null,
+  periodStart: null,
   payCapCents: 10000,
   goalEnabled: true,
   goalPoints: null,
@@ -139,4 +148,45 @@ export const DEFAULT_SETTINGS: Settings = {
 export interface Me {
   user: User;
   settings: Settings;
+}
+
+/** Everything the Today screen needs in one response */
+export interface TodayView {
+  date: string;
+  pack: DayPack;
+  pointsToday: number;
+  /** Goal in force today, or null when it's off or not set yet */
+  goalPoints: number | null;
+  goalReached: boolean;
+  /** Offered once, after 14 days, when the goal is on but not set yet */
+  goalProposal: number | null;
+  /** True on the first open of a payday until it's been seen */
+  paydayDue: boolean;
+}
+
+export interface PopResult {
+  today: TodayView;
+  completion: Completion;
+  /** True when this pop crossed the daily goal */
+  goalJustReached: boolean;
+}
+
+export interface Recommendation {
+  task: Task;
+  score: number | null; // null for ad hoc
+  due: boolean;
+  inPack: boolean;
+}
+
+export interface BankView {
+  earnedThisPeriodCents: number;
+  choresThisPeriod: number;
+  goalDaysThisPeriod: number;
+  periodStart: string | null;
+  nextPayday: string | null;
+  lifetimeCents: number;
+  readyToPay: PayPeriod[];
+  recent: Completion[];
+  /** Suggested change to the daily goal from the last closed period, if any */
+  goalReview: { kind: "lower" | "raise"; suggested: number } | null;
 }

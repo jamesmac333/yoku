@@ -1,0 +1,237 @@
+import assert from "node:assert/strict";
+import type { AddressInfo } from "node:net";
+import { after, before, test } from "node:test";
+import express from "express";
+import { createApi } from "../server/api.ts";
+import { MemoryStore } from "../server/store.ts";
+
+// A fake clock in New Zealand time (NZDT, UTC+13 in December)
+let clock = new Date("2026-12-02T21:00:00Z"); // Thu 3 Dec, 10:00am
+const nz = (iso: string) => { clock = new Date(new Date(iso + "+13:00").getTime()); };
+
+let base = "";
+let close = () => {};
+before(() => {
+  const app = express();
+  app.use("/api", createApi({
+    store: new MemoryStore(), sessionSecret: "s", secureCookies: false, googleClientId: "c", devLogin: false,
+    verifyGoogle: async (c) => ({ sub: c, name: c, email: `${c}@example.com` }),
+    now: () => clock,
+  }));
+  const server = app.listen(0);
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
+  close = () => server.close();
+});
+after(() => close());
+
+function client() {
+  let cookie = "";
+  const call = async (method: string, path: string, body?: unknown) => {
+    const res = await fetch(base + path, {
+      method,
+      headers: { "x-yoku": "1", ...(cookie ? { cookie } : {}), ...(body !== undefined ? { "content-type": "application/json" } : {}) },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const set = res.headers.get("set-cookie");
+    if (set) cookie = set.split(";")[0];
+    const data = await res.json().catch(() => null);
+    return { status: res.status, body: data };
+  };
+  return {
+    call,
+    ok: async (method: string, path: string, body?: unknown) => {
+      const r = await call(method, path, body);
+      assert.ok(r.status < 300, `${method} ${path} → ${r.status} ${JSON.stringify(r.body)}`);
+      return r.body;
+    },
+  };
+}
+
+async function setUp(name: string) {
+  const c = client();
+  await c.ok("POST", "/auth/google", { credential: name });
+  const climbing = await c.ok("POST", "/groups", { side: "personal", name: "Rock climbing", colour: "fitness" });
+  const cleaning = await c.ok("POST", "/groups", { side: "household", name: "Cleaning", colour: "cleaning" });
+  const hang = await c.ok("POST", "/tasks", { side: "personal", groupId: climbing.id, name: "5-minute hang", level: 0, frequency: "daily" });
+  const gym = await c.ok("POST", "/tasks", { side: "personal", groupId: climbing.id, name: "Climb at the gym", level: 2, frequency: "weekly", preferredDay: 6 });
+  const vacuum = await c.ok("POST", "/tasks", { side: "household", groupId: cleaning.id, name: "Vacuum", level: 1, frequency: "weekly" });
+  const dishes = await c.ok("POST", "/tasks", { side: "household", groupId: cleaning.id, name: "Dishes", level: 0, frequency: "daily", repeatable: true });
+  return { c, hang, gym, vacuum, dishes };
+}
+
+const find = (today: { pack: { items: { id: string; name: string; completionId: string | null }[] } }, name: string, popped = false) =>
+  today.pack.items.find((i) => i.name === name && !!i.completionId === popped)!;
+
+test("adding, popping and the reward saved at pop time", async () => {
+  nz("2026-12-03T10:00:00");
+  const { c, hang, vacuum } = await setUp("alice");
+  let today = await c.ok("GET", "/today");
+  assert.equal(today.date, "2026-12-03");
+  assert.equal(today.pack.items.length, 0);
+
+  today = await c.ok("POST", "/today/items", { items: [{ taskId: hang.id }, { taskId: vacuum.id }, { oneOff: { name: "Call Nana", level: 1 } }] });
+  assert.deepEqual(today.pack.items.map((i: { name: string }) => i.name), ["5-minute hang", "Vacuum", "Call Nana"]);
+  // adding the same unpopped task again doesn't double it
+  today = await c.ok("POST", "/today/items", { taskId: hang.id });
+  assert.equal(today.pack.items.length, 3);
+
+  const pop1 = await c.ok("POST", `/today/items/${find(today, "5-minute hang").id}/pop`);
+  assert.equal(pop1.completion.points, 10);
+  assert.equal(pop1.completion.cents, 0);
+  const pop2 = await c.ok("POST", `/today/items/${find(today, "Vacuum").id}/pop`);
+  assert.deepEqual([pop2.completion.points, pop2.completion.cents], [0, 300]); // Medium chore at the default $3
+  const pop3 = await c.ok("POST", `/today/items/${find(today, "Call Nana").id}/pop`);
+  assert.deepEqual([pop3.completion.points, pop3.completion.cents], [20, 0]); // one-offs always earn points
+  assert.equal(pop3.today.pointsToday, 30);
+
+  // Editing a task later never changes what was already earned
+  await c.ok("PUT", `/tasks/${vacuum.id}`, { level: 3 });
+  const bank = await c.ok("GET", "/bank");
+  assert.equal(bank.earnedThisPeriodCents, 300);
+
+  // A popped pill can't be popped, removed or swapped
+  assert.equal((await c.call("POST", `/today/items/${pop1.completion ? find(pop3.today, "5-minute hang", true).id : ""}/pop`)).status, 409);
+  assert.equal((await c.call("DELETE", `/today/items/${find(pop3.today, "Vacuum", true).id}`)).status, 409);
+});
+
+test("swap keeps the spot, remove records nothing, undo has a time limit", async () => {
+  nz("2026-12-03T11:00:00");
+  const { c, hang, gym, vacuum } = await setUp("bob");
+  let today = await c.ok("POST", "/today/items", { items: [{ taskId: hang.id }, { taskId: vacuum.id }] });
+  today = await c.ok("POST", `/today/items/${find(today, "5-minute hang").id}/swap`, { taskId: gym.id });
+  assert.deepEqual(today.pack.items.map((i: { name: string }) => i.name), ["Climb at the gym", "Vacuum"]);
+  today = await c.ok("DELETE", `/today/items/${find(today, "Vacuum").id}`);
+  assert.equal(today.pack.items.length, 1);
+
+  const pop = await c.ok("POST", `/today/items/${find(today, "Climb at the gym").id}/pop`);
+  const popped = find(pop.today, "Climb at the gym", true);
+  today = await c.ok("POST", `/today/items/${popped.id}/undo`);
+  assert.equal(today.pointsToday, 0);
+  assert.equal(find(today, "Climb at the gym").completionId, null);
+  // the task's "last done" goes back too
+  const recs = await c.ok("GET", "/recommendations");
+  assert.equal(recs.find((r: { task: { id: string } }) => r.task.id === gym.id).task.lastDone, null);
+
+  const again = await c.ok("POST", `/today/items/${find(today, "Climb at the gym").id}/pop`);
+  clock = new Date(clock.getTime() + 3 * 60_000);
+  assert.equal((await c.call("POST", `/today/items/${find(again.today, "Climb at the gym", true).id}/undo`)).status, 409);
+});
+
+test("repeatable tasks puff back up, and undo lets the repeat down", async () => {
+  nz("2026-12-03T12:00:00");
+  const { c, dishes } = await setUp("carol");
+  let today = await c.ok("POST", "/today/items", { taskId: dishes.id });
+  const pop = await c.ok("POST", `/today/items/${today.pack.items[0].id}/pop`);
+  assert.equal(pop.today.pack.items.length, 2);
+  assert.deepEqual(pop.today.pack.items.map((i: { round: number }) => i.round), [1, 2]);
+  today = await c.ok("POST", `/today/items/${pop.today.pack.items[0].id}/undo`);
+  assert.equal(today.pack.items.length, 1);
+});
+
+test("daily goal bonus is given and taken back, and can be switched off", async () => {
+  nz("2026-12-03T13:00:00");
+  const { c, hang, gym } = await setUp("dave");
+  await c.ok("PUT", "/settings", { goalPoints: 40 });
+  let today = await c.ok("POST", "/today/items", { items: [{ taskId: hang.id }, { taskId: gym.id }] });
+  let pop = await c.ok("POST", `/today/items/${find(today, "5-minute hang").id}/pop`);
+  assert.equal(pop.goalJustReached, false);
+  pop = await c.ok("POST", `/today/items/${find(pop.today, "Climb at the gym").id}/pop`);
+  assert.equal(pop.goalJustReached, true);
+  assert.equal(pop.today.goalReached, true);
+  assert.equal(pop.today.pack.goalBonusCents, 100);
+  assert.equal((await c.ok("GET", "/bank")).earnedThisPeriodCents, 100);
+
+  today = await c.ok("POST", `/today/items/${find(pop.today, "Climb at the gym", true).id}/undo`);
+  assert.equal(today.pack.goalBonusCents, 0);
+
+  await c.ok("PUT", "/settings", { goalEnabled: false });
+  pop = await c.ok("POST", `/today/items/${find(today, "Climb at the gym").id}/pop`);
+  assert.equal(pop.today.goalPoints, null);
+  assert.equal(pop.today.pack.goalBonusCents, 0);
+});
+
+test("the day turns over at 3am", async () => {
+  nz("2026-12-03T20:00:00");
+  const { c, hang } = await setUp("erin");
+  await c.ok("POST", "/today/items", { taskId: hang.id });
+  nz("2026-12-04T02:59:00");
+  assert.equal((await c.ok("GET", "/today")).pack.items.length, 1);
+  nz("2026-12-04T03:01:00");
+  const today = await c.ok("GET", "/today");
+  assert.equal(today.date, "2026-12-04");
+  assert.equal(today.pack.items.length, 0); // leftovers just go; nothing is carried or counted
+});
+
+test("payday closes the period, applies the cap, and waits until ticked", async () => {
+  nz("2026-12-03T09:00:00");
+  const { c, vacuum } = await setUp("fran");
+  await c.ok("PUT", "/settings", { nextPayday: "2026-12-05", payCapCents: 500, payFrequency: "weekly", goalEnabled: false });
+  await c.ok("PUT", `/tasks/${vacuum.id}`, { priceCents: 400 });
+  for (const day of ["2026-12-03", "2026-12-04"]) {
+    nz(`${day}T18:00:00`);
+    const today = await c.ok("POST", "/today/items", { taskId: vacuum.id });
+    await c.ok("POST", `/today/items/${find(today, "Vacuum").id}/pop`);
+  }
+  let bank = await c.ok("GET", "/bank");
+  assert.equal(bank.earnedThisPeriodCents, 800); // nothing is capped or shown during the period
+  assert.equal(bank.readyToPay.length, 0);
+
+  nz("2026-12-05T08:00:00");
+  const today = await c.ok("GET", "/today");
+  assert.equal(today.paydayDue, true);
+  bank = await c.ok("GET", "/bank");
+  assert.equal(bank.readyToPay.length, 1);
+  assert.deepEqual([bank.readyToPay[0].earnedCents, bank.readyToPay[0].payoutCents], [800, 500]);
+  assert.equal(bank.earnedThisPeriodCents, 0);
+  assert.equal(bank.nextPayday, "2026-12-12");
+
+  await c.ok("POST", "/periods/2026-12-05/paid");
+  bank = await c.ok("GET", "/bank");
+  assert.equal(bank.readyToPay.length, 0);
+  assert.equal(bank.lifetimeCents, 500);
+  assert.equal((await c.ok("GET", "/today")).paydayDue, false);
+});
+
+test("recommendations put the most due first, with ad hoc last", async () => {
+  nz("2026-12-05T10:00:00"); // a Saturday
+  const { c, hang, gym, vacuum } = await setUp("gus");
+  const today = await c.ok("POST", "/today/items", { taskId: hang.id });
+  await c.ok("POST", `/today/items/${find(today, "5-minute hang").id}/pop`);
+  await c.ok("POST", "/tasks", { side: "personal", groupId: gym.groupId, name: "Watch a video", level: 1, frequency: "adhoc" });
+  const recs = await c.ok("GET", "/recommendations");
+  const names = recs.map((r: { task: { name: string } }) => r.task.name);
+  assert.equal(names[0], "Climb at the gym"); // never done + preferred day Saturday = 2
+  assert.equal(names.at(-1), "Watch a video");
+  const hangRec = recs.find((r: { task: { id: string } }) => r.task.id === hang.id);
+  assert.equal(hangRec.score, 0); // done today
+  assert.equal(recs.find((r: { task: { id: string } }) => r.task.id === vacuum.id).due, true);
+});
+
+test("after 14 days the app proposes a daily goal from your own days", async () => {
+  nz("2026-12-03T10:00:00");
+  const { c, gym } = await setUp("hana");
+  for (let d = 0; d < 14; d++) {
+    const date = new Date(Date.UTC(2026, 11, 3 + d)).toISOString().slice(0, 10);
+    nz(`${date}T19:00:00`);
+    if (d % 2 === 0) {
+      const today = await c.ok("POST", "/today/items", { taskId: gym.id });
+      await c.ok("POST", `/today/items/${find(today, "Climb at the gym").id}/pop`);
+    }
+  }
+  nz("2026-12-17T09:00:00");
+  const today = await c.ok("GET", "/today");
+  assert.equal(today.goalProposal, 30); // 35 on active days × 0.9 = 31.5 → 30
+  await c.ok("PUT", "/settings", { goalPoints: 30 });
+  assert.equal((await c.ok("GET", "/today")).goalProposal, null);
+});
+
+test("one person can't touch another's pack", async () => {
+  nz("2026-12-03T10:00:00");
+  const a = await setUp("ivy");
+  const b = await setUp("jack");
+  const today = await a.c.ok("POST", "/today/items", { taskId: a.hang.id });
+  const id = today.pack.items[0].id;
+  assert.equal((await b.c.call("POST", `/today/items/${id}/pop`)).status, 404);
+  assert.equal((await b.c.call("POST", "/today/items", { taskId: a.hang.id })).status, 404);
+  assert.equal((await a.c.ok("GET", "/today")).pack.items[0].completionId, null);
+});

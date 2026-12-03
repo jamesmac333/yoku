@@ -1,8 +1,8 @@
-import crypto from "crypto";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { DEFAULT_SETTINGS, type Group, type Settings, type Task, type User } from "../src/shared/model.ts";
 import { clearedSessionCookie, createSessionToken, parseCookies, readSessionToken, SESSION_COOKIE, sessionCookie } from "./session.ts";
 import type { Store } from "./store.ts";
+import { Conflict, newId, NotFound, Yoku, type AddInput } from "./service.ts";
 import * as v from "./validate.ts";
 
 export interface GoogleIdentity {
@@ -19,6 +19,8 @@ export interface ApiOptions {
   devLogin: boolean;
   /** Checks a Google ID token and returns who it belongs to, or null */
   verifyGoogle: (credential: string) => Promise<GoogleIdentity | null>;
+  /** The clock, so tests can move time */
+  now?: () => Date;
 }
 
 declare global {
@@ -29,8 +31,6 @@ declare global {
   }
 }
 
-const newId = () => crypto.randomBytes(12).toString("base64url");
-const now = () => new Date().toISOString();
 
 // Paths are always built from the verified session user id, never from anything the app sends.
 const userDoc = (uid: string) => `users/${uid}`;
@@ -43,6 +43,9 @@ const safeId = (id: string) => {
 };
 
 export function createApi(o: ApiOptions) {
+  const clock = o.now ?? (() => new Date());
+  const now = () => clock().toISOString();
+  const yoku = (req: Request) => new Yoku(o.store, req.userId!, clock);
   const api = express.Router();
   api.use(express.json({ limit: "64kb" }));
 
@@ -138,9 +141,7 @@ export function createApi(o: ApiOptions) {
   }));
 
   api.put("/settings", wrap(async (req, res) => {
-    const next = { ...(await settingsOf(req.userId!)), ...v.settingsPatch(req.body) };
-    await o.store.set(settingsDoc(req.userId!), next);
-    res.json(next);
+    res.json(await yoku(req).saveSettings(v.settingsPatch(req.body)));
   }));
 
   // Themes (personal) and categories (household)
@@ -170,7 +171,7 @@ export function createApi(o: ApiOptions) {
     const t: Task = {
       id: newId(), side: v.side(b.side), groupId, name: v.text(b.name, "Task"), level: v.level(b.level),
       frequency: v.frequency(b.frequency), preferredDay: v.weekday(b.preferredDay), repeatable: b.repeatable === true,
-      archived: false, priceCents: null, memberId: uid, createdAt: now(), updatedAt: now(),
+      archived: false, priceCents: null, memberId: uid, lastDone: null, createdAt: now(), updatedAt: now(),
     };
     await o.store.set(`${tasksCol(uid)}/${t.id}`, t);
     res.status(201).json(t);
@@ -202,8 +203,53 @@ export function createApi(o: ApiOptions) {
     res.json(next);
   }));
 
+  api.put("/groups/:id", wrap(async (req, res) => {
+    const docPath = `${groupsCol(req.userId!)}/${safeId(req.params.id)}`;
+    const g = await o.store.get<Group>(docPath);
+    if (!g) return res.status(404).json({ error: "Not found." });
+    const b = req.body || {};
+    const next: Group = { ...g };
+    if ("name" in b) next.name = v.text(b.name, "Name", 40);
+    if ("colour" in b) next.colour = v.colour(b.colour);
+    if ("archived" in b) next.archived = b.archived === true;
+    await o.store.set(docPath, next);
+    res.json(next);
+  }));
+
+  // Today's pack
+  const addInput = (b: unknown): AddInput => {
+    const x = (b || {}) as Record<string, unknown>;
+    if (typeof x.taskId === "string") return { taskId: safeId(x.taskId) };
+    const one = x.oneOff as Record<string, unknown> | undefined;
+    if (one && typeof one === "object") return { oneOff: { name: v.text(one.name, "One-off"), level: v.level(one.level) } };
+    throw new v.BadInput("Pick a task or write a one-off.");
+  };
+  const itemId = (req: Request) => safeId(req.params.itemId);
+
+  api.get("/today", wrap(async (req, res) => res.json(await yoku(req).todayView())));
+  api.post("/today/items", wrap(async (req, res) => {
+    const b = req.body || {};
+    const inputs = Array.isArray(b.items) ? b.items.slice(0, 30).map(addInput) : [addInput(b)];
+    res.json(await yoku(req).add(inputs));
+  }));
+  api.delete("/today/items/:itemId", wrap(async (req, res) => res.json(await yoku(req).remove(itemId(req)))));
+  api.post("/today/items/:itemId/swap", wrap(async (req, res) => res.json(await yoku(req).swap(itemId(req), addInput(req.body)))));
+  api.post("/today/items/:itemId/pop", wrap(async (req, res) => res.json(await yoku(req).pop(itemId(req)))));
+  api.post("/today/items/:itemId/undo", wrap(async (req, res) => res.json(await yoku(req).undo(itemId(req)))));
+  api.post("/today/confirm", wrap(async (req, res) => res.json(await yoku(req).confirm())));
+  api.get("/recommendations", wrap(async (req, res) => res.json(await yoku(req).recommendations())));
+
+  // Money
+  api.get("/bank", wrap(async (req, res) => res.json(await yoku(req).bank())));
+  api.post("/periods/:id/paid", wrap(async (req, res) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(req.params.id)) throw new NotFound("That payday doesn't exist.");
+    res.json(await yoku(req).markPaid(req.params.id));
+  }));
+
   api.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof v.BadInput) return res.status(400).json({ error: err.message });
+    if (err instanceof NotFound) return res.status(404).json({ error: err.message });
+    if (err instanceof Conflict) return res.status(409).json({ error: err.message });
     console.error(err);
     res.status(500).json({ error: "Something went wrong. Try again." });
   });
