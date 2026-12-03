@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { Me, ProfileStats } from "../../shared/model.ts";
+
+import type { DayTotals, Me, MonthTotals, ProfileStats } from "../../shared/model.ts";
 import { formatCents } from "../../shared/rules.ts";
 import { api } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
@@ -91,17 +92,7 @@ export function Profile({ me, nav, onSettings }: { me: Me; nav: ReactNode; onSet
           </div>
 
           <div className="flex flex-col gap-4">
-            <section aria-label="Last 30 days" className="flex flex-col gap-2.5 rounded-[22px] bg-card p-[18px]">
-              <h2 className="m-0 text-lg font-extrabold">The last 30 days</h2>
-              <div className="flex flex-wrap gap-[5px]" role="img" aria-label={`${p.activeDaysLast30} of the last 30 days had a pop`}>
-                {Array.from({ length: 30 }, (_, i) => (
-                  <span key={i} className="h-3.5 w-3.5 rounded-full" style={{ background: i < p.activeDaysLast30 ? COLOUR.creative[0] : "#E4E2EA", border: `1.5px solid ${i < p.activeDaysLast30 ? COLOUR.creative[1] : "#E4E2EA"}` }} />
-                ))}
-              </div>
-              <span className="text-[13px] font-semibold text-quiet">
-                {p.activeDaysLast30 === 0 ? "Pop something and it'll show up here." : `You popped something on ${p.activeDaysLast30} of them.`}
-              </span>
-            </section>
+            <MonthCalendar memberSince={p.memberSince} today={p.week[6].date} money={s.householdOn} />
 
             <section aria-label="Most popped" className="flex flex-col gap-1">
               <span className="text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">Most popped this month</span>
@@ -121,3 +112,72 @@ export function Profile({ me, nav, onSettings }: { me: Me; nav: ReactNode; onSet
     </main>
   );
 }
+
+const shiftMonth = (ym: string, n: number) => {
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+};
+const longDay = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+
+/** A month of days, each filled in by how much you popped. Tap a day for its totals. */
+function MonthCalendar({ memberSince, today, money }: { memberSince: string; today: string; money: boolean }) {
+  const thisMonth = today.slice(0, 7);
+  const first = memberSince.slice(0, 7) < thisMonth ? memberSince.slice(0, 7) : thisMonth;
+  const [ym, setYm] = useState(thisMonth);
+  const [data, setData] = useState<Record<string, MonthTotals>>({});
+  const [picked, setPicked] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (data[ym]) return;
+    api.month(ym).then((m) => setData((d) => ({ ...d, [ym]: m }))).catch(() => {});
+  }, [ym, data]);
+
+  const month = data[ym];
+  const [y, m] = ym.split("-").map(Number);
+  const startDow = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7; // Monday first
+  const length = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const dates = Array.from({ length }, (_, i) => `${ym}-${String(i + 1).padStart(2, "0")}`);
+  const days = month?.days ?? {};
+  const active = Object.values(days).filter((d) => d.pops > 0).length;
+  const most = Math.max(1, ...Object.values(days).map((d) => d.pops));
+  const shade = (t?: DayTotals) => (!t?.pops ? null : t.pops / most > 0.66 ? 2 : t.pops / most > 0.33 ? 1 : 0);
+  const fills = [COLOUR.creative[0] + "66", COLOUR.creative[0], COLOUR.creative[1]];
+  const sel = picked && picked.startsWith(ym) ? picked : null;
+  const selT = sel ? days[sel] : undefined;
+  const title = new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString("en-NZ", { month: "long", year: "numeric", timeZone: "UTC" });
+
+  return (
+    <section aria-label="Calendar" className="flex flex-col gap-3 rounded-[22px] bg-card p-[18px]">
+      <div className="flex items-center justify-between">
+        <button type="button" aria-label="Previous month" disabled={ym <= first} onClick={() => { setYm(shiftMonth(ym, -1)); setPicked(null); }}
+          className="flex h-9 w-9 items-center justify-center rounded-full border-0 bg-white text-lg font-extrabold disabled:opacity-30">‹</button>
+        <h2 className="m-0 text-lg font-extrabold">{title}</h2>
+        <button type="button" aria-label="Next month" disabled={ym >= thisMonth} onClick={() => { setYm(shiftMonth(ym, 1)); setPicked(null); }}
+          className="flex h-9 w-9 items-center justify-center rounded-full border-0 bg-white text-lg font-extrabold disabled:opacity-30">›</button>
+      </div>
+      <div className="grid grid-cols-7 gap-1.5 text-center" role="grid" aria-label={`${title}: ${active} days with a pop`}>
+        {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => <span key={i} className="text-[11px] font-extrabold text-quiet">{d}</span>)}
+        {Array.from({ length: startDow }, (_, i) => <span key={`b${i}`} />)}
+        {dates.map((d) => {
+          const t = days[d];
+          const level = shade(t);
+          const future = d > today || d < memberSince; // after today, or before you joined
+          return (
+            <button key={d} type="button" disabled={future} onClick={() => setPicked(sel === d ? null : d)}
+              aria-label={`${longDay(d)}: ${t?.pops ? `${t.pops} popped` : "nothing popped"}`} aria-pressed={sel === d}
+              className={`flex aspect-square items-center justify-center rounded-full border-0 p-0 text-[12px] font-extrabold ${future ? "text-[#C9C6D3]" : level === 2 ? "text-white" : "text-ink"}`}
+              style={{ background: level === null ? (future ? "transparent" : "#ECEAF1") : fills[level], outline: d === today ? "2px solid #1E1B2E" : sel === d ? "2px solid #A19DB0" : undefined, outlineOffset: 1 }}>
+              {Number(d.slice(8))}
+            </button>
+          );
+        })}
+      </div>
+      <span className="min-h-[18px] text-[13px] font-semibold text-quiet" aria-live="polite">
+        {sel ? `${longDay(sel)}: ${selT?.pops ? `${selT.pops} popped · ${selT.points} pts${money && selT.cents ? ` · ${formatCents(selT.cents)}` : ""}` : "nothing popped"}`
+          : !month ? "" : active === 0 ? "Nothing popped this month yet." : `${active} day${active === 1 ? "" : "s"} with a pop this month.`}
+      </span>
+    </section>
+  );
+}
+

@@ -1,4 +1,4 @@
-import type { BankView, ColourKey, Frequency, Group, GroupStats, Level, Me, PayPeriod, PeriodDetail, PopResult, ProfileStats, Recommendation, Settings, Side, Task, TodayView, User, Weekday } from "../shared/model.ts";
+import type { BankView, ColourKey, Frequency, Group, GroupStats, Level, Me, PayPeriod, PeriodDetail, PopResult, MonthTotals, ProfileStats, Recommendation, Settings, Side, Task, TodayView, User, Weekday } from "../shared/model.ts";
 
 export type AddItem = { taskId: string } | { oneOff: { name: string; level: Level } };
 export interface NewTask { side: Side; groupId: string; name: string; level: Level; frequency: Frequency; preferredDay: Weekday | null; repeatable?: boolean }
@@ -45,7 +45,7 @@ export const api = {
   addToToday: (items: AddItem[]) => call<TodayView>("POST", "/today/items", { items }),
   removeFromToday: (itemId: string) => call<TodayView>("DELETE", `/today/items/${itemId}`),
   swap: (itemId: string, item: AddItem) => call<TodayView>("POST", `/today/items/${itemId}/swap`, item),
-  pop: (itemId: string) => call<PopResult>("POST", `/today/items/${itemId}/pop`, {}),
+  pop: (itemId: string, at?: string) => call<PopResult>("POST", `/today/items/${itemId}/pop`, at ? { at } : {}),
   undo: (itemId: string) => call<TodayView>("POST", `/today/items/${itemId}/undo`, {}),
   confirmDay: () => call<TodayView>("POST", "/today/confirm", {}),
   recommendations: () => call<Recommendation[]>("GET", "/recommendations"),
@@ -54,6 +54,7 @@ export const api = {
   period: (payday: string) => call<PeriodDetail>("GET", `/periods/${payday}`),
   createGroup: (g: { side: Side; name: string; colour: ColourKey }) => call<Group>("POST", "/groups", g),
   updateGroup: (id: string, patch: Partial<Group>) => call<Group>("PUT", `/groups/${id}`, patch),
+  month: (ym: string) => call<MonthTotals>("GET", `/stats/month/${ym}`),
   profile: () => call<ProfileStats>("GET", "/stats/profile"),
   updateMe: (name: string) => call<User>("PUT", "/me", { name }),
   startOver: () => call<{ ok: true }>("POST", "/account/start-over", { confirm: "start over" }),

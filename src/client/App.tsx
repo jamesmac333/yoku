@@ -2,13 +2,22 @@ import { useCallback, useEffect, useState } from "react";
 import type { Me } from "../shared/model.ts";
 import { api, ApiError } from "./api.ts";
 import { PullToRefresh } from "./components/PullToRefresh.tsx";
+import { forgetMe, isOffline, saveMe, savedMe } from "./offline.ts";
 import { Shell } from "./Shell.tsx";
 import { Onboarding } from "./screens/Onboarding.tsx";
+import { Privacy } from "./screens/Privacy.tsx";
 import { SignIn } from "./screens/SignIn.tsx";
 
 type State = { kind: "loading" } | { kind: "signedOut" } | { kind: "signedIn"; me: Me } | { kind: "error"; message: string };
 
 export function App() {
+  const [privacy, setPrivacy] = useState(() => window.location.pathname === "/privacy");
+  useEffect(() => {
+    const onPop = () => setPrivacy(window.location.pathname === "/privacy");
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  if (privacy) return <Privacy onBack={() => { window.history.pushState(null, "", "/"); setPrivacy(false); window.scrollTo(0, 0); }} />;
   return <><PullToRefresh /><Screens /></>;
 }
 
@@ -17,9 +26,14 @@ function Screens() {
 
   const load = useCallback(async () => {
     try {
-      setState({ kind: "signedIn", me: await api.me() });
+      const me = await api.me();
+      saveMe(me);
+      setState({ kind: "signedIn", me });
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) setState({ kind: "signedOut" });
+      const saved = savedMe();
+      if (e instanceof ApiError && e.status === 401) { forgetMe(); setState({ kind: "signedOut" }); }
+      // No signal: open with what was saved last time
+      else if (isOffline(e) && saved?.settings.onboarded) setState({ kind: "signedIn", me: saved });
       else setState({ kind: "error", message: "Couldn't reach Yoku. Check your connection and try again." });
     }
   }, []);
@@ -37,5 +51,5 @@ function Screens() {
     );
   if (!state.me.settings.onboarded)
     return <Onboarding name={state.me.user.name} timeZone={state.me.settings.timeZone} onDone={load} />;
-  return <Shell me={state.me} onSignedOut={() => setState({ kind: "signedOut" })} onSettingsChanged={load} />;
+  return <Shell me={state.me} onSignedOut={() => { forgetMe(); setState({ kind: "signedOut" }); }} onSettingsChanged={load} />;
 }
