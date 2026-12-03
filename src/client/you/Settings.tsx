@@ -2,7 +2,8 @@ import { useState, type ReactNode } from "react";
 import { LEVELS, type Me, type PayFrequency, type Settings as S } from "../../shared/model.ts";
 import { addDays, appDate } from "../../shared/rules.ts";
 import { api } from "../api.ts";
-import { Chip, TextButton } from "../components/ui.tsx";
+import { Sheet } from "../components/Sheet.tsx";
+import { Chip, FIELD, PrimaryButton, TextButton } from "../components/ui.tsx";
 
 function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
@@ -57,6 +58,7 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
   const [name, setName] = useState(me.user.name);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const today = appDate(new Date(), s.timeZone, s.dayStartHour);
 
   async function save(patch: Partial<S>) {
@@ -171,8 +173,41 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
         </Row>
       </Section>
 
+      <Section title="Start over">
+        <Row label="Start over" sub="Delete everything and go through setup again">
+          <button type="button" onClick={() => setResetting(true)} className="rounded-xl border-0 bg-white px-3.5 py-2 text-[13px] font-extrabold text-[#B4235A]">Start over</button>
+        </Row>
+      </Section>
+      {resetting && <StartOverSheet onClose={() => setResetting(false)} onDone={onChanged} />}
+
       <button type="button" onClick={async () => { await api.signOut(); onSignedOut(); }}
         className="rounded-[18px] border-[1.5px] border-line bg-white p-4 text-base font-extrabold text-ink">Sign out</button>
     </main>
+  );
+}
+
+function StartOverSheet({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const ok = text.trim().toLowerCase() === "start over";
+  const go = async () => {
+    setBusy(true); setError("");
+    try { await api.startOver(); window.scrollTo(0, 0); onDone(); } catch (e) { setError((e as Error).message); setBusy(false); }
+  };
+  return (
+    <Sheet title="Start over" onClose={onClose}>
+      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (ok && !busy) go(); }}>
+        <h2 className="m-0 text-[22px] font-extrabold">Start over?</h2>
+        <p className="m-0 text-sm font-medium leading-relaxed text-quiet">
+          This deletes your themes, chores, every pop, your pay history and your settings, then takes you back through setup. You'll stay signed in. It can't be undone.
+        </p>
+        <label className="flex flex-col gap-2"><span className="text-[15px] font-extrabold">Type "start over" to confirm</span>
+          <input autoFocus className={FIELD} value={text} onChange={(e) => setText(e.target.value)} autoCapitalize="none" autoComplete="off" /></label>
+        {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
+        <PrimaryButton type="submit" disabled={!ok || busy}>{busy ? "Starting over…" : "Delete everything and start over"}</PrimaryButton>
+        <TextButton quiet onClick={onClose}>Cancel</TextButton>
+      </form>
+    </Sheet>
   );
 }

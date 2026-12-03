@@ -56,6 +56,7 @@ export const api = {
   updateGroup: (id: string, patch: Partial<Group>) => call<Group>("PUT", `/groups/${id}`, patch),
   profile: () => call<ProfileStats>("GET", "/stats/profile"),
   updateMe: (name: string) => call<User>("PUT", "/me", { name }),
+  startOver: () => call<{ ok: true }>("POST", "/account/start-over", { confirm: "start over" }),
   markPaid: (payday: string) => call<PayPeriod>("POST", `/periods/${payday}/paid`, {}),
   completeOnboarding: (p: OnboardingPayload) => call<Settings>("POST", "/onboarding", p),
 };

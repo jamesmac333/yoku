@@ -250,6 +250,12 @@ export function createApi(o: ApiOptions) {
     res.json(await yoku(req).profile());
   }));
 
+  api.post("/account/start-over", wrap(async (req, res) => {
+    if (req.body?.confirm !== "start over") throw new v.BadInput('Type "start over" to confirm.');
+    await yoku(req).startOver();
+    res.json({ ok: true });
+  }));
+
   api.get("/export", wrap(async (req, res) => {
     res.setHeader("content-disposition", 'attachment; filename="yoku-data.json"');
     res.json({ exportedAt: now(), ...(await yoku(req).exportAll()) });

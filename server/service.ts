@@ -406,6 +406,20 @@ export class Yoku {
     };
   }
 
+  /** Delete everything except the account itself, so the next load starts onboarding again */
+  async startOver(): Promise<void> {
+    const s = await this.settings();
+    const col = async <T,>(path: string, key: (d: T) => string) => {
+      for (const d of await this.store.list<T>(path)) await this.store.remove(`${path}/${key(d)}`);
+    };
+    await col<{ id: string }>(P.completions(this.uid), (d) => d.id);
+    await col<DayPack>(P.days(this.uid), (d) => d.date);
+    await col<PayPeriod>(P.periods(this.uid), (d) => d.id);
+    await col<Task>(P.tasks(this.uid), (d) => d.id);
+    await col<{ id: string }>(P.groups(this.uid), (d) => d.id);
+    await this.store.set(P.settings(this.uid), { ...DEFAULT_SETTINGS, timeZone: s.timeZone });
+  }
+
   /** Everything stored for this person, for "Download my data" */
   async exportAll(): Promise<Record<string, unknown>> {
     const out: Record<string, unknown> = {
