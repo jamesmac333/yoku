@@ -18,14 +18,14 @@ export interface DaySummary {
   goalReached: boolean;
 }
 
-function Barcode() {
+function Barcode({ width = 54 }: { width?: number }) {
   let x = 0;
   const bars: ReactNode[] = [];
   [2, 1, 3, 1, 1, 2, 1, 3, 2, 1, 1, 2, 3, 1, 2, 1, 1, 3, 1, 2].forEach((w, i) => {
     if (i % 2 === 0) bars.push(<rect key={i} x={x} y="0" width={w} height="26" fill="#22202E" />);
     x += w + 1;
   });
-  return <svg width="54" height="24" viewBox="0 0 58 26" aria-hidden="true" style={{ opacity: 0.88, flex: "none" }}>{bars}</svg>;
+  return <svg width={width} height={Math.round(width * 0.45)} viewBox="0 0 58 26" aria-hidden="true" style={{ opacity: 0.88, flex: "none" }}>{bars}</svg>;
 }
 
 type LabelSize = "full" | "medium" | "small";
@@ -56,7 +56,10 @@ function Label({ s, colourOf, size }: { s: DaySummary; colourOf: (i: PackItem) =
               <span className="text-sm font-extrabold tracking-[-0.045em]">yoku</span>
             </div>
             {pills(36)}
-            <div className="mt-auto pr-6 text-xs font-extrabold opacity-95">{stats.map(([k, v]) => (k === "Daily goal" ? "Goal reached" : k === "Points" ? `${v} pts` : v)).join(" · ")}</div>
+            <div className="mt-auto flex items-end justify-between gap-2 pr-6 opacity-95">
+              <span className="text-xs font-extrabold">{stats.map(([k, v]) => (k === "Daily goal" ? "Goal reached" : k === "Points" ? `${v} pts` : v)).join(" · ")}</span>
+              <Barcode width={40} />
+            </div>
           </>
         ) : (
           <>
@@ -72,8 +75,11 @@ function Label({ s, colourOf, size }: { s: DaySummary; colourOf: (i: PackItem) =
             <div className="text-xl font-extrabold leading-tight tracking-[-0.02em] opacity-95">{taken}</div>
             {pills(40)}
             <div className="border-t border-dashed border-[#B9B2A2]" />
-            <div className={`grid gap-1 opacity-95 ${size === "medium" ? "pr-6" : ""}`} style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0,1fr))` }}>
-              {stats.map(([k, v]) => <div key={k}><div className="label-kicker">{k}</div><div className="text-sm font-extrabold">{v}</div></div>)}
+            <div className={`flex items-end gap-2 opacity-95 ${size === "medium" ? "pr-6" : ""}`}>
+              <div className="grid flex-1 gap-1" style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0,1fr))` }}>
+                {stats.map(([k, v]) => <div key={k}><div className="label-kicker">{k}</div><div className="text-sm font-extrabold">{v}</div></div>)}
+              </div>
+              {size === "medium" && <Barcode width={46} />}
             </div>
             {size === "full" && (
               <>
