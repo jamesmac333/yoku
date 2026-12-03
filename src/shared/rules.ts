@@ -134,3 +134,11 @@ export function nextPaydayAfter(payday: string, frequency: PayFrequency): string
 export function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
 }
+
+/**
+ * Order for suggestions: how due a task is, lifted for daily tasks and for tasks you pop often.
+ * Ad hoc tasks have no due score but still rise if you use them a lot.
+ */
+export function recommendRank(frequency: Frequency, score: number | null, popsLast30Days: number): number {
+  return Math.min(score ?? 0.3, 3) + (frequency === "daily" ? 0.5 : 0) + Math.min(popsLast30Days, 10) * 0.1;
+}
