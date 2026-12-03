@@ -18,7 +18,7 @@ async function main() {
     next();
   });
 
-  app.get("/healthz", (_req, res) => res.send("ok"));
+  app.get("/api/health", (_req, res) => res.send("ok")); // /healthz is reserved by Cloud Run
 
   app.use(
     "/api",

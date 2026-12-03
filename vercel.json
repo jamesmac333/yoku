@@ -2,7 +2,7 @@
   "buildCommand": "vite build",
   "outputDirectory": "dist/client",
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://REPLACE-WITH-CLOUD-RUN-URL/api/:path*" },
+    { "source": "/api/:path*", "destination": "https://yoku-api-xpvc7h6gqa-ts.a.run.app/api/:path*" },
     { "source": "/((?!api).*)", "destination": "/index.html" }
   ],
   "headers": [

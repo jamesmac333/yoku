@@ -15,8 +15,8 @@ gcloud builds submit --config cloudbuild.yaml --substitutions="_GOOGLE_CLIENT_ID
 
 URL="$(gcloud run services describe yoku-api --region=australia-southeast1 --format='value(status.url)')"
 echo
-echo "Checking ${URL}/healthz"
-curl -fsS "${URL}/healthz" && echo
+echo "Checking ${URL}/api/health"
+curl -fsS "${URL}/api/health" && echo
 echo
 echo "API address: ${URL}"
 echo "Send this address to Claude so it can point the Vercel site at it."
