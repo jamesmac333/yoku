@@ -66,6 +66,24 @@ body {
 .calm-motion .pack-cell--pop > svg, .calm-motion .reward-chip, .calm-motion .sheet-in { animation-duration: 1ms !important; }
 .calm-motion .reward-chip { animation: none; opacity: 1; }
 
+/* The all-popped label: printed paper with a folded corner, stuck on the foil back */
+.paper-label {
+  border-radius: 6px;
+  background-color: #FBF7EE;
+  background-image:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .35 0 0 0 0 .3 0 0 0 0 .22 0 0 0 .11 0'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>"),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='b'><feTurbulence type='fractalNoise' baseFrequency='.012' numOctaves='2' seed='4'/><feColorMatrix values='0 0 0 0 .55 0 0 0 0 .48 0 0 0 0 .36 0 0 0 .09 0'/></filter><rect width='100%' height='100%' filter='url(%23b)'/></svg>");
+  box-shadow: inset 0 0 18px rgba(120,100,70,.10);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 28px), calc(100% - 28px) 100%, 0 100%);
+}
+.paper-flap {
+  position: absolute; right: 0; bottom: 0; width: 28px; height: 28px;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  background: linear-gradient(135deg, #E6DDC8 0%, #F3ECDD 60%, #F8F3E8 100%);
+  filter: drop-shadow(1px 1px 1px rgba(30,27,46,.25));
+}
+.label-kicker { font-size: 9.5px; font-weight: 800; letter-spacing: .08em; color: #6B6878; text-transform: uppercase; }
+
 /* iPhones zoom into any text box under 16px; keep every form control at 16px on touch screens */
 @media (pointer: coarse) {
   input, select, textarea { font-size: 16px !important; }

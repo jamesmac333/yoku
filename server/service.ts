@@ -173,7 +173,9 @@ export class Yoku {
     const s = await this.closeDuePeriods();
     const date = this.today(s);
     const pack = (await this.store.get<DayPack>(P.day(this.uid, date))) || emptyPack(date);
-    const pointsToday = (await this.completionsOn(date)).reduce((sum, c) => sum + c.points, 0);
+    const todays = await this.completionsOn(date);
+    const pointsToday = todays.reduce((sum, c) => sum + c.points, 0);
+    const centsToday = todays.reduce((sum, c) => sum + c.cents, 0) + (pack.goalBonusCents || 0);
     const goalPoints = s.goalEnabled ? s.goalPoints : null;
 
     let goalProposal: number | null = null;
@@ -186,7 +188,7 @@ export class Yoku {
 
     const start = s.periodStart ?? (await this.user()).createdAt.slice(0, 10);
     const earnedThisPeriodCents = (await this.earnedBetween(start, addDays(date, 1))).cents;
-    return { date, pack, pointsToday, goalPoints, goalReached: goalPoints !== null && pointsToday >= goalPoints, goalProposal, paydayDue, earnedThisPeriodCents };
+    return { date, pack, pointsToday, goalPoints, goalReached: goalPoints !== null && pointsToday >= goalPoints, goalProposal, paydayDue, earnedThisPeriodCents, centsToday };
   }
 
   private async packItemFor(input: AddInput): Promise<PackItem> {
