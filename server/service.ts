@@ -50,6 +50,8 @@ export class Yoku {
   async saveSettings(patch: Partial<Settings>): Promise<Settings> {
     const current = await this.settings();
     const next = { ...current, ...patch };
+    if (("personalOn" in patch || "householdOn" in patch) && !next.personalOn && !next.householdOn) throw new Conflict("Keep personal habits or chores switched on.");
+    if (patch.householdOn === true && !next.nextPayday) throw new Conflict("Pick your next payday to switch chores on.");
     // The first payday set starts the first pay period today. It gets the full cap.
     if (next.nextPayday && !next.periodStart) next.periodStart = this.today(next);
     if (next.periodStart && next.nextPayday && next.nextPayday <= next.periodStart) {
@@ -357,6 +359,61 @@ export class Yoku {
       if (!gid) continue;
       const g = (out[gid] ||= { pops: 0, points: 0, cents: 0 });
       g.pops++; g.points += c.points; g.cents += c.cents;
+    }
+    return out;
+  }
+
+  /** Lifetime and recent stats for the Profile screen */
+  async profile(): Promise<import("../src/shared/model.ts").ProfileStats> {
+    const s = await this.settings();
+    const today = this.today(s);
+    const user = await this.user();
+    const all = await this.completionsFrom("2000-01-01");
+    const tasks = new Map((await this.store.list<Task>(P.tasks(this.uid))).map((t) => [t.id, t]));
+    const groups = new Map((await this.store.list<import("../src/shared/model.ts").Group>(P.groups(this.uid))).map((g) => [g.id, g]));
+    const periods = await this.store.list<PayPeriod>(P.periods(this.uid));
+
+    const byDay = new Map<string, { points: number; cents: number; pops: number }>();
+    for (const c of all) {
+      const d = byDay.get(c.date) ?? { points: 0, cents: 0, pops: 0 };
+      d.points += c.points; d.cents += c.cents; d.pops++;
+      byDay.set(c.date, d);
+    }
+    const week = Array.from({ length: 7 }, (_, i) => {
+      const date = addDays(today, i - 6);
+      return { date, ...(byDay.get(date) ?? { points: 0, cents: 0, pops: 0 }) };
+    });
+    const from30 = addDays(today, -29);
+    const counts = new Map<string, import("../src/shared/model.ts").ProfileStats["top"][number]>();
+    for (const c of all) {
+      if (c.date < from30) continue;
+      const key = c.taskId ?? `one-off:${c.name.toLowerCase()}`;
+      const task = c.taskId ? tasks.get(c.taskId) : undefined;
+      const row = counts.get(key) ?? { name: task?.name ?? c.name, side: c.side, level: c.level, colour: groups.get(task?.groupId ?? "")?.colour ?? null, pops: 0 };
+      row.pops++;
+      counts.set(key, row);
+    }
+    return {
+      memberSince: user.createdAt.slice(0, 10),
+      totalPops: all.length,
+      totalPoints: all.reduce((n, c) => n + c.points, 0),
+      activeDays: byDay.size,
+      bestDayPoints: Math.max(0, ...[...byDay.values()].map((d) => d.points)),
+      lifetimeCents: periods.filter((p) => p.paidAt).reduce((n, p) => n + p.payoutCents, 0),
+      week,
+      activeDaysLast30: [...byDay.keys()].filter((d) => d >= from30 && d <= today).length,
+      top: [...counts.values()].sort((a, b) => b.pops - a.pops || a.name.localeCompare(b.name)).slice(0, 5),
+    };
+  }
+
+  /** Everything stored for this person, for "Download my data" */
+  async exportAll(): Promise<Record<string, unknown>> {
+    const out: Record<string, unknown> = {
+      user: await this.store.get(P.user(this.uid)),
+      settings: await this.store.get(P.settings(this.uid)),
+    };
+    for (const [k, path] of [["groups", P.groups], ["tasks", P.tasks], ["days", P.days], ["completions", P.completions], ["payPeriods", P.periods]] as const) {
+      out[k] = await this.store.list(path(this.uid));
     }
     return out;
   }

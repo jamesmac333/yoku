@@ -41,8 +41,10 @@ export function Bank({ me, nav, onOpenPayday, onSettingsChanged }: { me: Me; nav
   const dayLabel = (d: string) => (d === today ? "Today" : d === addDays(today, -1) ? "Yesterday" : shortDate(d));
 
   return (
-    <main className="mx-auto flex min-h-full max-w-[560px] flex-col gap-4 px-5 pb-32 pt-8">
+    <main className="mx-auto flex min-h-full max-w-[560px] flex-col gap-4 px-5 pb-32 pt-8 lg:max-w-[960px] lg:px-10 lg:pb-12 lg:pt-10">
       {header}
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
+      <div className="flex flex-col gap-4">
       {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
       {bank?.readyToPay.map((p) => (
         <section key={p.id} aria-label="Ready to pay" className="flex flex-col gap-2.5 rounded-[24px] border-2 border-ink p-5">
@@ -68,6 +70,11 @@ export function Bank({ me, nav, onOpenPayday, onSettingsChanged }: { me: Me; nav
             <div className="flex flex-col gap-0.5 rounded-[20px] bg-card p-4"><span className="text-xs font-bold text-quiet">Next payday</span><span className="text-[22px] font-extrabold">{bank.nextPayday ? shortDate(bank.nextPayday) : "Not set"}</span></div>
             <div className="flex flex-col gap-0.5 rounded-[20px] bg-card p-4"><span className="text-xs font-bold text-quiet">Lifetime Chores money</span><span className="text-[22px] font-extrabold">{formatCents(bank.lifetimeCents)}</span></div>
           </div>
+          </>
+      )}
+      </div>
+      {bank && (
+        <div className="flex flex-col gap-4">
           <section className="flex flex-col gap-1" aria-label="Recent">
             <span className="text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">Recent</span>
             {bank.recent.length === 0 && <span className="py-2 text-sm font-semibold text-quiet">Nothing yet.</span>}
@@ -84,8 +91,9 @@ export function Bank({ me, nav, onOpenPayday, onSettingsChanged }: { me: Me; nav
               Your payday is {shortDate(bank.nextPayday)}. You'll see one number to pay yourself, then tick it off.
             </p>
           )}
-        </>
+        </div>
       )}
+      </div>
       {nav}
     </main>
   );

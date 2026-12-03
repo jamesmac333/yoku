@@ -16,8 +16,7 @@ type SheetState =
   | { kind: "add"; tab?: "suggestions" | "new" | "oneoff" }
   | { kind: "hold"; item: PackItem }
   | { kind: "swap"; item: PackItem }
-  | { kind: "edit"; task: Task }
-  | { kind: "menu" };
+  | { kind: "edit"; task: Task };
 
 const UNDO_MS = 5000;
 
@@ -40,8 +39,8 @@ function Ring({ pct, size = 44 }: { pct: number; size?: number }) {
   );
 }
 
-export function Today({ me, nav, onOpenPayday, onSignedOut, onSettingsChanged }: {
-  me: Me; nav: React.ReactNode; onOpenPayday: (payday: string) => void; onSignedOut: () => void; onSettingsChanged: () => void;
+export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
+  me: Me; nav: React.ReactNode; onOpenPayday: (payday: string) => void; onProfile: () => void; onSettingsChanged: () => void;
 }) {
   const settings = me.settings;
   const [today, setToday] = useState<TodayView | null>(null);
@@ -104,10 +103,13 @@ export function Today({ me, nav, onOpenPayday, onSignedOut, onSettingsChanged }:
   async function pop(item: PackItem) {
     if (!today) return;
     popFeel(settings);
+    // If this is the last pill, hold the flip until the pop has landed (the effect below would otherwise start it now)
+    const last = today.pack.items.every((i) => i.id === item.id || i.completionId);
+    if (last) flipPending.current = true;
     // Show the pop straight away, then settle on what the server says
     setToday({ ...today, pack: { ...today.pack, items: today.pack.items.map((i) => (i.id === item.id ? { ...i, completionId: "…" } : i)) } });
     const res = await run(() => api.pop(item.id));
-    if (!res) return;
+    if (!res) { flipPending.current = false; return; }
     setToday(res.today);
     const c = res.completion;
     setJustPopped({ id: item.id, text: `${c.cents > 0 ? `+${formatCents(c.cents)}` : `+${c.points} pts`} · ${LEVELS[c.level]}` });
@@ -119,7 +121,9 @@ export function Today({ me, nav, onOpenPayday, onSignedOut, onSettingsChanged }:
       // Last pill: let the pop land, then turn the pack over
       flipPending.current = true;
       markCelebrated(res.today.date);
-      window.setTimeout(() => { flipPending.current = false; setFlip(calm ? "shown" : "animate"); }, 650);
+      window.setTimeout(() => { flipPending.current = false; setFlip((f) => (f === "idle" ? (calm ? "shown" : "animate") : f)); }, 650);
+    } else {
+      flipPending.current = false;
     }
     if (res.goalJustReached) {
       showToast({ title: "Daily goal reached", sub: res.today.pack.goalBonusCents > 0 ? `+${formatCents(res.today.pack.goalBonusCents)} bonus added` : undefined });
@@ -170,7 +174,7 @@ export function Today({ me, nav, onOpenPayday, onSignedOut, onSettingsChanged }:
   const ready = bank?.readyToPay[0];
 
   return (
-    <main className={`mx-auto flex min-h-full max-w-[560px] flex-col gap-4 px-5 pb-32 pt-8 ${calm ? "calm-motion" : ""}`}>
+    <main className={`mx-auto flex min-h-full max-w-[560px] flex-col gap-4 px-5 pb-32 pt-8 lg:max-w-[1040px] lg:px-10 lg:pb-12 lg:pt-10 ${calm ? "calm-motion" : ""}`}>
       <header className="flex items-end justify-between gap-3">
         <div className="flex flex-col gap-0.5">
           <h1 className="m-0 text-[36px] font-extrabold leading-none tracking-[-0.02em]">{weekday}</h1>
@@ -180,13 +184,15 @@ export function Today({ me, nav, onOpenPayday, onSignedOut, onSettingsChanged }:
           <span className="rounded-full bg-chip px-3.5 py-2 text-sm font-extrabold" aria-live="polite">
             {items.length === 0 ? "Empty" : allPopped ? "All popped" : `${left} to go`}
           </span>
-          <button type="button" aria-label="Account" onClick={() => setSheet({ kind: "menu" })}
-            className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-laundry-deep bg-laundry text-[17px] font-extrabold text-ink">
+          <button type="button" aria-label="Your profile" onClick={onProfile}
+            className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-laundry-deep bg-laundry text-[17px] font-extrabold text-ink lg:hidden">
             {me.user.name.slice(0, 1).toUpperCase()}
           </button>
         </div>
       </header>
 
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-8">
+      <aside className="flex flex-col gap-4 lg:sticky lg:top-10 lg:col-start-2 lg:row-start-1">
       {today.paydayDue && ready && (
         <section className="flex flex-col gap-2.5 rounded-[24px] border-2 border-ink p-5" aria-label="Payday">
           <span className="self-start rounded-full bg-creative px-2.5 py-1 text-[13px] font-extrabold">It's payday</span>
@@ -195,7 +201,7 @@ export function Today({ me, nav, onOpenPayday, onSignedOut, onSettingsChanged }:
         </section>
       )}
 
-      <div className={`grid gap-2.5 ${settings.householdOn ? "grid-cols-2" : "grid-cols-1"}`}>
+      <div className={`grid gap-2.5 ${settings.householdOn ? "grid-cols-2 lg:grid-cols-1" : "grid-cols-1"}`}>
         <div className="flex items-center gap-2.5 rounded-[18px] bg-card px-3.5 py-3">
           {today.goalPoints ? <Ring pct={today.pointsToday / today.goalPoints} /> :
             <span className="flex h-11 w-11 flex-none items-center justify-center rounded-[14px] bg-white text-[13px] font-extrabold">pts</span>}
@@ -211,7 +217,9 @@ export function Today({ me, nav, onOpenPayday, onSignedOut, onSettingsChanged }:
           </div>
         )}
       </div>
+      </aside>
 
+      <div className="flex flex-col gap-4 lg:col-start-1 lg:row-start-1">
       {items.length === 0 ? (
         <div className="flex flex-col items-center gap-3.5 rounded-[26px] border-2 border-dashed border-[#D9D6E2] px-6 py-10 text-center">
           <span className="text-lg font-extrabold">Your pack is empty</span>
@@ -237,9 +245,11 @@ export function Today({ me, nav, onOpenPayday, onSignedOut, onSettingsChanged }:
       )}
       {items.length > 0 && !allPopped && <p className="m-0 text-center text-xs font-semibold text-quiet">Tap a pill to pop it. Hold one to edit, swap or remove it.</p>}
       {error && <p role="alert" className="m-0 text-center text-sm font-bold text-[#B4235A]">{error}</p>}
+      </div>
+      </div>
 
       {/* Undo and toasts */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-24 z-30 mx-auto flex max-w-[520px] flex-col gap-2 px-5" aria-live="polite">
+      <div className="pointer-events-none fixed inset-x-0 bottom-24 z-30 mx-auto lg:bottom-8 lg:left-60 flex max-w-[520px] flex-col gap-2 px-5" aria-live="polite">
         {toast && (
           <div className="fade-in flex items-center gap-3 rounded-[18px] border-[1.5px] border-goal-deep bg-goal px-4 py-3.5 shadow-[0_10px_24px_rgba(30,27,46,0.15)]">
             <Ring pct={1} size={36} /><div className="flex flex-col"><span className="text-sm font-extrabold">{toast.title}</span>{toast.sub && <span className="text-xs font-bold text-quiet">{toast.sub}</span>}</div>
@@ -282,13 +292,6 @@ export function Today({ me, nav, onOpenPayday, onSignedOut, onSettingsChanged }:
       {sheet?.kind === "edit" && (
         <EditTaskSheet task={sheet.task} groups={groups} onClose={() => setSheet(null)}
           onSaved={(t) => { setTasks(tasks.map((x) => (x.id === t.id ? t : x))); load(); }} />
-      )}
-      {sheet?.kind === "menu" && (
-        <Sheet title="Account" onClose={() => setSheet(null)}>
-          <div className="flex flex-col"><span className="text-lg font-extrabold">{me.user.name}</span><span className="text-[13px] font-semibold text-quiet">{me.user.email}</span></div>
-          <span className="text-xs font-semibold text-quiet">Your stats and Settings arrive in the next update.</span>
-          <PrimaryButton onClick={async () => { await api.signOut(); onSignedOut(); }}>Sign out</PrimaryButton>
-        </Sheet>
       )}
       {nav}
       {today.goalProposal !== null && settings.goalEnabled && <GoalCard proposal={today.goalProposal} onDone={() => { onSettingsChanged(); load(); }} />}

@@ -1,0 +1,178 @@
+import { useState, type ReactNode } from "react";
+import { LEVELS, type Me, type PayFrequency, type Settings as S } from "../../shared/model.ts";
+import { addDays, appDate } from "../../shared/rules.ts";
+import { api } from "../api.ts";
+import { Chip, TextButton } from "../components/ui.tsx";
+
+function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}
+      className={`relative h-[30px] w-[52px] flex-none rounded-full border-0 p-0 transition-colors ${on ? "bg-ink" : "bg-[#D9D6E2]"}`}>
+      <span className={`absolute top-[3px] h-6 w-6 rounded-full bg-white shadow-[0_1px_3px_rgba(30,27,46,0.25)] transition-all ${on ? "left-[25px]" : "left-[3px]"}`} />
+    </button>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-1.5" aria-label={title}>
+      <h2 className="m-0 px-1 text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">{title}</h2>
+      <div className="flex flex-col rounded-[22px] bg-card px-4">{children}</div>
+    </section>
+  );
+}
+
+function Row({ label, sub, children }: { label: string; sub?: string; children?: ReactNode }) {
+  return (
+    <div className="flex min-h-[60px] items-center justify-between gap-3 border-b border-[#E9E7EE] py-3 last:border-b-0">
+      <span className="flex min-w-0 flex-col"><span className="text-[15px] font-extrabold">{label}</span>{sub && <span className="text-xs font-semibold text-quiet">{sub}</span>}</span>
+      {children}
+    </div>
+  );
+}
+
+const INPUT = "rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-[15px] font-extrabold text-ink outline-none focus:border-ink";
+
+/** A dollar amount that saves when you leave the box */
+function Money({ cents, onSave, label, max = 100_000 }: { cents: number; onSave: (c: number) => void; label: string; max?: number }) {
+  const [v, setV] = useState((cents / 100).toFixed(2));
+  const commit = () => {
+    const c = Math.round(parseFloat(v || "0") * 100);
+    if (!Number.isFinite(c) || c < 0 || c > max) { setV((cents / 100).toFixed(2)); return; }
+    setV((c / 100).toFixed(2));
+    if (c !== cents) onSave(c);
+  };
+  return (
+    <span className="flex items-center gap-1 font-extrabold">$<input inputMode="decimal" aria-label={label} value={v} onChange={(e) => setV(e.target.value)}
+      onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} className={`${INPUT} w-[88px] text-right`} /></span>
+  );
+}
+
+const HOURS = [0, 1, 2, 3, 4, 5, 6];
+const hourText = (h: number) => (h === 0 ? "Midnight" : `${h}am`);
+const zones = (() => { try { return (Intl as unknown as { supportedValuesOf: (k: string) => string[] }).supportedValuesOf("timeZone"); } catch { return []; } })();
+
+export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBack: () => void; onChanged: () => void; onSignedOut: () => void }) {
+  const [s, setS] = useState<S>(me.settings);
+  const [name, setName] = useState(me.user.name);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const today = appDate(new Date(), s.timeZone, s.dayStartHour);
+
+  async function save(patch: Partial<S>) {
+    setError("");
+    const before = s;
+    setS({ ...s, ...patch });
+    try {
+      setS(await api.updateSettings(patch));
+      setSaved(true); setTimeout(() => setSaved(false), 1400);
+      onChanged();
+    } catch (e) { setS(before); setError((e as Error).message); }
+  }
+  async function saveName() {
+    const n = name.trim();
+    if (!n || n === me.user.name) { setName(me.user.name); return; }
+    try { await api.updateMe(n); onChanged(); setSaved(true); setTimeout(() => setSaved(false), 1400); } catch (e) { setError((e as Error).message); }
+  }
+
+  const goalNote = !s.goalEnabled ? "Points still count, with no target" : s.goalPoints ? `${s.goalPoints} points a day` : "Yoku suggests one after 14 days";
+
+  return (
+    <main className="mx-auto flex min-h-full max-w-[560px] flex-col gap-5 px-5 pb-32 pt-8 lg:max-w-[640px] lg:pb-12 lg:pt-10">
+      <div className="flex items-center justify-between">
+        <TextButton quiet onClick={onBack}>← Profile</TextButton>
+        <span aria-live="polite" className={`text-xs font-extrabold text-quiet transition-opacity ${saved ? "opacity-100" : "opacity-0"}`}>Saved</span>
+      </div>
+      <h1 className="-mt-2 m-0 text-[36px] font-extrabold leading-none tracking-[-0.02em]">Settings</h1>
+      {error && <p role="alert" className="m-0 rounded-2xl bg-[#FFE4EC] px-4 py-3 text-sm font-bold text-[#B4235A]">{error}</p>}
+
+      <Section title="You">
+        <Row label="Name">
+          <input aria-label="Name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onBlur={saveName}
+            onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} className={`${INPUT} w-[160px] text-right`} />
+        </Row>
+        <Row label="Signed in as" sub={me.user.email} />
+      </Section>
+
+      <Section title="What you track">
+        <Row label="Personal habits" sub="Steps toward your themes, for points">
+          <Switch label="Personal habits" on={s.personalOn} onChange={(v) => save({ personalOn: v })} />
+        </Row>
+        <Row label="Household chores" sub="Jobs around the house, for pocket money">
+          <Switch label="Household chores" on={s.householdOn} onChange={(v) => save(v && !s.nextPayday ? { householdOn: true, nextPayday: addDays(today, 14) } : { householdOn: v })} />
+        </Row>
+      </Section>
+
+      <Section title="Daily goal">
+        <Row label="Daily goal" sub={goalNote}>
+          <Switch label="Daily goal" on={s.goalEnabled} onChange={(v) => save({ goalEnabled: v })} />
+        </Row>
+        {s.goalEnabled && (
+          <Row label="Points a day" sub={s.goalPoints ? "Change it whenever you like" : "Or set one now"}>
+            <span className="flex items-center gap-2">
+              <button type="button" aria-label="Lower goal" onClick={() => save({ goalPoints: Math.max(5, (s.goalPoints ?? 60) - 5) })} className="h-9 w-9 rounded-full border-[1.5px] border-line bg-white text-lg font-extrabold">−</button>
+              <span className="min-w-[44px] text-center text-[17px] font-extrabold">{s.goalPoints ?? "—"}</span>
+              <button type="button" aria-label="Raise goal" onClick={() => save({ goalPoints: Math.min(2000, (s.goalPoints ?? 55) + 5) })} className="h-9 w-9 rounded-full border-[1.5px] border-line bg-white text-lg font-extrabold">+</button>
+            </span>
+          </Row>
+        )}
+        {s.goalEnabled && s.householdOn && (
+          <Row label="Goal bonus" sub="Added to your pay on days you reach it">
+            <Money label="Goal bonus" cents={s.goalBonusCents} max={10_000} onSave={(c) => save({ goalBonusCents: c })} />
+          </Row>
+        )}
+      </Section>
+
+      {s.householdOn && (
+        <Section title="Pay">
+          <div className="flex flex-col gap-2.5 border-b border-[#E9E7EE] py-3">
+            <span className="text-[15px] font-extrabold">How often you're paid</span>
+            <span className="flex gap-1.5">{(["weekly", "fortnightly", "monthly"] as PayFrequency[]).map((f) => (
+              <Chip key={f} small on={s.payFrequency === f} onClick={() => save({ payFrequency: f })}>{f[0].toUpperCase() + f.slice(1)}</Chip>
+            ))}</span>
+          </div>
+          <Row label="Next payday">
+            <input type="date" aria-label="Next payday" min={addDays(today, 1)} value={s.nextPayday ?? ""} className={INPUT}
+              onChange={(e) => { if (e.target.value && e.target.value > today) save({ nextPayday: e.target.value }); }} />
+          </Row>
+          <Row label="Pay cap" sub="The most you'll pay yourself each payday">
+            <Money label="Pay cap" cents={s.payCapCents} onSave={(c) => save({ payCapCents: c })} />
+          </Row>
+          {LEVELS.map((l, i) => (
+            <Row key={l} label={`${l} chore`} sub={i === 0 ? "What each level pays, unless a chore has its own price" : undefined}>
+              <Money label={`${l} chore price`} cents={s.pricesCents[i]} onSave={(c) => { const p = [...s.pricesCents] as S["pricesCents"]; p[i] = c; save({ pricesCents: p }); }} />
+            </Row>
+          ))}
+        </Section>
+      )}
+
+      <Section title="Your day">
+        <Row label="New day starts at" sub="Late nights still count as the day before">
+          <select aria-label="New day starts at" value={s.dayStartHour} onChange={(e) => save({ dayStartHour: Number(e.target.value) })} className={INPUT}>
+            {HOURS.map((h) => <option key={h} value={h}>{hourText(h)}</option>)}
+          </select>
+        </Row>
+        <Row label="Time zone">
+          <select aria-label="Time zone" value={s.timeZone} onChange={(e) => save({ timeZone: e.target.value })} className={`${INPUT} max-w-[190px]`}>
+            {(zones.includes(s.timeZone) ? zones : [s.timeZone, ...zones]).map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}
+          </select>
+        </Row>
+      </Section>
+
+      <Section title="Feel">
+        <Row label="Pop sound"><Switch label="Pop sound" on={s.sound} onChange={(v) => save({ sound: v })} /></Row>
+        <Row label="Vibration" sub="On phones that support it"><Switch label="Vibration" on={s.haptics} onChange={(v) => save({ haptics: v })} /></Row>
+        <Row label="Reduce motion" sub="Calmer pops and no flip"><Switch label="Reduce motion" on={s.reducedMotion} onChange={(v) => save({ reducedMotion: v })} /></Row>
+      </Section>
+
+      <Section title="Your data">
+        <Row label="Download my data" sub="Everything Yoku stores, as a JSON file">
+          <a href="/api/export" download="yoku-data.json" className="rounded-xl bg-white px-3.5 py-2 text-[13px] font-extrabold text-ink no-underline">Download</a>
+        </Row>
+      </Section>
+
+      <button type="button" onClick={async () => { await api.signOut(); onSignedOut(); }}
+        className="rounded-[18px] border-[1.5px] border-line bg-white p-4 text-base font-extrabold text-ink">Sign out</button>
+    </main>
+  );
+}

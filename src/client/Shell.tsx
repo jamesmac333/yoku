@@ -2,13 +2,18 @@ import { useState, type ReactNode } from "react";
 import type { Me } from "../shared/model.ts";
 import { Bank } from "./bank/Bank.tsx";
 import { PaydayFlow } from "./bank/Payday.tsx";
+import { Wordmark } from "./components/Logo.tsx";
 import { Library } from "./library/Library.tsx";
 import { Today } from "./today/Today.tsx";
+import { Profile } from "./you/Profile.tsx";
+import { Settings } from "./you/Settings.tsx";
 
-export type Tab = "today" | "library" | "bank";
+export type Tab = "today" | "library" | "bank" | "you";
 
-function TabIcon({ tab, on }: { tab: Tab; on: boolean }) {
+function TabIcon({ tab, on, name }: { tab: Tab; on: boolean; name: string }) {
   const c = on ? "#1E1B2E" : "#A19DB0";
+  if (tab === "you")
+    return <span className={`flex h-[26px] w-[26px] items-center justify-center rounded-full border-2 text-[12px] font-extrabold ${on ? "border-ink bg-laundry text-ink" : "border-[#A19DB0] bg-white text-[#A19DB0]"}`} aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>;
   if (tab === "today")
     return (
       <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
@@ -30,16 +35,19 @@ function TabIcon({ tab, on }: { tab: Tab; on: boolean }) {
   );
 }
 
-function TabBar({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
-  const tabs: [Tab, string][] = [["today", "Today"], ["library", "Library"], ["bank", "Bank"]];
+/** Bottom tab bar on phones; a sidebar on wide screens */
+function TabBar({ tab, onTab, name }: { tab: Tab; onTab: (t: Tab) => void; name: string }) {
+  const tabs: [Tab, string][] = [["today", "Today"], ["library", "Library"], ["bank", "Bank"], ["you", "You"]];
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white/95 backdrop-blur" style={{ paddingBottom: "max(env(safe-area-inset-bottom), 12px)" }}>
-      <div className="mx-auto flex max-w-[560px] px-6 pt-2.5">
+    <nav aria-label="Main"
+      className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white/95 pb-[max(env(safe-area-inset-bottom),12px)] backdrop-blur lg:inset-y-0 lg:right-auto lg:w-60 lg:border-r lg:border-t-0 lg:bg-white lg:pb-0">
+      <div className="hidden px-7 pb-8 pt-9 lg:block"><Wordmark size={40} /></div>
+      <div className="mx-auto flex max-w-[560px] px-4 pt-2.5 lg:max-w-none lg:flex-col lg:gap-1 lg:px-3 lg:pt-0">
         {tabs.map(([t, label]) => (
           <button key={t} type="button" onClick={() => onTab(t)} aria-current={tab === t ? "page" : undefined}
-            className="flex flex-1 flex-col items-center gap-0.5 border-0 bg-transparent p-0">
-            <TabIcon tab={t} on={tab === t} />
-            <span className={`text-[11px] font-extrabold ${tab === t ? "text-ink" : "text-[#A19DB0]"}`}>{label}</span>
+            className={`flex flex-1 flex-col items-center gap-0.5 rounded-2xl border-0 bg-transparent p-0 lg:flex-none lg:flex-row lg:gap-3.5 lg:px-4 lg:py-3 ${tab === t ? "lg:bg-card" : "lg:hover:bg-[#F8F7FA]"}`}>
+            <TabIcon tab={t} on={tab === t} name={name} />
+            <span className={`text-[11px] font-extrabold lg:text-[15px] ${tab === t ? "text-ink" : "text-[#A19DB0] lg:text-quiet"}`}>{label}</span>
           </button>
         ))}
       </div>
@@ -47,16 +55,23 @@ function TabBar({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
   );
 }
 
-/** The signed-in app: three tabs, plus payday which takes over the screen */
+/** The signed-in app: four tabs, with Settings under You, plus payday which takes over the screen */
 export function Shell({ me, onSignedOut, onSettingsChanged }: { me: Me; onSignedOut: () => void; onSettingsChanged: () => void }) {
   const [tab, setTab] = useState<Tab>("today");
+  const [settings, setSettings] = useState(false);
   const [payday, setPayday] = useState<string | null>(null);
-  const nav: ReactNode = <TabBar tab={tab} onTab={(t) => { setTab(t); window.scrollTo(0, 0); }} />;
+  const go = (t: Tab) => { setTab(t); setSettings(false); window.scrollTo(0, 0); };
+  const nav: ReactNode = <TabBar tab={tab} onTab={go} name={me.user.name} />;
 
-  if (payday) {
-    return <PaydayFlow me={me} payday={payday} onDone={() => { setPayday(null); onSettingsChanged(); }} />;
-  }
-  if (tab === "library") return <Library me={me} nav={nav} />;
-  if (tab === "bank") return <Bank me={me} nav={nav} onOpenPayday={setPayday} onSettingsChanged={onSettingsChanged} />;
-  return <Today me={me} nav={nav} onOpenPayday={setPayday} onSignedOut={onSignedOut} onSettingsChanged={onSettingsChanged} />;
+  let screen: ReactNode;
+  if (payday) screen = <PaydayFlow me={me} payday={payday} onDone={() => { setPayday(null); onSettingsChanged(); }} />;
+  else if (tab === "library") screen = <Library me={me} nav={nav} />;
+  else if (tab === "bank") screen = <Bank me={me} nav={nav} onOpenPayday={setPayday} onSettingsChanged={onSettingsChanged} />;
+  else if (tab === "you" && settings) screen = <>{<Settings me={me} onBack={() => { setSettings(false); window.scrollTo(0, 0); }} onChanged={onSettingsChanged} onSignedOut={onSignedOut} />}{nav}</>;
+  else if (tab === "you") screen = <Profile me={me} nav={nav} onSettings={() => { setSettings(true); window.scrollTo(0, 0); }} />;
+  else screen = <Today me={me} nav={nav} onOpenPayday={setPayday} onProfile={() => go("you")} onSettingsChanged={onSettingsChanged} />;
+
+  // Payday and the morning pick are full screen; everything else leaves room for the sidebar on wide screens
+  return <div className={payday ? "" : "lg:pl-60"}>{screen}</div>;
 }
+

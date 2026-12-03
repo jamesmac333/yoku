@@ -202,6 +202,23 @@ export interface BankView {
 /** Last 30 days for one theme or category */
 export interface GroupStats { pops: number; points: number; cents: number }
 
+/** Everything the Profile screen shows */
+export interface ProfileStats {
+  memberSince: string; // YYYY-MM-DD
+  totalPops: number;
+  totalPoints: number;
+  activeDays: number; // days with at least one pop
+  bestDayPoints: number;
+  /** Chores money ticked off as paid */
+  lifetimeCents: number;
+  /** The last 7 days, oldest first */
+  week: { date: string; points: number; cents: number; pops: number }[];
+  /** Days with a pop in the last 30 */
+  activeDaysLast30: number;
+  /** Most popped in the last 30 days */
+  top: { name: string; side: Side; level: Level; colour: ColourKey | null; pops: number }[];
+}
+
 /** A closed pay period with where the money came from */
 export interface PeriodDetail {
   period: PayPeriod;
