@@ -3,7 +3,7 @@ import {
   DEFAULT_SETTINGS, type BankView, type Completion, type DayPack, type Level, type PackItem, type PayPeriod,
   type PopResult, type Recommendation, type Settings, type Task, type TodayView, type User,
 } from "../src/shared/model.ts";
-import { addDays, appDate, calibrateGoal, daysBetween, dueScore, goalReview, isDue, nextPaydayAfter, payout, rewardFor } from "../src/shared/rules.ts";
+import { addDays, appDate, calibrateGoal, daysBetween, dueScore, goalReview, isDue, nextPaydayAfter, payout, recommendRank, rewardFor } from "../src/shared/rules.ts";
 import type { Store } from "./store.ts";
 
 // Yoku's behaviour on the server: the day's pack, pops, undo, pay periods and the bank.
@@ -356,12 +356,15 @@ export class Yoku {
     const tasks = (await this.store.list<Task>(P.tasks(this.uid))).filter(
       (t) => !t.archived && (t.side === "personal" ? s.personalOn : s.householdOn),
     );
+    const pops = new Map<string, number>();
+    for (const c of await this.completionsFrom(addDays(date, -30))) if (c.taskId) pops.set(c.taskId, (pops.get(c.taskId) || 0) + 1);
     return tasks
       .map((task) => {
         const score = dueScore(task, task.lastDone, date);
-        return { task, score, due: isDue(score), inPack: inPack.has(task.id) };
+        const popsLast30Days = pops.get(task.id) || 0;
+        return { task, score, due: isDue(score), inPack: inPack.has(task.id), popsLast30Days, rank: recommendRank(task.frequency, score, popsLast30Days) };
       })
-      .sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || a.task.name.localeCompare(b.task.name));
+      .sort((a, b) => b.rank - a.rank || a.task.name.localeCompare(b.task.name));
   }
 }
 

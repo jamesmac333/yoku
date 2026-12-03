@@ -1,18 +1,13 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { LEVELS, type Frequency, type Group, type Level, type Recommendation, type Settings, type Side, type Task, type Weekday } from "../../shared/model.ts";
 import { api, type AddItem } from "../api.ts";
 import { Pill } from "../components/Pill.tsx";
+import { GroupedOptions, TopOptions } from "./Options.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { Chip, FIELD, PrimaryButton, TextButton } from "../components/ui.tsx";
 
 const FREQ: Record<Frequency, string> = { daily: "Daily", weekly: "Weekly", fortnightly: "Fortnightly", monthly: "Monthly", adhoc: "Ad hoc" };
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-function ago(lastDone: string | null, today: string): string {
-  if (!lastDone) return "not done yet";
-  const days = Math.round((Date.parse(today) - Date.parse(lastDone)) / 86_400_000);
-  return days <= 0 ? "done today" : days === 1 ? "yesterday" : `${days} days ago`;
-}
 
 function Segmented<T extends string>({ options, value, onChange, label }: { options: [T, string][]; value: T; onChange: (v: T) => void; label: string }) {
   return (
@@ -41,27 +36,6 @@ export function LevelGrid({ value, onChange, colour }: { value: Level; onChange:
   );
 }
 
-function RecRow({ rec, group, today, added, onPick }: { rec: Recommendation; group?: Group; today: string; added: boolean; onPick: () => void }) {
-  const colour = group?.colour ?? "organising";
-  return (
-    <button type="button" onClick={onPick} disabled={added || rec.inPack}
-      className="flex items-center gap-3 rounded-[18px] border-[1.5px] bg-card px-3.5 py-2.5 text-left disabled:opacity-60"
-      style={{ borderColor: rec.due ? "#B9B4C7" : "transparent" }}>
-      <Pill level={rec.task.level} colour={colour} width={56} />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-[15px] font-extrabold">{rec.task.name}</span>
-        <span className="text-xs font-semibold text-quiet">
-          {FREQ[rec.task.frequency]}{rec.task.preferredDay !== null ? ` · ${DAYS[rec.task.preferredDay]}` : ""} · {ago(rec.task.lastDone, today)}{rec.due ? " · due" : ""}
-        </span>
-      </span>
-      <span aria-hidden="true" className="flex h-[34px] w-[34px] flex-none items-center justify-center rounded-full border-[1.5px] border-line bg-white text-lg font-bold">
-        {added || rec.inPack ? "✓" : "+"}
-      </span>
-      <span className="sr-only">{added || rec.inPack ? "In today's pack" : "Add"}</span>
-    </button>
-  );
-}
-
 /** The list of things to pick from: suggestions, a new task, or a one-off. Used by Add and Swap. */
 export function PickerSheet({ title, subtitle, recs, groups, settings, today, preferGroup, multiple, onPick, onClose, onTaskCreated, startTab = "suggestions" }: {
   title: string; subtitle?: string; recs: Recommendation[]; groups: Group[]; settings: Settings; today: string;
@@ -84,17 +58,11 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
     setBusy(false);
   };
 
-  const groupOf = (id: string) => groups.find((g) => g.id === id);
-  const sections = useMemo(() => {
-    const sorted = preferGroup ? [...recs].sort((a, b) => Number(b.task.groupId === preferGroup) - Number(a.task.groupId === preferGroup)) : recs;
-    if (preferGroup) {
-      const g = groupOf(preferGroup);
-      return [{ label: g?.name ?? "Same theme", list: sorted.filter((r) => r.task.groupId === preferGroup) }, { label: "Everything else", list: sorted.filter((r) => r.task.groupId !== preferGroup) }];
-    }
-    const sides: [Side, string][] = [["personal", "Personal"], ["household", "Household"]];
-    return sides.filter(([s]) => (s === "personal" ? settings.personalOn : settings.householdOn))
-      .map(([s, label]) => ({ label: `${label} · due first`, list: sorted.filter((r) => r.task.side === s) }));
-  }, [recs, preferGroup, settings.personalOn, settings.householdOn]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Tasks already in today's pack (or just added) don't show as options
+  const open = recs.filter((r) => !r.inPack && !added.has(r.task.id));
+  const sides = ([["personal", "Recommended · personal"], ["household", "Recommended · household"]] as [Side, string][])
+    .filter(([side]) => (side === "personal" ? settings.personalOn : settings.householdOn));
+  const pickRec = (r: Recommendation) => pick({ taskId: r.task.id }, r.task.id);
 
   return (
     <Sheet title={title} onClose={onClose} tall>
@@ -108,16 +76,16 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
       {tab === "suggestions" && (
         <>
           {recs.length === 0 && <span className="text-sm font-semibold text-quiet">No tasks yet. Add one under New task.</span>}
-          {sections.map((s) => {
-            const list = showAll || preferGroup ? s.list : s.list.slice(0, 6);
-            return list.length ? (
-              <div key={s.label} className="flex flex-col gap-2">
-                <span className="text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">{s.label}</span>
-                {list.map((r) => <RecRow key={r.task.id} rec={r} group={groupOf(r.task.groupId)} today={today} added={added.has(r.task.id)} onPick={() => pick({ taskId: r.task.id }, r.task.id)} />)}
-              </div>
-            ) : null;
-          })}
-          {!preferGroup && !showAll && sections.some((s) => s.list.length > 6) && <TextButton onClick={() => setShowAll(true)}>See all tasks</TextButton>}
+          {preferGroup || showAll ? (
+            <GroupedOptions recs={open} groups={groups} settings={settings} preferGroup={preferGroup} onPick={pickRec} />
+          ) : (
+            <>
+              {sides.map(([side, label]) => (
+                <TopOptions key={side} title={label} recs={open.filter((r) => r.task.side === side).slice(0, 5)} groups={groups} settings={settings} onPick={pickRec} />
+              ))}
+              {open.length > 0 && <TextButton onClick={() => setShowAll(true)}>See all, by theme</TextButton>}
+            </>
+          )}
         </>
       )}
       {tab === "new" && <NewTaskForm groups={groups} settings={settings} busy={busy} onCreate={async (t) => { onTaskCreated(t); await pick({ taskId: t.id }); }} />}

@@ -178,6 +178,10 @@ export interface Recommendation {
   score: number | null; // null for ad hoc
   due: boolean;
   inPack: boolean;
+  /** Pops in the last 30 days, so often-used tasks rise */
+  popsLast30Days: number;
+  /** Sort key: higher first */
+  rank: number;
 }
 
 export interface BankView {

@@ -3,11 +3,11 @@ import type { BankView, ColourKey, Group, Me, PackItem, Recommendation, Task, To
 import { LEVELS } from "../../shared/model.ts";
 import { ENERGY_COUNT, formatCents } from "../../shared/rules.ts";
 import { api, type AddItem } from "../api.ts";
-import { Pill } from "../components/Pill.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { PrimaryButton, TextButton } from "../components/ui.tsx";
 import { popFeel, prefersCalm } from "./feel.ts";
 import { Pack } from "./Pack.tsx";
+import { GroupedOptions, TopOptions } from "./Options.tsx";
 import { EditTaskSheet, PickerSheet } from "./Sheets.tsx";
 
 type SheetState =
@@ -293,7 +293,6 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
   const [error, setError] = useState("");
   const { weekday } = dateParts(today.date);
   const s = me.settings;
-  const groupOf = (id: string) => groups.find((g) => g.id === id);
   const free = recs.filter((r) => !r.inPack);
   const count = showAll ? 999 : ENERGY_COUNT[energy];
   const lists = ([["personal", "Personal"], ["household", "Household"]] as const)
@@ -327,25 +326,14 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
       )}
 
       {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
-      {lists.map(({ label, list }) => (
-        <section key={label} className="flex flex-col gap-2" aria-label={`Recommended ${label}`}>
-          <span className="text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">Recommended · {label}</span>
-          {list.length === 0 && <span className="text-[13px] font-semibold text-quiet">Nothing else here.</span>}
-          {list.map((r) => {
-            const g = groupOf(r.task.groupId);
-            return (
-              <button key={r.task.id} type="button" onClick={() => tap(r)} className="flex items-center gap-3 rounded-[18px] border-[1.5px] bg-card px-3.5 py-2.5 text-left" style={{ borderColor: r.due ? "#B9B4C7" : "transparent" }}>
-                <Pill level={r.task.level} colour={g?.colour ?? "organising"} width={56} />
-                <span className="sr-only">Add</span>
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5"><span className="text-[15px] font-extrabold">{r.task.name}</span><span className="text-xs font-semibold text-quiet">{g?.name}{r.due ? " · due" : ""}</span></span>
-                <span aria-hidden="true" className="flex h-[34px] w-[34px] flex-none items-center justify-center rounded-full border-[1.5px] border-line bg-white text-lg font-bold">+</span>
-              </button>
-            );
-          })}
-        </section>
-      ))}
+      {showAll ? (
+        <GroupedOptions recs={free} groups={groups} settings={s} onPick={tap} />
+      ) : (
+        lists.map(({ label, list }) => <TopOptions key={label} title={`Recommended · ${label}`} recs={list} groups={groups} settings={s} onPick={tap} />)
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {!showAll && free.length > lists.reduce((n, l) => n + l.list.length, 0) ? <TextButton onClick={() => setShowAll(true)}>See all</TextButton> : <span />}
+        {!showAll && free.length > lists.reduce((n, l) => n + l.list.length, 0) ? <TextButton onClick={() => setShowAll(true)}>See all, by theme</TextButton>
+          : showAll ? <TextButton quiet onClick={() => setShowAll(false)}>Show fewer</TextButton> : <span />}
         <div className="flex gap-3"><TextButton onClick={() => setSheet("oneoff")}>+ One-off</TextButton><TextButton onClick={() => setSheet("new")}>+ New task</TextButton></div>
       </div>
       <div className="mt-auto"><PrimaryButton onClick={onConfirm}>Confirm my day</PrimaryButton></div>
