@@ -97,3 +97,10 @@ body {
 @keyframes added-pop { 0% { transform: scale(.85); opacity: 0; } 60% { transform: scale(1.06); opacity: 1; } 100% { transform: scale(1); } }
 .added-pop { animation: added-pop .28s cubic-bezier(.3,1.4,.5,1) both; }
 @media (prefers-reduced-motion: reduce) { .added-pop { animation: none; } }
+
+/* Pull-to-refresh spinner */
+@keyframes ptr-spin { to { transform: rotate(360deg); } }
+.ptr-spin { animation: ptr-spin .8s linear infinite; }
+
+/* In the Home Screen app, stop the page bouncing past its edges so pull-to-refresh feels right */
+@media (display-mode: standalone) { html, body { overscroll-behavior-y: none; } }

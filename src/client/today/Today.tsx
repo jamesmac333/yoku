@@ -8,6 +8,7 @@ import { PrimaryButton, TextButton } from "../components/ui.tsx";
 import { popFeel, prefersCalm } from "./feel.ts";
 import { FlipPack } from "./AllPopped.tsx";
 import { Pack } from "./Pack.tsx";
+import { HomeScreenHint } from "../components/HomeScreenHint.tsx";
 import { GroupedOptions, TopOptions } from "./Options.tsx";
 import { EditTaskSheet, PickerSheet } from "./Sheets.tsx";
 
@@ -217,6 +218,7 @@ export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
           </div>
         )}
       </div>
+      <HomeScreenHint />
       </aside>
 
       <div className="flex flex-col gap-4 lg:col-start-1 lg:row-start-1">
