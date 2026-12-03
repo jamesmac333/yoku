@@ -1,0 +1,351 @@
+import crypto from "crypto";
+import {
+  DEFAULT_SETTINGS, type BankView, type Completion, type DayPack, type Level, type PackItem, type PayPeriod,
+  type PopResult, type Recommendation, type Settings, type Task, type TodayView, type User,
+} from "../src/shared/model.ts";
+import { addDays, appDate, calibrateGoal, daysBetween, dueScore, goalReview, isDue, nextPaydayAfter, payout, rewardFor } from "../src/shared/rules.ts";
+import type { Store } from "./store.ts";
+
+// Yoku's behaviour on the server: the day's pack, pops, undo, pay periods and the bank.
+// Every function works inside one user's space, users/{uid}/…
+
+export class NotFound extends Error {}
+export class Conflict extends Error {}
+
+/** How long after a pop the server still accepts undo (the app shows Undo for 5 seconds) */
+export const UNDO_GRACE_MS = 2 * 60_000;
+const MAX_POCKETS = 60;
+
+export const newId = () => crypto.randomBytes(12).toString("base64url");
+
+const P = {
+  user: (u: string) => `users/${u}`,
+  settings: (u: string) => `users/${u}/meta/settings`,
+  tasks: (u: string) => `users/${u}/tasks`,
+  task: (u: string, id: string) => `users/${u}/tasks/${id}`,
+  groups: (u: string) => `users/${u}/groups`,
+  group: (u: string, id: string) => `users/${u}/groups/${id}`,
+  days: (u: string) => `users/${u}/days`,
+  day: (u: string, date: string) => `users/${u}/days/${date}`,
+  completions: (u: string) => `users/${u}/completions`,
+  completion: (u: string, id: string) => `users/${u}/completions/${id}`,
+  periods: (u: string) => `users/${u}/periods`,
+  period: (u: string, id: string) => `users/${u}/periods/${id}`,
+};
+export const paths = P;
+
+export type AddInput = { taskId: string } | { oneOff: { name: string; level: Level } };
+
+const emptyPack = (date: string): DayPack => ({ date, items: [], confirmed: false, goalBonusCents: 0 });
+
+export class Yoku {
+  constructor(private store: Store, private uid: string, private now: () => Date = () => new Date()) {}
+
+  // ---------- basics
+
+  async settings(): Promise<Settings> {
+    return { ...DEFAULT_SETTINGS, ...((await this.store.get<Settings>(P.settings(this.uid))) || {}) };
+  }
+
+  async saveSettings(patch: Partial<Settings>): Promise<Settings> {
+    const current = await this.settings();
+    const next = { ...current, ...patch };
+    // The first payday set starts the first pay period today. It gets the full cap.
+    if (next.nextPayday && !next.periodStart) next.periodStart = this.today(next);
+    if (next.periodStart && next.nextPayday && next.nextPayday <= next.periodStart) {
+      next.periodStart = this.today(next);
+    }
+    await this.store.set(P.settings(this.uid), next);
+    return next;
+  }
+
+  today(s: Pick<Settings, "timeZone" | "dayStartHour">): string {
+    return appDate(this.now(), s.timeZone, s.dayStartHour);
+  }
+
+  private async user(): Promise<User> {
+    const u = await this.store.get<User>(P.user(this.uid));
+    if (!u) throw new NotFound("Account not found.");
+    return u;
+  }
+
+  private async task(id: string): Promise<Task> {
+    const t = await this.store.get<Task>(P.task(this.uid, id));
+    if (!t) throw new NotFound("That task doesn't exist.");
+    return t;
+  }
+
+  private async completionsOn(date: string): Promise<Completion[]> {
+    return this.store.query<Completion>(P.completions(this.uid), "date", "==", date);
+  }
+
+  private async completionsFrom(date: string): Promise<Completion[]> {
+    return this.store.query<Completion>(P.completions(this.uid), "date", ">=", date);
+  }
+
+  // ---------- pay periods
+
+  /**
+   * Close any pay periods whose payday has arrived. The period closes at the start of payday
+   * (the reset hour), and pays the lower of what was earned and the cap.
+   */
+  async closeDuePeriods(): Promise<Settings> {
+    let s = await this.settings();
+    const today = this.today(s);
+    let guard = 0;
+    while (s.nextPayday && today >= s.nextPayday && guard++ < 60) {
+      const start = s.periodStart ?? (await this.user()).createdAt.slice(0, 10);
+      const payday = s.nextPayday;
+      const earned = await this.earnedBetween(start, payday);
+      const existing = await this.store.get<PayPeriod>(P.period(this.uid, payday));
+      if (!existing) {
+        const period: PayPeriod = { id: payday, start, payday, earnedCents: earned.cents, payoutCents: payout(earned.cents, s.payCapCents), paidAt: null };
+        await this.store.set(P.period(this.uid, payday), period);
+      }
+      s = { ...s, periodStart: payday, nextPayday: nextPaydayAfter(payday, s.payFrequency) };
+      await this.store.set(P.settings(this.uid), s);
+    }
+    return s;
+  }
+
+  /** Chore money and goal bonuses for app dates from start (inclusive) to end (exclusive) */
+  private async earnedBetween(start: string, end: string) {
+    const comps = (await this.completionsFrom(start)).filter((c) => c.date < end);
+    const days = (await this.store.query<DayPack>(P.days(this.uid), "date", ">=", start)).filter((d) => d.date < end);
+    const bonus = days.reduce((s, d) => s + (d.goalBonusCents || 0), 0);
+    return {
+      cents: comps.reduce((s, c) => s + c.cents, 0) + bonus,
+      chores: comps.filter((c) => c.side === "household" && c.cents > 0).length,
+      goalDays: days.filter((d) => d.goalBonusCents > 0).length,
+      comps,
+    };
+  }
+
+  async markPaid(periodId: string): Promise<PayPeriod> {
+    const next = await this.store.update<PayPeriod>(P.period(this.uid, periodId), (p) => {
+      if (!p) throw new NotFound("That payday doesn't exist.");
+      return p.paidAt ? p : { ...p, paidAt: this.now().toISOString() };
+    });
+    return next!;
+  }
+
+  async bank(): Promise<BankView> {
+    const s = await this.closeDuePeriods();
+    const today = this.today(s);
+    const start = s.periodStart ?? (await this.user()).createdAt.slice(0, 10);
+    const current = await this.earnedBetween(start, addDays(today, 1));
+    const periods = (await this.store.list<PayPeriod>(P.periods(this.uid))).sort((a, b) => b.payday.localeCompare(a.payday));
+    const recent = (await this.completionsFrom(addDays(today, -30)))
+      .filter((c) => c.cents > 0)
+      .sort((a, b) => b.poppedAt.localeCompare(a.poppedAt))
+      .slice(0, 20);
+
+    let review: BankView["goalReview"] = null;
+    const last = periods[0];
+    if (last && last.payday === today && s.goalEnabled && s.goalPoints) {
+      review = goalReview(await this.dailyPoints(last.start, last.payday), s.goalPoints);
+    }
+    return {
+      earnedThisPeriodCents: current.cents,
+      choresThisPeriod: current.chores,
+      goalDaysThisPeriod: current.goalDays,
+      periodStart: s.periodStart,
+      nextPayday: s.nextPayday,
+      lifetimeCents: periods.filter((p) => p.paidAt).reduce((sum, p) => sum + p.payoutCents, 0),
+      readyToPay: periods.filter((p) => !p.paidAt),
+      recent,
+      goalReview: review,
+    };
+  }
+
+  /** Personal points for each app date from start (inclusive) to end (exclusive) */
+  private async dailyPoints(start: string, end: string): Promise<number[]> {
+    const comps = (await this.completionsFrom(start)).filter((c) => c.date < end);
+    const byDay = new Map<string, number>();
+    for (let d = start; d < end; d = addDays(d, 1)) byDay.set(d, 0);
+    for (const c of comps) byDay.set(c.date, (byDay.get(c.date) || 0) + c.points);
+    return [...byDay.values()];
+  }
+
+  // ---------- today
+
+  async todayView(): Promise<TodayView> {
+    const s = await this.closeDuePeriods();
+    const date = this.today(s);
+    const pack = (await this.store.get<DayPack>(P.day(this.uid, date))) || emptyPack(date);
+    const pointsToday = (await this.completionsOn(date)).reduce((sum, c) => sum + c.points, 0);
+    const goalPoints = s.goalEnabled ? s.goalPoints : null;
+
+    let goalProposal: number | null = null;
+    if (s.goalEnabled && s.goalPoints === null) {
+      const since = (await this.user()).createdAt.slice(0, 10);
+      if (daysBetween(since, date) >= 14) goalProposal = calibrateGoal(await this.dailyPoints(addDays(date, -14), date));
+    }
+    const todaysPayday = await this.store.get<PayPeriod>(P.period(this.uid, date));
+    const paydayDue = !!todaysPayday && !todaysPayday.paidAt;
+
+    return { date, pack, pointsToday, goalPoints, goalReached: goalPoints !== null && pointsToday >= goalPoints, goalProposal, paydayDue };
+  }
+
+  private async packItemFor(input: AddInput): Promise<PackItem> {
+    if ("taskId" in input) {
+      const t = await this.task(input.taskId);
+      if (t.archived) throw new Conflict("That task is archived. Restore it in the Library first.");
+      return { id: newId(), taskId: t.id, name: t.name, side: t.side, groupId: t.groupId, level: t.level, oneOff: false, completionId: null, round: 1 };
+    }
+    // One-offs always earn points, so they sit on the personal side
+    return { id: newId(), taskId: null, name: input.oneOff.name, side: "personal", groupId: null, level: input.oneOff.level, oneOff: true, completionId: null, round: 1 };
+  }
+
+  /** Add tasks or a one-off to today's pack. Works any time of day, with no confirm step. */
+  async add(inputs: AddInput[]): Promise<TodayView> {
+    const s = await this.settings();
+    const date = this.today(s);
+    const items = await Promise.all(inputs.map((i) => this.packItemFor(i)));
+    await this.store.update<DayPack>(P.day(this.uid, date), (cur) => {
+      const pack = cur || emptyPack(date);
+      const fresh = items.filter((i) => i.oneOff || !pack.items.some((p) => p.taskId === i.taskId && !p.completionId));
+      if (pack.items.length + fresh.length > MAX_POCKETS) throw new Conflict("That's a very full pack. Pop or remove a few first.");
+      return { ...pack, items: [...pack.items, ...fresh] };
+    });
+    return this.todayView();
+  }
+
+  /** Take an unpopped pocket off today. Nothing is recorded. */
+  async remove(itemId: string): Promise<TodayView> {
+    const date = this.today(await this.settings());
+    await this.store.update<DayPack>(P.day(this.uid, date), (cur) => {
+      const item = cur?.items.find((i) => i.id === itemId);
+      if (!cur || !item) throw new NotFound("That pill isn't in today's pack.");
+      if (item.completionId) throw new Conflict("Popped pills can't be removed. Use undo instead.");
+      return { ...cur, items: cur.items.filter((i) => i.id !== itemId) };
+    });
+    return this.todayView();
+  }
+
+  /** Replace an unpopped pocket with another task or a one-off, in the same spot */
+  async swap(itemId: string, input: AddInput): Promise<TodayView> {
+    const date = this.today(await this.settings());
+    const replacement = await this.packItemFor(input);
+    await this.store.update<DayPack>(P.day(this.uid, date), (cur) => {
+      const idx = cur?.items.findIndex((i) => i.id === itemId) ?? -1;
+      if (!cur || idx < 0) throw new NotFound("That pill isn't in today's pack.");
+      if (cur.items[idx].completionId) throw new Conflict("Popped pills can't be swapped.");
+      const items = [...cur.items];
+      items[idx] = replacement;
+      return { ...cur, items };
+    });
+    return this.todayView();
+  }
+
+  async confirm(): Promise<TodayView> {
+    const date = this.today(await this.settings());
+    await this.store.update<DayPack>(P.day(this.uid, date), (cur) => ({ ...(cur || emptyPack(date)), confirmed: true }));
+    return this.todayView();
+  }
+
+  /** Pop a pocket. The reward is worked out now and saved with the pop, so later edits never change it. */
+  async pop(itemId: string): Promise<PopResult> {
+    const s = await this.settings();
+    const date = this.today(s);
+    const before = (await this.store.get<DayPack>(P.day(this.uid, date)))?.items.find((i) => i.id === itemId);
+    if (!before) throw new NotFound("That pill isn't in today's pack.");
+    if (before.completionId) throw new Conflict("Already popped.");
+    const task = before.taskId ? await this.store.get<Task>(P.task(this.uid, before.taskId)) : null;
+    const { points, cents } = rewardFor(before, s, task?.priceCents ?? null);
+    const completionId = newId();
+
+    await this.store.update<DayPack>(P.day(this.uid, date), (cur) => {
+      const idx = cur?.items.findIndex((i) => i.id === itemId) ?? -1;
+      if (!cur || idx < 0) throw new NotFound("That pill isn't in today's pack.");
+      if (cur.items[idx].completionId) throw new Conflict("Already popped.");
+      const items = [...cur.items];
+      items[idx] = { ...items[idx], completionId };
+      // A repeatable task puffs straight back up in the next pocket
+      if (task?.repeatable && !task.archived) items.splice(idx + 1, 0, { ...items[idx], id: newId(), completionId: null, round: items[idx].round + 1 });
+      return { ...cur, items };
+    });
+
+    const completion: Completion = {
+      id: completionId, date, poppedAt: this.now().toISOString(), taskId: before.taskId, name: before.name, side: before.side,
+      level: before.level, oneOff: before.oneOff, points, cents, memberId: this.uid, prevLastDone: task?.lastDone ?? null,
+    };
+    await this.store.set(P.completion(this.uid, completionId), completion);
+    if (task) await this.store.update<Task>(P.task(this.uid, task.id), (t) => (t ? { ...t, lastDone: date } : t));
+
+    const wasReached = await this.goalState(date, s, -points);
+    const nowReached = await this.syncGoalBonus(date, s);
+    return { today: await this.todayView(), completion, goalJustReached: nowReached && !wasReached };
+  }
+
+  /** Un-pop a pocket shortly after popping it */
+  async undo(itemId: string): Promise<TodayView> {
+    const s = await this.settings();
+    const date = this.today(s);
+    const pack = await this.store.get<DayPack>(P.day(this.uid, date));
+    const item = pack?.items.find((i) => i.id === itemId);
+    if (!pack || !item) throw new NotFound("That pill isn't in today's pack.");
+    if (!item.completionId) throw new Conflict("That pill isn't popped.");
+    const completion = await this.store.get<Completion>(P.completion(this.uid, item.completionId));
+    if (completion && this.now().getTime() - Date.parse(completion.poppedAt) > UNDO_GRACE_MS) {
+      throw new Conflict("It's too late to undo that pop.");
+    }
+    const completionId = item.completionId;
+
+    await this.store.update<DayPack>(P.day(this.uid, date), (cur) => {
+      if (!cur) throw new NotFound("That pill isn't in today's pack.");
+      const idx = cur.items.findIndex((i) => i.id === itemId);
+      if (idx < 0 || cur.items[idx].completionId !== completionId) throw new Conflict("That pill isn't popped.");
+      const items = [...cur.items];
+      items[idx] = { ...items[idx], completionId: null };
+      // Let the repeat that puffed up after it back down, if it hasn't been popped
+      const next = items[idx + 1];
+      if (next && next.taskId && next.taskId === items[idx].taskId && next.round === items[idx].round + 1 && !next.completionId) items.splice(idx + 1, 1);
+      return { ...cur, items };
+    });
+    await this.store.remove(P.completion(this.uid, completionId));
+    if (completion?.taskId) {
+      await this.store.update<Task>(P.task(this.uid, completion.taskId), (t) =>
+        t && t.lastDone === completion.date ? { ...t, lastDone: completion.prevLastDone } : t);
+    }
+    await this.syncGoalBonus(date, s);
+    return this.todayView();
+  }
+
+  /** Whether the goal is reached today, with an optional points adjustment */
+  private async goalState(date: string, s: Settings, adjust = 0): Promise<boolean> {
+    if (!s.goalEnabled || !s.goalPoints) return false;
+    const points = (await this.completionsOn(date)).reduce((sum, c) => sum + c.points, 0) + adjust;
+    return points >= s.goalPoints;
+  }
+
+  /** Give or take back the day's goal bonus so it always matches today's points */
+  private async syncGoalBonus(date: string, s: Settings): Promise<boolean> {
+    const reached = await this.goalState(date, s);
+    const bonus = reached && s.householdOn ? s.goalBonusCents : 0;
+    await this.store.update<DayPack>(P.day(this.uid, date), (cur) => {
+      const pack = cur || emptyPack(date);
+      return pack.goalBonusCents === bonus ? pack : { ...pack, goalBonusCents: bonus };
+    });
+    return reached;
+  }
+
+  // ---------- recommendations
+
+  /** Tasks to suggest, most due first. Ad hoc tasks have no score and come last. */
+  async recommendations(): Promise<Recommendation[]> {
+    const s = await this.settings();
+    const date = this.today(s);
+    const pack = (await this.store.get<DayPack>(P.day(this.uid, date))) || emptyPack(date);
+    const inPack = new Set(pack.items.filter((i) => !i.completionId).map((i) => i.taskId));
+    const tasks = (await this.store.list<Task>(P.tasks(this.uid))).filter(
+      (t) => !t.archived && (t.side === "personal" ? s.personalOn : s.householdOn),
+    );
+    return tasks
+      .map((task) => {
+        const score = dueScore(task, task.lastDone, date);
+        return { task, score, due: isDue(score), inPack: inPack.has(task.id) };
+      })
+      .sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || a.task.name.localeCompare(b.task.name));
+  }
+}
