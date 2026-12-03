@@ -1,0 +1,358 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { BankView, ColourKey, Group, Me, PackItem, Recommendation, Task, TodayView } from "../../shared/model.ts";
+import { LEVELS } from "../../shared/model.ts";
+import { ENERGY_COUNT, formatCents } from "../../shared/rules.ts";
+import { api, type AddItem } from "../api.ts";
+import { Pill } from "../components/Pill.tsx";
+import { Sheet } from "../components/Sheet.tsx";
+import { PrimaryButton, TextButton } from "../components/ui.tsx";
+import { popFeel, prefersCalm } from "./feel.ts";
+import { Pack } from "./Pack.tsx";
+import { EditTaskSheet, PickerSheet } from "./Sheets.tsx";
+
+type SheetState =
+  | null
+  | { kind: "add"; tab?: "suggestions" | "new" | "oneoff" }
+  | { kind: "hold"; item: PackItem }
+  | { kind: "swap"; item: PackItem }
+  | { kind: "edit"; task: Task }
+  | { kind: "menu" };
+
+const UNDO_MS = 5000;
+
+function dateParts(date: string) {
+  const d = new Date(date + "T12:00:00Z");
+  return {
+    weekday: d.toLocaleDateString("en-NZ", { weekday: "long", timeZone: "UTC" }),
+    day: d.toLocaleDateString("en-NZ", { day: "numeric", month: "long", timeZone: "UTC" }),
+  };
+}
+
+function Ring({ pct, size = 44 }: { pct: number; size?: number }) {
+  const r = size / 2 - 4, c = 2 * Math.PI * r;
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true" style={{ flex: "none" }}>
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#ECEAF1" strokeWidth="6" />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#BFA9EE" strokeWidth="6" strokeLinecap="round"
+        strokeDasharray={`${(c * Math.min(1, pct)).toFixed(1)} ${c.toFixed(1)}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} style={{ transition: "stroke-dasharray .6s ease" }} />
+    </svg>
+  );
+}
+
+export function Today({ me, onSignedOut, onSettingsChanged }: { me: Me; onSignedOut: () => void; onSettingsChanged: () => void }) {
+  const settings = me.settings;
+  const [today, setToday] = useState<TodayView | null>(null);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [recs, setRecs] = useState<Recommendation[]>([]);
+  const [sheet, setSheet] = useState<SheetState>(null);
+  const [justPopped, setJustPopped] = useState<{ id: string; text: string } | null>(null);
+  const [undo, setUndo] = useState<{ id: string; name: string } | null>(null);
+  const [toast, setToast] = useState<{ title: string; sub?: string } | null>(null);
+  const [error, setError] = useState("");
+  const [bank, setBank] = useState<BankView | null>(null);
+  const undoTimer = useRef<number | null>(null);
+  const calm = prefersCalm(settings.reducedMotion);
+
+  const refreshRecs = useCallback(() => api.recommendations().then(setRecs).catch(() => {}), []);
+  const load = useCallback(async () => {
+    try {
+      const [t, g, ts] = await Promise.all([api.today(), api.groups(), api.tasks()]);
+      setToday(t); setGroups(g); setTasks(ts);
+      refreshRecs();
+      if (t.paydayDue) api.bank().then(setBank).catch(() => {});
+    } catch (e) { setError((e as Error).message); }
+  }, [refreshRecs]);
+
+  useEffect(() => { load(); }, [load]);
+  // A new day starts at 3am: refresh when the app comes back into view
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === "visible") load(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [load]);
+
+  const groupById = useMemo(() => new Map(groups.map((g) => [g.id, g])), [groups]);
+  const colourOf = useCallback((item: PackItem): ColourKey => (item.oneOff ? "social" : groupById.get(item.groupId ?? "")?.colour ?? "organising"), [groupById]);
+
+  const run = async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
+    setError("");
+    try { return await fn(); } catch (e) { setError((e as Error).message); load(); return undefined; }
+  };
+
+  const showToast = (t: { title: string; sub?: string }) => { setToast(t); window.setTimeout(() => setToast(null), 3500); };
+
+  async function pop(item: PackItem) {
+    if (!today) return;
+    popFeel(settings);
+    // Show the pop straight away, then settle on what the server says
+    setToday({ ...today, pack: { ...today.pack, items: today.pack.items.map((i) => (i.id === item.id ? { ...i, completionId: "…" } : i)) } });
+    const res = await run(() => api.pop(item.id));
+    if (!res) return;
+    setToday(res.today);
+    const c = res.completion;
+    setJustPopped({ id: item.id, text: `${c.cents > 0 ? `+${formatCents(c.cents)}` : `+${c.points} pts`} · ${LEVELS[c.level]}` });
+    window.setTimeout(() => setJustPopped((j) => (j?.id === item.id ? null : j)), 1800);
+    setUndo({ id: item.id, name: item.name });
+    if (undoTimer.current) window.clearTimeout(undoTimer.current);
+    undoTimer.current = window.setTimeout(() => setUndo(null), UNDO_MS);
+    if (res.goalJustReached) {
+      showToast({ title: "Daily goal reached", sub: res.today.pack.goalBonusCents > 0 ? `+${formatCents(res.today.pack.goalBonusCents)} bonus added` : undefined });
+    }
+    refreshRecs();
+  }
+
+  async function undoPop() {
+    if (!undo) return;
+    const id = undo.id;
+    setUndo(null);
+    const t = await run(() => api.undo(id));
+    if (t) { setToday(t); setJustPopped(null); refreshRecs(); }
+  }
+
+  const add = async (item: AddItem) => {
+    const t = await api.addToToday([item]);
+    setToday(t);
+    refreshRecs();
+  };
+
+  if (error && !today) {
+    return (
+      <main className="mx-auto flex min-h-full max-w-[420px] flex-col items-center justify-center gap-4 px-5 text-center">
+        <p className="m-0 font-bold">{error}</p><PrimaryButton onClick={load}>Try again</PrimaryButton>
+      </main>
+    );
+  }
+  if (!today) return <div aria-busy="true" className="min-h-full" />;
+
+  if (!today.pack.confirmed) {
+    return (
+      <MorningFill today={today} recs={recs} groups={groups} me={me} colourOf={colourOf}
+        onAdd={add} onTaskCreated={(t) => setTasks([...tasks, t])}
+        onRemove={async (item) => { const t = await run(() => api.removeFromToday(item.id)); if (t) { setToday(t); refreshRecs(); } }}
+        onConfirm={async () => { const t = await run(() => api.confirmDay()); if (t) setToday(t); }} />
+    );
+  }
+
+  const { weekday, day } = dateParts(today.date);
+  const items = today.pack.items;
+  const left = items.filter((i) => !i.completionId).length;
+  const allPopped = items.length > 0 && left === 0;
+  const period = settings.payFrequency === "weekly" ? "This week" : settings.payFrequency === "monthly" ? "This month" : "This fortnight";
+  const holdTask = sheet?.kind === "hold" && sheet.item.taskId ? tasks.find((t) => t.id === sheet.item.taskId) : undefined;
+  const ready = bank?.readyToPay[0];
+
+  return (
+    <main className={`mx-auto flex min-h-full max-w-[560px] flex-col gap-4 px-5 pb-32 pt-8 ${calm ? "calm-motion" : ""}`}>
+      <header className="flex items-end justify-between gap-3">
+        <div className="flex flex-col gap-0.5">
+          <h1 className="m-0 text-[36px] font-extrabold leading-none tracking-[-0.02em]">{weekday}</h1>
+          <span className="text-sm font-medium text-quiet">{day}</span>
+        </div>
+        <div className="flex items-center gap-2.5">
+          <span className="rounded-full bg-chip px-3.5 py-2 text-sm font-extrabold" aria-live="polite">
+            {items.length === 0 ? "Empty" : allPopped ? "All popped" : `${left} to go`}
+          </span>
+          <button type="button" aria-label="Account" onClick={() => setSheet({ kind: "menu" })}
+            className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-laundry-deep bg-laundry text-[17px] font-extrabold text-ink">
+            {me.user.name.slice(0, 1).toUpperCase()}
+          </button>
+        </div>
+      </header>
+
+      {today.paydayDue && ready && (
+        <section className="flex flex-col gap-2.5 rounded-[24px] border-2 border-ink p-5" aria-label="Payday">
+          <span className="self-start rounded-full bg-creative px-2.5 py-1 text-[13px] font-extrabold">It's payday</span>
+          <span className="text-[15px] font-bold">Pay yourself <b>{formatCents(ready.payoutCents)}</b>, then tick it off.</span>
+          <PrimaryButton onClick={async () => { const p = await run(() => api.markPaid(ready.payday)); if (p) { showToast({ title: `${formatCents(p.payoutCents)} paid to yourself`, sub: "Nice work." }); load(); } }}>I've paid myself</PrimaryButton>
+        </section>
+      )}
+
+      <div className={`grid gap-2.5 ${settings.householdOn ? "grid-cols-2" : "grid-cols-1"}`}>
+        <div className="flex items-center gap-2.5 rounded-[18px] bg-card px-3.5 py-3">
+          {today.goalPoints ? <Ring pct={today.pointsToday / today.goalPoints} /> :
+            <span className="flex h-11 w-11 flex-none items-center justify-center rounded-[14px] bg-white text-[13px] font-extrabold">pts</span>}
+          <div className="flex flex-col">
+            <span className="text-base font-extrabold">{today.pointsToday}{today.goalPoints ? <span className="text-[13px] font-bold text-quiet"> / {today.goalPoints} pts</span> : ""}</span>
+            <span className="text-xs font-semibold text-quiet">{today.goalPoints ? "Daily goal" : "Points today"}</span>
+          </div>
+        </div>
+        {settings.householdOn && (
+          <div className="flex items-center gap-2.5 rounded-[18px] bg-card px-3.5 py-3">
+            <span className="flex h-11 w-11 flex-none items-center justify-center rounded-[14px] bg-white text-lg font-extrabold">$</span>
+            <div className="flex flex-col"><span className="text-base font-extrabold">{formatCents(today.earnedThisPeriodCents)}</span><span className="text-xs font-semibold text-quiet">{period}</span></div>
+          </div>
+        )}
+      </div>
+
+      {items.length === 0 ? (
+        <div className="flex flex-col items-center gap-3.5 rounded-[26px] border-2 border-dashed border-[#D9D6E2] px-6 py-10 text-center">
+          <span className="text-lg font-extrabold">Your pack is empty</span>
+          <span className="text-[13px] font-medium leading-relaxed text-quiet">Add a few things whenever you're ready. There's no rush.</span>
+          <div className="w-full pt-1.5"><PrimaryButton onClick={() => setSheet({ kind: "add" })}>Fill my pack</PrimaryButton></div>
+        </div>
+      ) : (
+        <Pack items={items} colourOf={colourOf} justPopped={justPopped} highlight={sheet && "item" in sheet ? sheet.item.id : null}
+          onPop={pop} onHold={(item) => setSheet({ kind: "hold", item })} onAdd={() => setSheet({ kind: "add" })} />
+      )}
+
+      {allPopped && <p className="m-0 text-center text-base font-extrabold">All popped. Lovely day.</p>}
+      {items.length > 0 && !allPopped && <p className="m-0 text-center text-xs font-semibold text-quiet">Tap a pill to pop it. Hold one to edit, swap or remove it.</p>}
+      {error && <p role="alert" className="m-0 text-center text-sm font-bold text-[#B4235A]">{error}</p>}
+
+      {/* Undo and toasts */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-6 z-30 mx-auto flex max-w-[520px] flex-col gap-2 px-5" aria-live="polite">
+        {toast && (
+          <div className="fade-in flex items-center gap-3 rounded-[18px] border-[1.5px] border-goal-deep bg-goal px-4 py-3.5 shadow-[0_10px_24px_rgba(30,27,46,0.15)]">
+            <Ring pct={1} size={36} /><div className="flex flex-col"><span className="text-sm font-extrabold">{toast.title}</span>{toast.sub && <span className="text-xs font-bold text-quiet">{toast.sub}</span>}</div>
+          </div>
+        )}
+        {undo && (
+          <div className="fade-in pointer-events-auto flex items-center justify-between rounded-[18px] bg-ink px-4 py-3.5 text-white shadow-[0_10px_24px_rgba(30,27,46,0.25)]">
+            <span className="text-sm font-bold">{undo.name} popped</span>
+            <button type="button" onClick={undoPop} className="border-0 bg-transparent p-1 text-sm font-extrabold text-creative">Undo</button>
+          </div>
+        )}
+      </div>
+
+      {sheet?.kind === "hold" && (
+        <Sheet title={sheet.item.name} onClose={() => setSheet(null)}>
+          <h2 className="m-0 text-lg font-extrabold">{sheet.item.name}</h2>
+          {[
+            ...(holdTask ? [{ icon: "✎", t: "Edit", d: "Name, difficulty, how often", act: () => setSheet({ kind: "edit", task: holdTask }) }] : []),
+            { icon: "⇄", t: "Swap", d: "Pick something else for this spot", act: () => setSheet({ kind: "swap", item: sheet.item }) },
+            { icon: "−", t: "Remove", d: "Take it off today. Nothing is recorded.", act: async () => { setSheet(null); const t = await run(() => api.removeFromToday(sheet.item.id)); if (t) { setToday(t); refreshRecs(); } } },
+          ].map((o) => (
+            <button key={o.t} type="button" onClick={o.act} className="flex items-center gap-3.5 rounded-[18px] border-0 bg-card p-4 text-left">
+              <span aria-hidden="true" className="w-6 text-center text-lg">{o.icon}</span>
+              <span className="flex flex-col gap-0.5"><span className="text-[15px] font-extrabold">{o.t}</span><span className="text-xs font-semibold text-quiet">{o.d}</span></span>
+            </button>
+          ))}
+          <TextButton quiet onClick={() => setSheet(null)}>Cancel</TextButton>
+        </Sheet>
+      )}
+      {sheet?.kind === "add" && (
+        <PickerSheet title="Add to today" recs={recs} groups={groups} settings={settings} today={today.date} multiple startTab={sheet.tab}
+          onPick={add} onClose={() => setSheet(null)} onTaskCreated={(t) => setTasks([...tasks, t])} />
+      )}
+      {sheet?.kind === "swap" && (
+        <PickerSheet title={`Swap ${sheet.item.name}`} subtitle="Same theme first, then everything else." recs={recs.filter((r) => r.task.id !== sheet.item.taskId)}
+          groups={groups} settings={settings} today={today.date} multiple={false} preferGroup={sheet.item.groupId}
+          onPick={async (item) => { const t = await api.swap(sheet.item.id, item); setToday(t); refreshRecs(); }}
+          onClose={() => setSheet(null)} onTaskCreated={(t) => setTasks([...tasks, t])} />
+      )}
+      {sheet?.kind === "edit" && (
+        <EditTaskSheet task={sheet.task} groups={groups} onClose={() => setSheet(null)}
+          onSaved={(t) => { setTasks(tasks.map((x) => (x.id === t.id ? t : x))); load(); }} />
+      )}
+      {sheet?.kind === "menu" && (
+        <Sheet title="Account" onClose={() => setSheet(null)}>
+          <div className="flex flex-col"><span className="text-lg font-extrabold">{me.user.name}</span><span className="text-[13px] font-semibold text-quiet">{me.user.email}</span></div>
+          <span className="text-xs font-semibold text-quiet">Library, Bank, your stats and Settings arrive in the next updates.</span>
+          <PrimaryButton onClick={async () => { await api.signOut(); onSignedOut(); }}>Sign out</PrimaryButton>
+        </Sheet>
+      )}
+      {today.goalProposal !== null && settings.goalEnabled && <GoalCard proposal={today.goalProposal} onDone={() => { onSettingsChanged(); load(); }} />}
+    </main>
+  );
+}
+
+/** Day 15: the daily goal, from your own typical day. Optional. */
+function GoalCard({ proposal, onDone }: { proposal: number; onDone: () => void }) {
+  const [goal, setGoal] = useState(proposal);
+  const [busy, setBusy] = useState(false);
+  const save = async (patch: Parameters<typeof api.updateSettings>[0]) => { setBusy(true); try { await api.updateSettings(patch); } finally { onDone(); } };
+  return (
+    <Sheet title="Your daily goal" onClose={() => save({ goalPoints: proposal })}>
+      <div className="flex items-center gap-3.5"><Ring pct={0.9} size={64} /><div className="flex flex-col"><span className="text-[13px] font-extrabold text-quiet">Two weeks in</span><h2 className="m-0 text-[26px] font-extrabold tracking-tight">Your daily goal</h2></div></div>
+      <span className="text-sm font-medium leading-relaxed text-quiet">On a typical active day you've earned about {Math.round(proposal / 0.9 / 5) * 5} points. We've set your goal just under that.</span>
+      <div className="flex items-center justify-between rounded-[18px] bg-card p-4">
+        <span className="text-[15px] font-extrabold">Daily goal</span>
+        <div className="flex items-center gap-3">
+          <button type="button" aria-label="Lower" onClick={() => setGoal(Math.max(10, goal - 5))} className="h-8 w-8 rounded-full border-[1.5px] border-line bg-white font-extrabold">−</button>
+          <span className="text-[22px] font-extrabold">{goal} pts</span>
+          <button type="button" aria-label="Raise" onClick={() => setGoal(goal + 5)} className="h-8 w-8 rounded-full border-[1.5px] border-line bg-white font-extrabold">+</button>
+        </div>
+      </div>
+      <span className="text-[13px] font-semibold text-quiet">Reach it and earn a bonus that day. Miss it and nothing happens.</span>
+      <PrimaryButton disabled={busy} onClick={() => save({ goalPoints: goal })}>Sounds good</PrimaryButton>
+      <TextButton quiet onClick={() => save({ goalEnabled: false })}>I'd rather not have a daily goal</TextButton>
+      <span className="-mt-2 text-center text-xs font-semibold text-quiet">You can turn it on or off any time in Settings.</span>
+    </Sheet>
+  );
+}
+
+/** The morning pick: choose today's pills. Nothing is added on its own. */
+function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onConfirm, onTaskCreated }: {
+  today: TodayView; recs: Recommendation[]; groups: Group[]; me: Me; colourOf: (i: PackItem) => ColourKey;
+  onAdd: (i: AddItem) => Promise<void>; onRemove: (i: PackItem) => void; onConfirm: () => void; onTaskCreated: (t: Task) => void;
+}) {
+  const [energy, setEnergy] = useState<keyof typeof ENERGY_COUNT>("steady");
+  const [showAll, setShowAll] = useState(false);
+  const [sheet, setSheet] = useState<null | "oneoff" | "new">(null);
+  const [error, setError] = useState("");
+  const { weekday } = dateParts(today.date);
+  const s = me.settings;
+  const groupOf = (id: string) => groups.find((g) => g.id === id);
+  const free = recs.filter((r) => !r.inPack);
+  const count = showAll ? 999 : ENERGY_COUNT[energy];
+  const lists = ([["personal", "Personal"], ["household", "Household"]] as const)
+    .filter(([side]) => (side === "personal" ? s.personalOn : s.householdOn))
+    .map(([side, label]) => ({ label, list: free.filter((r) => r.task.side === side).slice(0, count) }));
+  const tap = async (r: Recommendation) => { setError(""); try { await onAdd({ taskId: r.task.id }); } catch (e) { setError((e as Error).message); } };
+
+  return (
+    <main className="mx-auto flex min-h-full max-w-[560px] flex-col gap-5 px-5 pb-10 pt-8">
+      <header className="flex items-end justify-between gap-3">
+        <div className="flex flex-col gap-0.5"><span className="text-sm font-medium text-quiet">{weekday}</span><h1 className="m-0 text-[34px] font-extrabold leading-none tracking-[-0.02em]">Good morning</h1></div>
+        <TextButton quiet onClick={onConfirm}>Skip for now</TextButton>
+      </header>
+      <div className="flex flex-col gap-2">
+        <span className="text-sm font-extrabold">How are you feeling?</span>
+        <div role="radiogroup" aria-label="Energy" className="flex rounded-[14px] bg-chip p-1">
+          {([["low", "Low"], ["steady", "Steady"], ["bright", "Bright"]] as const).map(([k, t]) => (
+            <button key={k} type="button" role="radio" aria-checked={energy === k} onClick={() => { setEnergy(k); setShowAll(false); }}
+              className={`flex-1 rounded-[11px] border-0 p-2.5 text-sm ${energy === k ? "bg-white font-extrabold shadow-[0_1px_3px_rgba(30,27,46,0.12)]" : "bg-transparent font-bold text-quiet"}`}>{t}</button>
+          ))}
+        </div>
+      </div>
+
+      {today.pack.items.length > 0 ? (
+        <>
+          <Pack items={today.pack.items} colourOf={colourOf} justPopped={null} onPop={onRemove} onHold={onRemove} tapLabel={(i) => `Let go of ${i.name}`} />
+          <span className="-mt-2 text-xs font-semibold text-quiet">{today.pack.items.length} in your pack. Tap a pill to let it go.</span>
+        </>
+      ) : (
+        <div className="rounded-[26px] border-2 border-dashed border-[#D9D6E2] px-6 py-8 text-center text-[13px] font-semibold text-quiet">Tap the things you'd like to do today and they'll drop into your pack.</div>
+      )}
+
+      {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
+      {lists.map(({ label, list }) => (
+        <section key={label} className="flex flex-col gap-2" aria-label={`Recommended ${label}`}>
+          <span className="text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">Recommended · {label}</span>
+          {list.length === 0 && <span className="text-[13px] font-semibold text-quiet">Nothing else here.</span>}
+          {list.map((r) => {
+            const g = groupOf(r.task.groupId);
+            return (
+              <button key={r.task.id} type="button" onClick={() => tap(r)} className="flex items-center gap-3 rounded-[18px] border-[1.5px] bg-card px-3.5 py-2.5 text-left" style={{ borderColor: r.due ? "#B9B4C7" : "transparent" }}>
+                <Pill level={r.task.level} colour={g?.colour ?? "organising"} width={56} />
+                <span className="sr-only">Add</span>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5"><span className="text-[15px] font-extrabold">{r.task.name}</span><span className="text-xs font-semibold text-quiet">{g?.name}{r.due ? " · due" : ""}</span></span>
+                <span aria-hidden="true" className="flex h-[34px] w-[34px] flex-none items-center justify-center rounded-full border-[1.5px] border-line bg-white text-lg font-bold">+</span>
+              </button>
+            );
+          })}
+        </section>
+      ))}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {!showAll && free.length > lists.reduce((n, l) => n + l.list.length, 0) ? <TextButton onClick={() => setShowAll(true)}>See all</TextButton> : <span />}
+        <div className="flex gap-3"><TextButton onClick={() => setSheet("oneoff")}>+ One-off</TextButton><TextButton onClick={() => setSheet("new")}>+ New task</TextButton></div>
+      </div>
+      <div className="mt-auto"><PrimaryButton onClick={onConfirm}>Confirm my day</PrimaryButton></div>
+      {sheet && (
+        <PickerSheet title="Add to today" recs={recs} groups={groups} settings={s} today={today.date} multiple startTab={sheet === "oneoff" ? "oneoff" : "new"}
+          onPick={onAdd} onClose={() => setSheet(null)} onTaskCreated={onTaskCreated} />
+      )}
+    </main>
+  );
+}

@@ -47,6 +47,25 @@ body {
     repeating-linear-gradient(-45deg, rgba(50,52,66,.16) 0 1px, transparent 1px 4px);
 }
 
+/* Popping */
+.pack-cell { transition: transform .2s cubic-bezier(.34,1.56,.64,1); touch-action: manipulation; -webkit-touch-callout: none; }
+.pack-cell:not([aria-disabled="true"]):active { transform: scale(.92); }
+.pack-cell--pop > svg { animation: bp-pop .5s cubic-bezier(.34,1.56,.64,1); }
+@keyframes bp-pop { 0% { transform: scale(1.12); } 35% { transform: scale(.84); } 100% { transform: scale(1); } }
+.reward-chip { transform: translateX(-50%); animation: bp-float 1.8s ease-out forwards; }
+@keyframes bp-float {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(.8); }
+  15% { opacity: 1; transform: translate(-50%, -6px) scale(1.05); }
+  75% { opacity: 1; transform: translate(-50%, -14px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -26px) scale(1); }
+}
+.sheet-in { animation: sheet-in .22s ease-out; }
+@keyframes sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.fade-in { animation: fade-in .2s ease-out; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+.calm-motion .pack-cell--pop > svg, .calm-motion .reward-chip, .calm-motion .sheet-in { animation-duration: 1ms !important; }
+.calm-motion .reward-chip { animation: none; opacity: 1; }
+
 /* iPhones zoom into any text box under 16px; keep every form control at 16px on touch screens */
 @media (pointer: coarse) {
   input, select, textarea { font-size: 16px !important; }

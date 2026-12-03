@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Me } from "../shared/model.ts";
 import { api, ApiError } from "./api.ts";
-import { Home } from "./screens/Home.tsx";
+import { Today } from "./today/Today.tsx";
 import { Onboarding } from "./screens/Onboarding.tsx";
 import { SignIn } from "./screens/SignIn.tsx";
 
@@ -32,5 +32,5 @@ export function App() {
     );
   if (!state.me.settings.onboarded)
     return <Onboarding name={state.me.user.name} timeZone={state.me.settings.timeZone} onDone={load} />;
-  return <Home me={state.me} onSignedOut={() => setState({ kind: "signedOut" })} />;
+  return <Today me={state.me} onSignedOut={() => setState({ kind: "signedOut" })} onSettingsChanged={load} />;
 }
