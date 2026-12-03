@@ -1,4 +1,4 @@
-import type { BankView, ColourKey, Frequency, Group, Level, Me, PayPeriod, PopResult, Recommendation, Settings, Side, Task, TodayView, Weekday } from "../shared/model.ts";
+import type { BankView, GroupStats, PeriodDetail, ColourKey, Frequency, Group, Level, Me, PayPeriod, PopResult, Recommendation, Settings, Side, Task, TodayView, Weekday } from "../shared/model.ts";
 
 export type AddItem = { taskId: string } | { oneOff: { name: string; level: Level } };
 export interface NewTask { side: Side; groupId: string; name: string; level: Level; frequency: Frequency; preferredDay: Weekday | null; repeatable?: boolean }
@@ -50,6 +50,10 @@ export const api = {
   confirmDay: () => call<TodayView>("POST", "/today/confirm", {}),
   recommendations: () => call<Recommendation[]>("GET", "/recommendations"),
   bank: () => call<BankView>("GET", "/bank"),
+  groupStats: () => call<Record<string, GroupStats>>("GET", "/stats/groups"),
+  period: (payday: string) => call<PeriodDetail>("GET", `/periods/${payday}`),
+  createGroup: (g: { side: Side; name: string; colour: ColourKey }) => call<Group>("POST", "/groups", g),
+  updateGroup: (id: string, patch: Partial<Group>) => call<Group>("PUT", `/groups/${id}`, patch),
   markPaid: (payday: string) => call<PayPeriod>("POST", `/periods/${payday}/paid`, {}),
   completeOnboarding: (p: OnboardingPayload) => call<Settings>("POST", "/onboarding", p),
 };

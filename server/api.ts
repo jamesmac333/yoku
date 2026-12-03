@@ -246,6 +246,11 @@ export function createApi(o: ApiOptions) {
 
   // Money
   api.get("/bank", wrap(async (req, res) => res.json(await yoku(req).bank())));
+  api.get("/stats/groups", wrap(async (req, res) => res.json(await yoku(req).groupStats())));
+  api.get("/periods/:id", wrap(async (req, res) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(req.params.id)) throw new NotFound("That payday doesn't exist.");
+    res.json(await yoku(req).periodDetail(req.params.id));
+  }));
   api.post("/periods/:id/paid", wrap(async (req, res) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(req.params.id)) throw new NotFound("That payday doesn't exist.");
     res.json(await yoku(req).markPaid(req.params.id));

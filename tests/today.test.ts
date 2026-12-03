@@ -251,3 +251,25 @@ test("editing a task updates its unpopped pill today, and archiving takes it off
   today = await c.ok("GET", "/today");
   assert.deepEqual(today.pack.items.map((i: { name: string }) => i.name), ["Vacuum"]);
 });
+
+test("theme stats and the payday breakdown by category", async () => {
+  nz("2026-12-03T09:00:00");
+  const { c, hang, vacuum, dishes } = await setUp("lena");
+  await c.ok("PUT", "/settings", { nextPayday: "2026-12-05", payFrequency: "weekly", goalEnabled: false });
+  const today = await c.ok("POST", "/today/items", { items: [{ taskId: hang.id }, { taskId: vacuum.id }, { taskId: dishes.id }] });
+  for (const n of ["5-minute hang", "Vacuum", "Dishes"]) {
+    const t = await c.ok("GET", "/today");
+    await c.ok("POST", `/today/items/${find(t, n).id}/pop`);
+  }
+  const stats = await c.ok("GET", "/stats/groups");
+  assert.deepEqual(stats[hang.groupId], { pops: 1, points: 10, cents: 0 });
+  assert.deepEqual(stats[vacuum.groupId], { pops: 2, points: 0, cents: 450 });
+  void today;
+
+  nz("2026-12-05T08:00:00");
+  const detail = await c.ok("GET", "/periods/2026-12-05");
+  assert.equal(detail.period.payoutCents, 450);
+  assert.deepEqual(detail.byGroup.map((g: { name: string; cents: number }) => [g.name, g.cents]), [["Cleaning", 450]]);
+  assert.equal(detail.chores, 2);
+  assert.equal((await c.call("GET", "/periods/2026-13-99")).status, 404);
+});

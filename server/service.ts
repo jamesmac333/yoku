@@ -347,6 +347,42 @@ export class Yoku {
     });
   }
 
+  /** Pops, points and money per theme or category over the last 30 days */
+  async groupStats(): Promise<Record<string, import("../src/shared/model.ts").GroupStats>> {
+    const date = this.today(await this.settings());
+    const tasks = new Map((await this.store.list<Task>(P.tasks(this.uid))).map((t) => [t.id, t]));
+    const out: Record<string, import("../src/shared/model.ts").GroupStats> = {};
+    for (const c of await this.completionsFrom(addDays(date, -29))) {
+      const gid = c.taskId ? tasks.get(c.taskId)?.groupId : undefined;
+      if (!gid) continue;
+      const g = (out[gid] ||= { pops: 0, points: 0, cents: 0 });
+      g.pops++; g.points += c.points; g.cents += c.cents;
+    }
+    return out;
+  }
+
+  /** A closed pay period, with chore money broken down by category */
+  async periodDetail(id: string): Promise<import("../src/shared/model.ts").PeriodDetail> {
+    await this.closeDuePeriods();
+    const period = await this.store.get<PayPeriod>(P.period(this.uid, id));
+    if (!period) throw new NotFound("That payday doesn't exist.");
+    const earned = await this.earnedBetween(period.start, period.payday);
+    const tasks = new Map((await this.store.list<Task>(P.tasks(this.uid))).map((t) => [t.id, t]));
+    const groups = new Map((await this.store.list<import("../src/shared/model.ts").Group>(P.groups(this.uid))).map((g) => [g.id, g]));
+    const by = new Map<string, { groupId: string | null; name: string; colour: import("../src/shared/model.ts").ColourKey; cents: number }>();
+    for (const c of earned.comps) {
+      if (c.cents <= 0) continue;
+      const g = c.taskId ? groups.get(tasks.get(c.taskId)?.groupId ?? "") : undefined;
+      const key = g?.id ?? "other";
+      const row = by.get(key) ?? { groupId: g?.id ?? null, name: g?.name ?? "Other chores", colour: g?.colour ?? "organising", cents: 0 };
+      row.cents += c.cents;
+      by.set(key, row);
+    }
+    const bonusCents = earned.cents - earned.comps.reduce((s, c) => s + c.cents, 0);
+    const lifetimeCents = (await this.store.list<PayPeriod>(P.periods(this.uid))).filter((p) => p.paidAt).reduce((s, p) => s + p.payoutCents, 0);
+    return { period, byGroup: [...by.values()].sort((a, b) => b.cents - a.cents), bonusCents, chores: earned.chores, goalDays: earned.goalDays, lifetimeCents };
+  }
+
   // ---------- recommendations
 
   /** Tasks to suggest, most due first. Ad hoc tasks have no score and come last. */
@@ -355,8 +391,9 @@ export class Yoku {
     const date = this.today(s);
     const pack = (await this.store.get<DayPack>(P.day(this.uid, date))) || emptyPack(date);
     const inPack = new Set(pack.items.filter((i) => !i.completionId).map((i) => i.taskId));
+    const archivedGroups = new Set((await this.store.list<import("../src/shared/model.ts").Group>(P.groups(this.uid))).filter((g) => g.archived).map((g) => g.id));
     const tasks = (await this.store.list<Task>(P.tasks(this.uid))).filter(
-      (t) => !t.archived && (t.side === "personal" ? s.personalOn : s.householdOn),
+      (t) => !t.archived && !archivedGroups.has(t.groupId) && (t.side === "personal" ? s.personalOn : s.householdOn),
     );
     const pops = new Map<string, number>();
     for (const c of await this.completionsFrom(addDays(date, -30))) if (c.taskId) pops.set(c.taskId, (pops.get(c.taskId) || 0) + 1);
