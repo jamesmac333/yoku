@@ -1,0 +1,90 @@
+import { COLOURS, FREQUENCIES, PAY_FREQUENCIES, type Settings } from "../src/shared/model.ts";
+
+// Input checks for everything the app can send. Anything unexpected is rejected, not stored.
+
+export class BadInput extends Error {}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+const isCents = (v: unknown, max = 1_000_000) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max;
+
+export function text(v: unknown, field: string, max = 80): string {
+  if (typeof v !== "string") throw new BadInput(`${field} is missing.`);
+  const s = v.trim().replace(/\s+/g, " ");
+  if (!s) throw new BadInput(`${field} can't be empty.`);
+  if (s.length > max) throw new BadInput(`${field} is too long.`);
+  return s;
+}
+
+export const level = (v: unknown) => {
+  if (v === 0 || v === 1 || v === 2 || v === 3) return v;
+  throw new BadInput("Difficulty must be Easy, Medium, Hard or Extreme.");
+};
+export const frequency = (v: unknown) => {
+  if (FREQUENCIES.includes(v as never)) return v as (typeof FREQUENCIES)[number];
+  throw new BadInput("How often isn't one of the options.");
+};
+export const side = (v: unknown) => {
+  if (v === "personal" || v === "household") return v;
+  throw new BadInput("Side must be personal or household.");
+};
+export const weekday = (v: unknown) => {
+  if (v === null || v === undefined) return null;
+  if (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 6) return v as 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  throw new BadInput("Preferred day isn't valid.");
+};
+export const colour = (v: unknown) => {
+  if (COLOURS.includes(v as never)) return v as (typeof COLOURS)[number];
+  throw new BadInput("Colour isn't valid.");
+};
+
+/** Only known settings, each checked; unknown keys are refused */
+export function settingsPatch(body: unknown): Partial<Settings> {
+  if (!isObj(body)) throw new BadInput("Expected an object.");
+  const out: Partial<Settings> = {};
+  for (const [k, v] of Object.entries(body)) {
+    switch (k) {
+      case "onboarded": case "personalOn": case "householdOn": case "goalEnabled":
+      case "sound": case "haptics": case "reducedMotion":
+        if (typeof v !== "boolean") throw new BadInput(`${k} must be true or false.`);
+        out[k] = v;
+        break;
+      case "timeZone":
+        if (typeof v !== "string") throw new BadInput("Time zone isn't valid.");
+        try { new Intl.DateTimeFormat("en", { timeZone: v }); } catch { throw new BadInput("Time zone isn't valid."); }
+        out.timeZone = v;
+        break;
+      case "dayStartHour":
+        if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > 6) throw new BadInput("The day can reset between midnight and 6am.");
+        out.dayStartHour = v as number;
+        break;
+      case "payFrequency":
+        if (!PAY_FREQUENCIES.includes(v as never)) throw new BadInput("Pay frequency isn't valid.");
+        out.payFrequency = v as Settings["payFrequency"];
+        break;
+      case "nextPayday":
+        if (v !== null && !isDate(v)) throw new BadInput("Next payday isn't a valid date.");
+        out.nextPayday = v as string | null;
+        break;
+      case "payCapCents":
+        if (!isCents(v)) throw new BadInput("Pay cap isn't valid.");
+        out.payCapCents = v as number;
+        break;
+      case "goalPoints":
+        if (v !== null && (!Number.isInteger(v) || (v as number) < 5 || (v as number) > 2000)) throw new BadInput("Daily goal isn't valid.");
+        out.goalPoints = v as number | null;
+        break;
+      case "goalBonusCents":
+        if (!isCents(v, 10_000)) throw new BadInput("Goal bonus isn't valid.");
+        out.goalBonusCents = v as number;
+        break;
+      case "pricesCents":
+        if (!Array.isArray(v) || v.length !== 4 || !v.every((c) => isCents(c, 100_000))) throw new BadInput("Prices aren't valid.");
+        out.pricesCents = v as Settings["pricesCents"];
+        break;
+      default:
+        throw new BadInput(`Unknown setting: ${k}`);
+    }
+  }
+  return out;
+}

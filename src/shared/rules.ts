@@ -1,0 +1,136 @@
+// The rules of Yoku as pure functions, so they can be tested and shared by server and app.
+import type { Frequency, Level, PayFrequency, Settings, Task, Weekday } from "./model.ts";
+
+/** Points per level: Easy, Medium, Hard, Extreme */
+export const POINTS: Record<Level, number> = { 0: 10, 1: 20, 2: 35, 3: 50 };
+/** Price weight per level used by the suggested-price formula */
+export const LEVEL_WEIGHT: Record<Level, number> = { 0: 1, 1: 2, 2: 3, 3: 5 };
+/** Expected times per week, for the price formula */
+export const TIMES_PER_WEEK: Record<Frequency, number> = { daily: 7, weekly: 1, fortnightly: 0.5, monthly: 0.25, adhoc: 0.5 };
+/** Expected days between doing a task, for the due score */
+export const INTERVAL_DAYS: Record<Exclude<Frequency, "adhoc">, number> = { daily: 1, weekly: 7, fortnightly: 14, monthly: 30 };
+export const WEEKS_PER_PERIOD: Record<PayFrequency, number> = { weekly: 1, fortnightly: 2, monthly: 52 / 12 };
+/** Morning recommendations shown before "see all", by energy */
+export const ENERGY_COUNT = { low: 3, steady: 5, bright: 8 } as const;
+
+/** Round cents to the nearest 50c, never below 50c */
+export function roundToFiftyCents(cents: number): number {
+  return Math.max(50, Math.round(cents / 50) * 50);
+}
+
+/**
+ * Suggested chore prices for each level.
+ * price = round to $0.50 of ((cap − bonus budget) × 0.9 / Σ(weight × times per week × weeks per period) × level weight)
+ * The 10% headroom and the bonus budget keep a typical period comfortably under the cap.
+ */
+export function suggestPrices(
+  chores: Pick<Task, "level" | "frequency">[],
+  payCapCents: number,
+  payFrequency: PayFrequency,
+  goal: { enabled: boolean; bonusCents: number },
+): [number, number, number, number] {
+  const weeks = WEEKS_PER_PERIOD[payFrequency];
+  const bonusBudget = goal.enabled ? goal.bonusCents * Math.round(weeks * 7) : 0;
+  const pool = Math.max(0, payCapCents - bonusBudget) * 0.9;
+  const units = chores.reduce((sum, c) => sum + LEVEL_WEIGHT[c.level] * TIMES_PER_WEEK[c.frequency] * weeks, 0);
+  if (units === 0 || pool === 0) return [150, 300, 450, 750];
+  const unit = pool / units;
+  return [0, 1, 2, 3].map((l) => roundToFiftyCents(unit * LEVEL_WEIGHT[l as Level])) as [number, number, number, number];
+}
+
+/** What a pop earns, saved on the completion at pop time */
+export function rewardFor(
+  item: { side: "personal" | "household"; level: Level; oneOff: boolean },
+  settings: Pick<Settings, "pricesCents">,
+  taskPriceCents: number | null = null,
+): { points: number; cents: number } {
+  if (item.side === "personal" || item.oneOff) return { points: POINTS[item.level], cents: 0 };
+  return { points: 0, cents: taskPriceCents ?? settings.pricesCents[item.level] };
+}
+
+/**
+ * The app day for a moment in time: the calendar date in the user's time zone,
+ * where the day only turns over at the reset hour (3am by default).
+ */
+export function appDate(now: Date, timeZone: string, dayStartHour: number): string {
+  const shifted = new Date(now.getTime() - dayStartHour * 3600_000);
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(shifted);
+  const get = (t: string) => parts.find((p) => p.type === t)!.value;
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+/** Whole days from date a to date b (YYYY-MM-DD) */
+export function daysBetween(a: string, b: string): number {
+  return Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86_400_000);
+}
+
+export function weekdayOf(date: string): Weekday {
+  return new Date(date + "T00:00:00Z").getUTCDay() as Weekday;
+}
+
+export function addDays(date: string, days: number): string {
+  return new Date(Date.parse(date + "T00:00:00Z") + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
+ * How due a task is today. Days since last done ÷ expected interval, plus 1 on its preferred day.
+ * Never done counts as fully due. Ad hoc tasks have no score (null) and sit in an "anytime" group.
+ */
+export function dueScore(task: Pick<Task, "frequency" | "preferredDay">, lastDone: string | null, today: string): number | null {
+  if (task.frequency === "adhoc") return null;
+  const interval = INTERVAL_DAYS[task.frequency];
+  const base = lastDone === null ? 1 : Math.max(0, daysBetween(lastDone, today)) / interval;
+  const preferred = task.preferredDay !== null && task.preferredDay === weekdayOf(today) ? 1 : 0;
+  return base + preferred;
+}
+
+/** A soft "due" tint shows at a score of 1 or more */
+export const isDue = (score: number | null) => score !== null && score >= 1;
+
+export function median(values: number[]): number {
+  if (!values.length) return 0;
+  const s = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
+/** Daily goal after 14 days: median points on active days × 0.9, rounded to the nearest 5 */
+export function calibrateGoal(pointsPerActiveDay: number[]): number | null {
+  const active = pointsPerActiveDay.filter((p) => p > 0);
+  if (active.length === 0) return null;
+  return Math.max(10, Math.round((median(active) * 0.9) / 5) * 5);
+}
+
+/**
+ * Payday goal check. Offers to lower the goal when it was reached on under 40% of days,
+ * or to raise it when reached on over 85% of days and the typical day is 30% above the goal.
+ */
+export function goalReview(dailyPoints: number[], goal: number): { kind: "lower" | "raise"; suggested: number } | null {
+  if (!dailyPoints.length) return null;
+  const hitRate = dailyPoints.filter((p) => p >= goal).length / dailyPoints.length;
+  const typical = median(dailyPoints.filter((p) => p > 0));
+  const suggested = calibrateGoal(dailyPoints);
+  if (suggested === null) return null;
+  if (hitRate < 0.4 && suggested < goal) return { kind: "lower", suggested };
+  if (hitRate > 0.85 && typical >= goal * 1.3 && suggested > goal) return { kind: "raise", suggested };
+  return null;
+}
+
+/** What to pay yourself: the lower of what was earned and the cap. The first period gets the full cap. */
+export const payout = (earnedCents: number, payCapCents: number) => Math.min(earnedCents, payCapCents);
+
+/** The payday after this one */
+export function nextPaydayAfter(payday: string, frequency: PayFrequency): string {
+  if (frequency === "weekly") return addDays(payday, 7);
+  if (frequency === "fortnightly") return addDays(payday, 14);
+  const d = new Date(payday + "T00:00:00Z");
+  const day = d.getUTCDate();
+  const next = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
+  const lastDay = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
+  next.setUTCDate(Math.min(day, lastDay));
+  return next.toISOString().slice(0, 10);
+}
+
+export function formatCents(cents: number): string {
+  return `$${(cents / 100).toFixed(2)}`;
+}

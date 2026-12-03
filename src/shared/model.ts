@@ -1,0 +1,142 @@
+// Yoku data model, shared by the server and the app.
+// Money is always whole cents and points are whole numbers, so nothing drifts with rounding.
+
+export type Side = "personal" | "household";
+/** 0 Easy, 1 Medium, 2 Hard, 3 Extreme */
+export type Level = 0 | 1 | 2 | 3;
+export type Frequency = "daily" | "weekly" | "fortnightly" | "monthly" | "adhoc";
+export type PayFrequency = "weekly" | "fortnightly" | "monthly";
+/** 0 Sunday … 6 Saturday */
+export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+export const LEVELS = ["Easy", "Medium", "Hard", "Extreme"] as const;
+export const FREQUENCIES: Frequency[] = ["daily", "weekly", "fortnightly", "monthly", "adhoc"];
+export const PAY_FREQUENCIES: PayFrequency[] = ["weekly", "fortnightly", "monthly"];
+
+/** Category colour keys from the design system */
+export const COLOURS = [
+  "fitness", "creative", "health", "hobby", "learning", "social",
+  "garden", "cleaning", "cooking", "laundry", "organising", "pets",
+] as const;
+export type ColourKey = (typeof COLOURS)[number];
+
+export interface User {
+  id: string; // Google account subject id
+  name: string;
+  email: string;
+  createdAt: string; // ISO time
+}
+
+/** A theme (personal) or category (household) that tasks are grouped under */
+export interface Group {
+  id: string;
+  side: Side;
+  name: string;
+  colour: ColourKey;
+  archived: boolean;
+  createdAt: string;
+}
+
+export interface Task {
+  id: string;
+  side: Side;
+  groupId: string;
+  name: string;
+  level: Level;
+  frequency: Frequency;
+  preferredDay: Weekday | null;
+  repeatable: boolean;
+  archived: boolean;
+  /** Household only: a price for this chore that overrides the level price */
+  priceCents: number | null;
+  /** Who in a household does it. Always the owner for now. */
+  memberId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One pocket in a day's pack */
+export interface PackItem {
+  id: string;
+  taskId: string | null; // null for one-offs
+  name: string;
+  side: Side;
+  groupId: string | null;
+  level: Level;
+  oneOff: boolean;
+  completionId: string | null; // set once popped
+}
+
+/** The pack for one app day (days start at the reset hour, 3am by default) */
+export interface DayPack {
+  date: string; // YYYY-MM-DD in the user's time zone, shifted by the reset hour
+  items: PackItem[];
+  confirmed: boolean;
+  goalBonusCents: number; // bonus earned that day, 0 if the goal wasn't reached
+}
+
+/** A pop. The reward is saved at pop time, so later edits never change history. */
+export interface Completion {
+  id: string;
+  date: string;
+  poppedAt: string; // ISO time
+  taskId: string | null;
+  name: string;
+  side: Side;
+  level: Level;
+  oneOff: boolean;
+  points: number;
+  cents: number;
+  memberId: string;
+}
+
+export interface PayPeriod {
+  id: string; // the payday date, YYYY-MM-DD
+  start: string; // first day of the period
+  payday: string;
+  earnedCents: number; // chores plus goal bonuses, before the cap
+  payoutCents: number; // the lower of earned and the cap, worked out on payday
+  paidAt: string | null; // when "I've paid myself" was ticked
+}
+
+export interface Settings {
+  onboarded: boolean;
+  personalOn: boolean;
+  householdOn: boolean;
+  timeZone: string;
+  dayStartHour: number; // 3 = the day resets at 3am
+  payFrequency: PayFrequency;
+  nextPayday: string | null; // YYYY-MM-DD
+  payCapCents: number;
+  goalEnabled: boolean;
+  goalPoints: number | null; // null until calibrated after 14 days
+  goalBonusCents: number;
+  /** Price of a chore at each level, in cents */
+  pricesCents: [number, number, number, number];
+  sound: boolean;
+  haptics: boolean;
+  reducedMotion: boolean;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  onboarded: false,
+  personalOn: true,
+  householdOn: true,
+  timeZone: "Pacific/Auckland",
+  dayStartHour: 3,
+  payFrequency: "fortnightly",
+  nextPayday: null,
+  payCapCents: 10000,
+  goalEnabled: true,
+  goalPoints: null,
+  goalBonusCents: 100,
+  pricesCents: [150, 300, 450, 750],
+  sound: true,
+  haptics: true,
+  reducedMotion: false,
+};
+
+export interface Me {
+  user: User;
+  settings: Settings;
+}
