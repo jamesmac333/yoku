@@ -184,7 +184,9 @@ export class Yoku {
     const todaysPayday = await this.store.get<PayPeriod>(P.period(this.uid, date));
     const paydayDue = !!todaysPayday && !todaysPayday.paidAt;
 
-    return { date, pack, pointsToday, goalPoints, goalReached: goalPoints !== null && pointsToday >= goalPoints, goalProposal, paydayDue };
+    const start = s.periodStart ?? (await this.user()).createdAt.slice(0, 10);
+    const earnedThisPeriodCents = (await this.earnedBetween(start, addDays(date, 1))).cents;
+    return { date, pack, pointsToday, goalPoints, goalReached: goalPoints !== null && pointsToday >= goalPoints, goalProposal, paydayDue, earnedThisPeriodCents };
   }
 
   private async packItemFor(input: AddInput): Promise<PackItem> {
@@ -328,6 +330,19 @@ export class Yoku {
       return pack.goalBonusCents === bonus ? pack : { ...pack, goalBonusCents: bonus };
     });
     return reached;
+  }
+
+  /** After a task is edited, unpopped pills for it in today's pack update straight away */
+  async syncTaskInPack(task: Task): Promise<void> {
+    const date = this.today(await this.settings());
+    const pack = await this.store.get<DayPack>(P.day(this.uid, date));
+    if (!pack?.items.some((i) => i.taskId === task.id && !i.completionId)) return;
+    await this.store.update<DayPack>(P.day(this.uid, date), (cur) => cur && {
+      ...cur,
+      items: task.archived
+        ? cur.items.filter((i) => !(i.taskId === task.id && !i.completionId))
+        : cur.items.map((i) => (i.taskId === task.id && !i.completionId ? { ...i, name: task.name, level: task.level, side: task.side, groupId: task.groupId } : i)),
+    });
   }
 
   // ---------- recommendations

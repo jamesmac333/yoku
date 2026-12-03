@@ -235,3 +235,19 @@ test("one person can't touch another's pack", async () => {
   assert.equal((await b.c.call("POST", "/today/items", { taskId: a.hang.id })).status, 404);
   assert.equal((await a.c.ok("GET", "/today")).pack.items[0].completionId, null);
 });
+
+test("editing a task updates its unpopped pill today, and archiving takes it off", async () => {
+  nz("2026-12-03T10:00:00");
+  const { c, hang, vacuum } = await setUp("kai");
+  let today = await c.ok("POST", "/today/items", { items: [{ taskId: hang.id }, { taskId: vacuum.id }] });
+  await c.ok("PUT", `/tasks/${hang.id}`, { name: "10-minute hang", level: 1 });
+  today = await c.ok("GET", "/today");
+  assert.equal(find(today, "10-minute hang").name, "10-minute hang");
+  assert.equal(today.pack.items[0].level, 1);
+  const pop = await c.ok("POST", `/today/items/${find(today, "Vacuum").id}/pop`);
+  assert.equal(pop.today.earnedThisPeriodCents, 300);
+  await c.ok("PUT", `/tasks/${vacuum.id}`, { name: "Vacuum the house" }); // popped pills keep their name
+  await c.ok("PUT", `/tasks/${hang.id}`, { archived: true });
+  today = await c.ok("GET", "/today");
+  assert.deepEqual(today.pack.items.map((i: { name: string }) => i.name), ["Vacuum"]);
+});

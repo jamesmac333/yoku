@@ -200,6 +200,7 @@ export function createApi(o: ApiOptions) {
       next.priceCents = b.priceCents;
     }
     await o.store.set(docPath, next);
+    await yoku(req).syncTaskInPack(next);
     res.json(next);
   }));
 

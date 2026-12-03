@@ -1,4 +1,7 @@
-import type { ColourKey, Frequency, Group, Level, Me, Settings, Task, Weekday } from "../shared/model.ts";
+import type { BankView, ColourKey, Frequency, Group, Level, Me, PayPeriod, PopResult, Recommendation, Settings, Side, Task, TodayView, Weekday } from "../shared/model.ts";
+
+export type AddItem = { taskId: string } | { oneOff: { name: string; level: Level } };
+export interface NewTask { side: Side; groupId: string; name: string; level: Level; frequency: Frequency; preferredDay: Weekday | null; repeatable?: boolean }
 
 export interface StepInput { name: string; level: Level; frequency: Frequency; preferredDay: Weekday | null }
 export interface OnboardingPayload {
@@ -36,5 +39,17 @@ export const api = {
   updateSettings: (patch: Partial<Settings>) => call<Settings>("PUT", "/settings", patch),
   groups: () => call<Group[]>("GET", "/groups"),
   tasks: () => call<Task[]>("GET", "/tasks"),
+  createTask: (t: NewTask) => call<Task>("POST", "/tasks", t),
+  updateTask: (id: string, patch: Partial<Task>) => call<Task>("PUT", `/tasks/${id}`, patch),
+  today: () => call<TodayView>("GET", "/today"),
+  addToToday: (items: AddItem[]) => call<TodayView>("POST", "/today/items", { items }),
+  removeFromToday: (itemId: string) => call<TodayView>("DELETE", `/today/items/${itemId}`),
+  swap: (itemId: string, item: AddItem) => call<TodayView>("POST", `/today/items/${itemId}/swap`, item),
+  pop: (itemId: string) => call<PopResult>("POST", `/today/items/${itemId}/pop`, {}),
+  undo: (itemId: string) => call<TodayView>("POST", `/today/items/${itemId}/undo`, {}),
+  confirmDay: () => call<TodayView>("POST", "/today/confirm", {}),
+  recommendations: () => call<Recommendation[]>("GET", "/recommendations"),
+  bank: () => call<BankView>("GET", "/bank"),
+  markPaid: (payday: string) => call<PayPeriod>("POST", `/periods/${payday}/paid`, {}),
   completeOnboarding: (p: OnboardingPayload) => call<Settings>("POST", "/onboarding", p),
 };

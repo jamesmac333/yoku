@@ -160,8 +160,10 @@ export interface TodayView {
   goalReached: boolean;
   /** Offered once, after 14 days, when the goal is on but not set yet */
   goalProposal: number | null;
-  /** True on the first open of a payday until it's been seen */
+  /** True on payday until "I've paid myself" is ticked */
   paydayDue: boolean;
+  /** Chore money and goal bonuses so far this pay period */
+  earnedThisPeriodCents: number;
 }
 
 export interface PopResult {
