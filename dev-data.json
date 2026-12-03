@@ -1,0 +1,30 @@
+{
+  "users/dev-user-0001": {
+    "id": "dev-user-0001",
+    "name": "James",
+    "email": "dev@example.com",
+    "createdAt": "2026-12-03T04:21:11.728Z"
+  },
+  "users/dev-user-0001/meta/settings": {
+    "onboarded": false,
+    "personalOn": true,
+    "householdOn": true,
+    "timeZone": "Pacific/Auckland",
+    "dayStartHour": 3,
+    "payFrequency": "fortnightly",
+    "nextPayday": null,
+    "payCapCents": 10000,
+    "goalEnabled": true,
+    "goalPoints": null,
+    "goalBonusCents": 100,
+    "pricesCents": [
+      150,
+      300,
+      450,
+      750
+    ],
+    "sound": true,
+    "haptics": true,
+    "reducedMotion": false
+  }
+}
