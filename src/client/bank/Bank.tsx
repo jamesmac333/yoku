@@ -1,0 +1,128 @@
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import type { BankView, Group, Me, PayFrequency, Task } from "../../shared/model.ts";
+import { addDays, appDate, formatCents } from "../../shared/rules.ts";
+import { api } from "../api.ts";
+import { Pill } from "../components/Pill.tsx";
+import { Chip, PrimaryButton } from "../components/ui.tsx";
+
+export const periodWord = (f: PayFrequency) => (f === "weekly" ? "week" : f === "monthly" ? "month" : "fortnight");
+export const shortDate = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-NZ", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+
+/** The money side: earned so far this period, the next payday, lifetime total, and anything ready to pay */
+export function Bank({ me, nav, onOpenPayday, onSettingsChanged }: { me: Me; nav: ReactNode; onOpenPayday: (payday: string) => void; onSettingsChanged: () => void }) {
+  const s = me.settings;
+  const [bank, setBank] = useState<BankView | null>(null);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const [b, t, g] = await Promise.all([api.bank(), api.tasks(), api.groups()]);
+      setBank(b); setTasks(t); setGroups(g);
+    } catch (e) { setError((e as Error).message); }
+  }, []);
+  useEffect(() => { if (s.householdOn) load(); }, [load, s.householdOn]);
+
+  const header = <h1 className="m-0 text-[36px] font-extrabold leading-none tracking-[-0.02em]">Bank</h1>;
+
+  if (!s.householdOn) {
+    return (
+      <main className="mx-auto flex min-h-full max-w-[560px] flex-col gap-4 px-5 pb-32 pt-8">
+        {header}
+        <TurnOnChores me={me} onDone={onSettingsChanged} />
+        {nav}
+      </main>
+    );
+  }
+
+  const colourOfTask = (taskId: string | null) => groups.find((g) => g.id === tasks.find((t) => t.id === taskId)?.groupId)?.colour ?? "organising";
+  const today = appDate(new Date(), s.timeZone, s.dayStartHour);
+  const dayLabel = (d: string) => (d === today ? "Today" : d === addDays(today, -1) ? "Yesterday" : shortDate(d));
+
+  return (
+    <main className="mx-auto flex min-h-full max-w-[560px] flex-col gap-4 px-5 pb-32 pt-8">
+      {header}
+      {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
+      {bank?.readyToPay.map((p) => (
+        <section key={p.id} aria-label="Ready to pay" className="flex flex-col gap-2.5 rounded-[24px] border-2 border-ink p-5">
+          <div className="flex items-center justify-between">
+            <span className="rounded-full bg-creative px-2.5 py-1 text-[13px] font-extrabold">Ready to pay</span>
+            <span className="text-xs font-bold text-quiet">Payday {shortDate(p.payday)}</span>
+          </div>
+          <span className="text-[15px] font-bold">Pay yourself <b>{formatCents(p.payoutCents)}</b> from that {periodWord(s.payFrequency)}.</span>
+          <PrimaryButton onClick={() => onOpenPayday(p.payday)}>Open payday</PrimaryButton>
+        </section>
+      ))}
+      {bank && (
+        <>
+          <section className="flex flex-col gap-1.5 rounded-[24px] bg-card p-[22px]">
+            <span className="text-sm font-bold text-quiet">Earned so far this {periodWord(s.payFrequency)}</span>
+            <span className="text-[52px] font-extrabold leading-none tracking-[-0.03em]">{formatCents(bank.earnedThisPeriodCents)}</span>
+            <span className="text-[13px] font-bold text-quiet">
+              {bank.choresThisPeriod === 0 ? "Pop a chore and it'll land here" : `${bank.choresThisPeriod} chore${bank.choresThisPeriod === 1 ? "" : "s"} popped`}
+              {bank.goalDaysThisPeriod > 0 ? ` · ${bank.goalDaysThisPeriod} daily goal${bank.goalDaysThisPeriod === 1 ? "" : "s"} reached` : ""}
+            </span>
+          </section>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="flex flex-col gap-0.5 rounded-[20px] bg-card p-4"><span className="text-xs font-bold text-quiet">Next payday</span><span className="text-[22px] font-extrabold">{bank.nextPayday ? shortDate(bank.nextPayday) : "Not set"}</span></div>
+            <div className="flex flex-col gap-0.5 rounded-[20px] bg-card p-4"><span className="text-xs font-bold text-quiet">Lifetime Chores money</span><span className="text-[22px] font-extrabold">{formatCents(bank.lifetimeCents)}</span></div>
+          </div>
+          <section className="flex flex-col gap-1" aria-label="Recent">
+            <span className="text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">Recent</span>
+            {bank.recent.length === 0 && <span className="py-2 text-sm font-semibold text-quiet">Nothing yet.</span>}
+            {bank.recent.map((c) => (
+              <div key={c.id} className="flex items-center gap-3 border-b border-line py-2">
+                <Pill level={c.level} colour={colourOfTask(c.taskId)} width={44} />
+                <span className="flex flex-1 flex-col"><span className="text-sm font-extrabold">{c.name}</span><span className="text-xs font-semibold text-quiet">{dayLabel(c.date)}</span></span>
+                <span className="text-sm font-extrabold">+{formatCents(c.cents)}</span>
+              </div>
+            ))}
+          </section>
+          {bank.recent.length === 0 && bank.nextPayday && (
+            <p className="m-0 rounded-[20px] border-[1.5px] border-dashed border-[#D9D6E2] p-4 text-center text-[13px] font-semibold leading-relaxed text-quiet">
+              Your payday is {shortDate(bank.nextPayday)}. You'll see one number to pay yourself, then tick it off.
+            </p>
+          )}
+        </>
+      )}
+      {nav}
+    </main>
+  );
+}
+
+/** Chores are off: turn them on, setting a payday if there isn't one */
+function TurnOnChores({ me, onDone }: { me: Me; onDone: () => void }) {
+  const s = me.settings;
+  const today = appDate(new Date(), s.timeZone, s.dayStartHour);
+  const [freq, setFreq] = useState<PayFrequency>(s.payFrequency);
+  const [next, setNext] = useState(s.nextPayday && s.nextPayday > today ? s.nextPayday : addDays(today, 14));
+  const [cap, setCap] = useState(String(s.payCapCents / 100));
+  const [error, setError] = useState("");
+  const turnOn = async () => {
+    try {
+      await api.updateSettings({ householdOn: true, payFrequency: freq, nextPayday: next, payCapCents: Math.round(parseFloat(cap || "0") * 100) });
+      onDone();
+    } catch (e) { setError((e as Error).message); }
+  };
+  return (
+    <section className="flex flex-col gap-4">
+      <div className="flex flex-col items-center gap-3 pt-6 text-center">
+        <Pill level={2} colour="cleaning" width={96} />
+        <h2 className="m-0 text-[22px] font-extrabold">Chores are switched off</h2>
+        <p className="m-0 max-w-[320px] text-sm font-medium leading-relaxed text-quiet">Turn on household chores to earn pocket money for jobs around the house, paid on your payday.</p>
+      </div>
+      <div className="flex flex-col gap-3 rounded-[22px] bg-card p-[18px]">
+        <span className="text-[15px] font-extrabold">How often are you paid?</span>
+        <div className="flex flex-wrap gap-2">{(["weekly", "fortnightly", "monthly"] as PayFrequency[]).map((f) => <Chip key={f} on={freq === f} onClick={() => setFreq(f)}>{f[0].toUpperCase() + f.slice(1)}</Chip>)}</div>
+        <label className="flex items-center justify-between gap-3"><span className="text-[15px] font-extrabold">Next payday</span>
+          <input type="date" min={addDays(today, 1)} value={next} onChange={(e) => setNext(e.target.value)} className="rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-sm font-extrabold" /></label>
+        <label className="flex items-center justify-between gap-3"><span className="text-[15px] font-extrabold">Pay cap</span>
+          <span className="flex items-center gap-1 font-extrabold">$<input inputMode="decimal" value={cap} onChange={(e) => setCap(e.target.value)} className="w-24 rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-right font-extrabold" aria-label="Pay cap in dollars" /></span></label>
+      </div>
+      {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
+      <PrimaryButton onClick={turnOn}>Turn on chores</PrimaryButton>
+      <span className="text-center text-xs font-semibold text-quiet">Then add chores from the bank in the Library.</span>
+    </section>
+  );
+}

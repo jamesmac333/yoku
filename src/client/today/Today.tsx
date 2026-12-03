@@ -40,7 +40,9 @@ function Ring({ pct, size = 44 }: { pct: number; size?: number }) {
   );
 }
 
-export function Today({ me, onSignedOut, onSettingsChanged }: { me: Me; onSignedOut: () => void; onSettingsChanged: () => void }) {
+export function Today({ me, nav, onOpenPayday, onSignedOut, onSettingsChanged }: {
+  me: Me; nav: React.ReactNode; onOpenPayday: (payday: string) => void; onSignedOut: () => void; onSettingsChanged: () => void;
+}) {
   const settings = me.settings;
   const [today, setToday] = useState<TodayView | null>(null);
   const [groups, setGroups] = useState<Group[]>([]);
@@ -188,8 +190,8 @@ export function Today({ me, onSignedOut, onSettingsChanged }: { me: Me; onSigned
       {today.paydayDue && ready && (
         <section className="flex flex-col gap-2.5 rounded-[24px] border-2 border-ink p-5" aria-label="Payday">
           <span className="self-start rounded-full bg-creative px-2.5 py-1 text-[13px] font-extrabold">It's payday</span>
-          <span className="text-[15px] font-bold">Pay yourself <b>{formatCents(ready.payoutCents)}</b>, then tick it off.</span>
-          <PrimaryButton onClick={async () => { const p = await run(() => api.markPaid(ready.payday)); if (p) { showToast({ title: `${formatCents(p.payoutCents)} paid to yourself`, sub: "Nice work." }); load(); } }}>I've paid myself</PrimaryButton>
+          <span className="text-[15px] font-bold">You've got <b>{formatCents(ready.payoutCents)}</b> to pay yourself.</span>
+          <PrimaryButton onClick={() => onOpenPayday(ready.payday)}>Open payday</PrimaryButton>
         </section>
       )}
 
@@ -237,7 +239,7 @@ export function Today({ me, onSignedOut, onSettingsChanged }: { me: Me; onSigned
       {error && <p role="alert" className="m-0 text-center text-sm font-bold text-[#B4235A]">{error}</p>}
 
       {/* Undo and toasts */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-6 z-30 mx-auto flex max-w-[520px] flex-col gap-2 px-5" aria-live="polite">
+      <div className="pointer-events-none fixed inset-x-0 bottom-24 z-30 mx-auto flex max-w-[520px] flex-col gap-2 px-5" aria-live="polite">
         {toast && (
           <div className="fade-in flex items-center gap-3 rounded-[18px] border-[1.5px] border-goal-deep bg-goal px-4 py-3.5 shadow-[0_10px_24px_rgba(30,27,46,0.15)]">
             <Ring pct={1} size={36} /><div className="flex flex-col"><span className="text-sm font-extrabold">{toast.title}</span>{toast.sub && <span className="text-xs font-bold text-quiet">{toast.sub}</span>}</div>
@@ -284,10 +286,11 @@ export function Today({ me, onSignedOut, onSettingsChanged }: { me: Me; onSigned
       {sheet?.kind === "menu" && (
         <Sheet title="Account" onClose={() => setSheet(null)}>
           <div className="flex flex-col"><span className="text-lg font-extrabold">{me.user.name}</span><span className="text-[13px] font-semibold text-quiet">{me.user.email}</span></div>
-          <span className="text-xs font-semibold text-quiet">Library, Bank, your stats and Settings arrive in the next updates.</span>
+          <span className="text-xs font-semibold text-quiet">Your stats and Settings arrive in the next update.</span>
           <PrimaryButton onClick={async () => { await api.signOut(); onSignedOut(); }}>Sign out</PrimaryButton>
         </Sheet>
       )}
+      {nav}
       {today.goalProposal !== null && settings.goalEnabled && <GoalCard proposal={today.goalProposal} onDone={() => { onSettingsChanged(); load(); }} />}
     </main>
   );

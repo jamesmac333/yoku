@@ -111,12 +111,15 @@ function OneOffForm({ onAdd, busy }: { onAdd: (name: string, level: Level) => vo
   );
 }
 
-function NewTaskForm({ groups, settings, onCreate, busy }: { groups: Group[]; settings: Settings; onCreate: (t: Task) => Promise<void>; busy: boolean }) {
+export function NewTaskForm({ groups, settings, onCreate, busy, groupId: presetGroup, initial, submitLabel = "Add to my pack" }: {
+  groups: Group[]; settings: Settings; onCreate: (t: Task) => Promise<void>; busy: boolean;
+  groupId?: string; initial?: { name: string; level: Level; frequency: Frequency }; submitLabel?: string;
+}) {
   const usable = groups.filter((g) => !g.archived && (g.side === "personal" ? settings.personalOn : settings.householdOn));
-  const [groupId, setGroupId] = useState(usable[0]?.id ?? "");
-  const [name, setName] = useState("");
-  const [level, setLevel] = useState<Level>(0);
-  const [frequency, setFrequency] = useState<Frequency>("daily");
+  const [groupId, setGroupId] = useState(presetGroup ?? usable[0]?.id ?? "");
+  const [name, setName] = useState(initial?.name ?? "");
+  const [level, setLevel] = useState<Level>(initial?.level ?? 0);
+  const [frequency, setFrequency] = useState<Frequency>(initial?.frequency ?? "daily");
   const [day, setDay] = useState<Weekday | null>(null);
   const [error, setError] = useState("");
   const group = usable.find((g) => g.id === groupId);
@@ -136,14 +139,18 @@ function NewTaskForm({ groups, settings, onCreate, busy }: { groups: Group[]; se
         <span className="text-lg font-extrabold">What's one small step?</span>
         <input className={FIELD} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. 5-minute hang" maxLength={80} />
       </label>
-      <span className="text-lg font-extrabold">Theme</span>
-      <div className="flex flex-wrap gap-2">{usable.map((g) => <Chip key={g.id} on={g.id === groupId} colour={g.colour} onClick={() => setGroupId(g.id)}>{g.name}</Chip>)}</div>
+      {!presetGroup && (
+        <>
+          <span className="text-lg font-extrabold">Theme</span>
+          <div className="flex flex-wrap gap-2">{usable.map((g) => <Chip key={g.id} on={g.id === groupId} colour={g.colour} onClick={() => setGroupId(g.id)}>{g.name}</Chip>)}</div>
+        </>
+      )}
       <span className="text-lg font-extrabold">Difficulty</span>
       <LevelGrid value={level} onChange={setLevel} colour={group?.colour ?? "organising"} />
       <span className="text-lg font-extrabold">How often</span>
       <FrequencyRow value={frequency} onChange={setFrequency} day={day} onDay={setDay} />
       {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
-      <PrimaryButton type="submit" disabled={!name.trim() || busy}>Add to my pack</PrimaryButton>
+      <PrimaryButton type="submit" disabled={!name.trim() || busy}>{submitLabel}</PrimaryButton>
     </form>
   );
 }

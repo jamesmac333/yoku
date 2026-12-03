@@ -198,3 +198,16 @@ export interface BankView {
   /** Suggested change to the daily goal from the last closed period, if any */
   goalReview: { kind: "lower" | "raise"; suggested: number } | null;
 }
+
+/** Last 30 days for one theme or category */
+export interface GroupStats { pops: number; points: number; cents: number }
+
+/** A closed pay period with where the money came from */
+export interface PeriodDetail {
+  period: PayPeriod;
+  byGroup: { groupId: string | null; name: string; colour: ColourKey; cents: number }[];
+  bonusCents: number;
+  chores: number;
+  goalDays: number;
+  lifetimeCents: number;
+}
