@@ -220,8 +220,8 @@ export function Today({ me, onSignedOut, onSettingsChanged }: { me: Me; onSigned
         <FlipPack flipped={allPopped && flip !== "idle"} animate={flip === "animate"} colourOf={colourOf}
           onAnimated={onFlipDone}
           summary={{ name: me.user.name, date: today.date, items, points: today.pointsToday, cents: settings.householdOn ? today.centsToday : null, goalReached: today.goalReached }}
-          front={<Pack items={items} colourOf={colourOf} justPopped={justPopped} highlight={sheet && "item" in sheet ? sheet.item.id : null}
-            onPop={pop} onHold={(item) => setSheet({ kind: "hold", item })} onAdd={() => setSheet({ kind: "add" })} />} />
+          pack={{ items, colourOf, justPopped, highlight: sheet && "item" in sheet ? sheet.item.id : null,
+            onPop: pop, onHold: (item) => setSheet({ kind: "hold", item }), onAdd: () => setSheet({ kind: "add" }) }} />
       )}
 
       {allPopped && (

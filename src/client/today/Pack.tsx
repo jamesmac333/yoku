@@ -95,9 +95,15 @@ export interface PackProps {
   onAdd?: () => void;
   /** In the morning fill, tapping a pill lets it go instead of popping it */
   tapLabel?: (item: PackItem) => string;
+  /** Draw only the foil, perforations and torn edge, with no pockets: the back of the pack */
+  blank?: boolean;
+  /** Reports the pack's shape, so the back can place its label */
+  onLayout?: (l: PackLayout) => void;
 }
 
-export function Pack({ items, colourOf, justPopped, highlight, onPop, onHold, onAdd, tapLabel }: PackProps) {
+export interface PackLayout { width: number; cols: number; full: number; rem: number; partialWidth: number; fullRowsHeight: number; height: number }
+
+export function Pack({ items, colourOf, justPopped, highlight, onPop, onHold, onAdd, tapLabel, blank, onLayout }: PackProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(350);
   useLayoutEffect(() => {
@@ -112,11 +118,12 @@ export function Pack({ items, colourOf, justPopped, highlight, onPop, onHold, on
   }, []);
 
   const cols = width >= 500 ? 4 : 3;
-  const cells: ReactNode[] = items.map((item) => (
+  const cells: ReactNode[] = blank ? items.map((item) => <div key={item.id} />) : items.map((item) => (
     <Cell key={item.id} item={item} colour={colourOf(item)} reward={justPopped?.id === item.id ? justPopped.text : null}
       highlighted={highlight === item.id} onPop={onPop} onHold={onHold} label={tapLabel?.(item)} />
   ));
-  if (onAdd) {
+  if (onAdd && blank) cells.push(<div key="add" />);
+  else if (onAdd) {
     cells.push(
       <button key="add" type="button" onClick={onAdd} aria-label="Add to today" className="flex h-full w-full flex-col items-center gap-1.5 border-0 bg-transparent pt-3 font-[inherit]">
         <AddPocket /><span className="text-[13px] font-extrabold leading-tight">Add</span>
@@ -144,6 +151,10 @@ export function Pack({ items, colourOf, justPopped, highlight, onPop, onHold, on
         </div>
       );
     });
+
+  useEffect(() => {
+    onLayout?.({ width, cols, full, rem, partialWidth: rem ? PAD + 1 + rem * cw : width, fullRowsHeight: PAD + full * CELL_H + (rem ? 0 : PAD), height: totH });
+  }, [onLayout, width, cols, full, rem, cw, totH]);
 
   const shadow = { filter: "drop-shadow(0 12px 22px rgba(30,27,46,.10)) drop-shadow(0 2px 3px rgba(30,27,46,.06))" };
   const foil = "bp-foil";
@@ -188,7 +199,7 @@ export function Pack({ items, colourOf, justPopped, highlight, onPop, onHold, on
     }
   }
 
-  return <div ref={ref} style={shadow} role="list" aria-label="Today's pack">{body}</div>;
+  return <div ref={ref} style={shadow} role={blank ? undefined : "list"} aria-label={blank ? undefined : "Today's pack"} aria-hidden={blank || undefined}>{body}</div>;
 }
 
 function Cell({ item, colour, reward, highlighted, onPop, onHold, label }: {

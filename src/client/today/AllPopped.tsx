@@ -1,13 +1,13 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ColourKey, PackItem } from "../../shared/model.ts";
 import { formatCents } from "../../shared/rules.ts";
 import { PillShape } from "../components/Pill.tsx";
+import { Pack, type PackLayout, type PackProps } from "./Pack.tsx";
 
 // The all-popped moment: the empty pack lifts, turns over and lands, and a paper label
 // is pressed onto its foil back with the day's pills and totals.
 
 const FLIP_MS = 1250;
-const MIN_HEIGHT = 300;
 
 export interface DaySummary {
   name: string;
@@ -28,41 +28,64 @@ function Barcode() {
   return <svg width="54" height="24" viewBox="0 0 58 26" aria-hidden="true" style={{ opacity: 0.88, flex: "none" }}>{bars}</svg>;
 }
 
-function Label({ s, colourOf }: { s: DaySummary; colourOf: (i: PackItem) => ColourKey }) {
+type LabelSize = "full" | "medium" | "small";
+
+function Label({ s, colourOf, size }: { s: DaySummary; colourOf: (i: PackItem) => ColourKey; size: LabelSize }) {
   const d = new Date(s.date + "T12:00:00Z");
   const date = d.toLocaleDateString("en-NZ", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const stats: [string, string][] = [["Points", String(s.points)]];
   if (s.cents !== null) stats.push(["Pocket money", formatCents(s.cents)]);
   if (s.goalReached) stats.push(["Daily goal", "Reached"]);
+  const pills = (w: number) => (
+    <div className="label-pills flex flex-wrap items-center gap-x-1 gap-y-0.5" aria-label="Today's pills">
+      {s.items.map((i) => (
+        <svg key={i.id} width={w} height={Math.round(w * 0.6)} viewBox="0 0 120 72" overflow="visible" role="img" aria-label={i.name}>
+          <PillShape level={i.level} colour={colourOf(i)} />
+        </svg>
+      ))}
+    </div>
+  );
+  const taken = `${s.items.length} of ${s.items.length} taken`;
   return (
-    <div className="label-wrap absolute inset-x-3.5 top-4 bottom-4" style={{ transform: "rotate(-1.5deg)", filter: "drop-shadow(0 1px 1.5px rgba(30,27,46,.2))" }}>
-      <div className="paper-label absolute inset-0 flex flex-col gap-[7px] px-3.5 pb-2.5 pt-3 text-[#22202E]">
-        <div className="flex items-baseline justify-between opacity-95">
-          <span className="text-lg font-extrabold tracking-[-0.045em]">yoku</span>
-          <span className="label-kicker">Repeats daily</span>
-        </div>
-        <div className="border-t border-[rgba(34,32,46,.85)]" />
-        <div className="flex items-baseline justify-between opacity-95">
-          <span className="text-[15px] font-extrabold">{s.name}</span>
-          <span className="text-[11px] font-bold text-[#4A4757]">{date}</span>
-        </div>
-        <div className="text-xl font-extrabold leading-tight tracking-[-0.02em] opacity-95">{s.items.length} of {s.items.length} taken</div>
-        <div className="label-pills flex flex-wrap items-center gap-x-1 gap-y-0.5 py-0.5" aria-label="Today's pills">
-          {s.items.map((i) => (
-            <svg key={i.id} width="40" height="24" viewBox="0 0 120 72" overflow="visible" role="img" aria-label={i.name}>
-              <PillShape level={i.level} colour={colourOf(i)} />
-            </svg>
-          ))}
-        </div>
-        <div className="border-t border-dashed border-[#B9B2A2]" />
-        <div className="grid gap-1 opacity-95" style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0,1fr))` }}>
-          {stats.map(([k, v]) => <div key={k}><div className="label-kicker">{k}</div><div className="text-sm font-extrabold">{v}</div></div>)}
-        </div>
-        <div className="border-t border-dashed border-[#B9B2A2]" />
-        <div className="mt-auto flex items-end justify-between gap-2.5 pr-[22px] opacity-95">
-          <div><div className="label-kicker">Directions</div><div className="text-[11.5px] font-bold leading-snug">Take one day at a time.<br />Refill tomorrow from 3am.</div></div>
-          <Barcode />
-        </div>
+    <div className="label-wrap absolute inset-0" style={{ transform: "rotate(-1.5deg)", filter: "drop-shadow(0 1px 1.5px rgba(30,27,46,.2))" }}>
+      <div className={`paper-label absolute inset-0 flex flex-col text-[#22202E] ${size === "small" ? "gap-1 px-3 py-2" : "gap-[7px] px-3.5 pb-2.5 pt-3"}`}>
+        {size === "small" ? (
+          <>
+            <div className="flex items-baseline justify-between gap-2 opacity-95">
+              <span className="text-[15px] font-extrabold tracking-[-0.02em]">{taken}</span>
+              <span className="text-sm font-extrabold tracking-[-0.045em]">yoku</span>
+            </div>
+            {pills(36)}
+            <div className="mt-auto pr-6 text-xs font-extrabold opacity-95">{stats.map(([k, v]) => (k === "Daily goal" ? "Goal reached" : k === "Points" ? `${v} pts` : v)).join(" · ")}</div>
+          </>
+        ) : (
+          <>
+            <div className="flex items-baseline justify-between opacity-95">
+              <span className="text-lg font-extrabold tracking-[-0.045em]">yoku</span>
+              <span className="label-kicker">Repeats daily</span>
+            </div>
+            <div className="border-t border-[rgba(34,32,46,.85)]" />
+            <div className="flex items-baseline justify-between gap-2 opacity-95">
+              <span className="text-[15px] font-extrabold">{s.name}</span>
+              <span className="text-[11px] font-bold text-[#4A4757]">{date}</span>
+            </div>
+            <div className="text-xl font-extrabold leading-tight tracking-[-0.02em] opacity-95">{taken}</div>
+            {pills(40)}
+            <div className="border-t border-dashed border-[#B9B2A2]" />
+            <div className={`grid gap-1 opacity-95 ${size === "medium" ? "pr-6" : ""}`} style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0,1fr))` }}>
+              {stats.map(([k, v]) => <div key={k}><div className="label-kicker">{k}</div><div className="text-sm font-extrabold">{v}</div></div>)}
+            </div>
+            {size === "full" && (
+              <>
+                <div className="border-t border-dashed border-[#B9B2A2]" />
+                <div className="mt-auto flex items-end justify-between gap-2.5 pr-[22px] opacity-95">
+                  <div><div className="label-kicker">Directions</div><div className="text-[11.5px] font-bold leading-snug">Take one day at a time.<br />Refill tomorrow from 3am.</div></div>
+                  <Barcode />
+                </div>
+              </>
+            )}
+          </>
+        )}
       </div>
       <div className="paper-flap" />
     </div>
@@ -70,15 +93,18 @@ function Label({ s, colourOf }: { s: DaySummary; colourOf: (i: PackItem) => Colo
 }
 
 /**
- * Wraps the pack. When `flipped`, shows the labelled foil back.
+ * The pack, which can turn over. When `flipped`, shows the back: the same torn shape mirrored
+ * (turning a pack over swaps left and right) with a paper label sized to the room it has.
  * `animate` plays the lift-and-turn once; otherwise it shows the end state straight away.
  */
-export function FlipPack({ front, flipped, animate, summary, colourOf, onAnimated }: {
-  front: ReactNode; flipped: boolean; animate: boolean; summary: DaySummary; colourOf: (i: PackItem) => ColourKey; onAnimated: () => void;
+export function FlipPack({ pack, flipped, animate, summary, colourOf, onAnimated }: {
+  pack: PackProps; flipped: boolean; animate: boolean; summary: DaySummary; colourOf: (i: PackItem) => ColourKey; onAnimated: () => void;
 }) {
   const card = useRef<HTMLDivElement>(null);
   const shadow = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLDivElement>(null);
+  const [layout, setLayout] = useState<PackLayout | null>(null);
+  const onLayout = useCallback((l: PackLayout) => setLayout((p) => (p && JSON.stringify(p) === JSON.stringify(l) ? p : l)), []);
 
   useLayoutEffect(() => {
     if (!flipped || !animate || !card.current || !shadow.current || !back.current) return;
@@ -102,15 +128,31 @@ export function FlipPack({ front, flipped, animate, summary, colourOf, onAnimate
     return () => { window.clearTimeout(done); anims.forEach((a) => a.cancel()); };
   }, [flipped, animate, onAnimated]);
 
+  // Where the label goes on the back: across the full rows, or on the single short row
+  let area = { left: 0, top: 0, width: 0, height: 0 };
+  if (layout) {
+    area = layout.full > 0
+      ? { left: 0, top: 0, width: layout.width, height: layout.fullRowsHeight }
+      : { left: layout.width - layout.partialWidth, top: 0, width: layout.partialWidth, height: layout.height };
+  }
+  const inset = area.height < 170 ? 10 : 14;
+  const room = area.height - 2 * inset;
+  const size: LabelSize = room >= 250 ? "full" : room >= 150 ? "medium" : "small";
+
   return (
-    <div className="relative" style={{ perspective: 900, minHeight: flipped ? MIN_HEIGHT : undefined }}>
+    <div className="relative" style={{ perspective: 900 }}>
       <div ref={shadow} aria-hidden="true" className="absolute inset-x-[8%] -bottom-2.5 h-[22px] rounded-[50%] bg-[rgba(30,27,46,.14)] blur-[8px]" style={{ opacity: flipped ? 1 : 0 }} />
-      <div ref={card} className="relative" style={{ transformStyle: "preserve-3d", minHeight: flipped ? MIN_HEIGHT : undefined, transform: flipped && !animate ? "rotateY(180deg)" : undefined }}>
-        <div style={{ backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" }} aria-hidden={flipped}>{front}</div>
-        {flipped && (
-          <div ref={back} className="bp-foil absolute inset-0 overflow-hidden rounded-[26px]" role="img" aria-label={`All popped. ${summary.items.length} of ${summary.items.length} taken today.`}
-            style={{ transform: "rotateY(180deg)", backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden", borderTop: "1px solid #A9ACB7", borderRight: "1px solid #A9ACB7", borderBottom: "1px solid #A9ACB7", borderLeft: "1px solid #A9ACB7" }}>
-            <Label s={summary} colourOf={colourOf} />
+      <div ref={card} className="relative" style={{ transformStyle: "preserve-3d", transform: flipped && !animate ? "rotateY(180deg)" : undefined }}>
+        <div style={{ backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" }} aria-hidden={flipped}>
+          <Pack {...pack} onLayout={onLayout} />
+        </div>
+        {flipped && layout && (
+          <div ref={back} className="absolute inset-0" role="img" aria-label={`All popped. ${summary.items.length} of ${summary.items.length} taken today.`}
+            style={{ transform: "rotateY(180deg)", backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" }}>
+            <div style={{ transform: "scaleX(-1)" }}><Pack {...pack} blank /></div>
+            <div className="absolute" style={{ left: area.left + inset, top: area.top + inset, width: area.width - 2 * inset, height: room }}>
+              <Label s={summary} colourOf={colourOf} size={size} />
+            </div>
             <div className="flip-sheen pointer-events-none absolute inset-0 opacity-0" style={{ background: "linear-gradient(105deg,transparent 25%,rgba(255,255,255,.75) 45%,transparent 60%)" }} />
           </div>
         )}
