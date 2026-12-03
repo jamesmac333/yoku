@@ -256,7 +256,11 @@ export function createApi(o: ApiOptions) {
   }));
   api.delete("/today/items/:itemId", wrap(async (req, res) => res.json(await yoku(req).remove(itemId(req)))));
   api.post("/today/items/:itemId/swap", wrap(async (req, res) => res.json(await yoku(req).swap(itemId(req), addInput(req.body)))));
-  api.post("/today/items/:itemId/pop", wrap(async (req, res) => res.json(await yoku(req).pop(itemId(req)))));
+  api.post("/today/items/:itemId/pop", wrap(async (req, res) => {
+    const at = req.body?.at;
+    if (at !== undefined && (typeof at !== "string" || at.length > 40)) throw new v.BadInput("Bad pop time.");
+    res.json(await yoku(req).pop(itemId(req), at));
+  }));
   api.post("/today/items/:itemId/undo", wrap(async (req, res) => res.json(await yoku(req).undo(itemId(req)))));
   api.post("/today/confirm", wrap(async (req, res) => res.json(await yoku(req).confirm())));
   api.get("/recommendations", wrap(async (req, res) => res.json(await yoku(req).recommendations())));
@@ -271,6 +275,12 @@ export function createApi(o: ApiOptions) {
     if (req.body?.confirm !== "start over") throw new v.BadInput('Type "start over" to confirm.');
     await yoku(req).startOver();
     res.json({ ok: true });
+  }));
+
+  api.get("/stats/month/:ym", wrap(async (req, res) => {
+    const ym = String(req.params.ym);
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ym)) throw new v.BadInput("Use a month like 2026-12.");
+    res.json(await yoku(req).month(ym));
   }));
 
   api.get("/export", wrap(async (req, res) => {

@@ -5,6 +5,7 @@ import {
 } from "../src/shared/model.ts";
 import { addDays, appDate, calibrateGoal, daysBetween, dueScore, goalReview, isDue, nextPaydayAfter, payout, recommendRank, rewardFor } from "../src/shared/rules.ts";
 import type { Store } from "./store.ts";
+import type { DayTotals, MonthTotals } from "../src/shared/model.ts";
 
 // Yoku's behaviour on the server: the day's pack, pops, undo, pay periods and the bank.
 // Every function works inside one user's space, users/{uid}/…
@@ -18,6 +19,9 @@ const MAX_POCKETS = 60;
 
 export const newId = () => crypto.randomBytes(12).toString("base64url");
 
+/** How late a pop saved while offline can still be sent */
+const OFFLINE_GRACE_MS = 48 * 3600_000;
+
 const P = {
   user: (u: string) => `users/${u}`,
   settings: (u: string) => `users/${u}/meta/settings`,
@@ -29,6 +33,9 @@ const P = {
   day: (u: string, date: string) => `users/${u}/days/${date}`,
   completions: (u: string) => `users/${u}/completions`,
   completion: (u: string, id: string) => `users/${u}/completions/${id}`,
+  months: (u: string) => `users/${u}/months`,
+  month: (u: string, ym: string) => `users/${u}/months/${ym}`,
+  stats: (u: string) => `users/${u}/meta/stats`,
   periods: (u: string) => `users/${u}/periods`,
   period: (u: string, id: string) => `users/${u}/periods/${id}`,
 };
@@ -251,9 +258,17 @@ export class Yoku {
   }
 
   /** Pop a pocket. The reward is worked out now and saved with the pop, so later edits never change it. */
-  async pop(itemId: string): Promise<PopResult> {
+  /** Pops a pocket. `at` is when it was really popped, for pops saved on the phone while offline (up to 2 days late). */
+  async pop(itemId: string, at?: string): Promise<PopResult> {
     const s = await this.settings();
-    const date = this.today(s);
+    let when = this.now();
+    if (at !== undefined) {
+      const t = new Date(at);
+      if (Number.isNaN(t.getTime()) || t.getTime() > when.getTime() + 60_000) throw new Conflict("That pop has a time in the future.");
+      if (when.getTime() - t.getTime() > OFFLINE_GRACE_MS) throw new Conflict("That pop is too old to add now.");
+      when = t;
+    }
+    const date = appDate(when, s.timeZone, s.dayStartHour);
     const before = (await this.store.get<DayPack>(P.day(this.uid, date)))?.items.find((i) => i.id === itemId);
     if (!before) throw new NotFound("That pill isn't in today's pack.");
     if (before.completionId) throw new Conflict("Already popped.");
@@ -273,10 +288,11 @@ export class Yoku {
     });
 
     const completion: Completion = {
-      id: completionId, date, poppedAt: this.now().toISOString(), taskId: before.taskId, name: before.name, side: before.side,
+      id: completionId, date, poppedAt: when.toISOString(), taskId: before.taskId, name: before.name, side: before.side,
       level: before.level, oneOff: before.oneOff, points, cents, memberId: this.uid, prevLastDone: task?.lastDone ?? null,
     };
     await this.store.set(P.completion(this.uid, completionId), completion);
+    await this.bumpMonth(date, points, cents, 1);
     if (task) await this.store.update<Task>(P.task(this.uid, task.id), (t) => (t ? { ...t, lastDone: date } : t));
 
     const wasReached = await this.goalState(date, s, -points);
@@ -310,6 +326,7 @@ export class Yoku {
       return { ...cur, items };
     });
     await this.store.remove(P.completion(this.uid, completionId));
+    if (completion) await this.bumpMonth(completion.date, -completion.points, -completion.cents, -1);
     if (completion?.taskId) {
       await this.store.update<Task>(P.task(this.uid, completion.taskId), (t) =>
         t && t.lastDone === completion.date ? { ...t, lastDone: completion.prevLastDone } : t);
@@ -363,30 +380,63 @@ export class Yoku {
     return out;
   }
 
+  /** Adds (or with negatives, takes away) one pop from that day's running totals */
+  private async bumpMonth(date: string, points: number, cents: number, pops: number) {
+    await this.store.update<MonthTotals>(P.month(this.uid, date.slice(0, 7)), (cur) => {
+      const m = cur ?? { month: date.slice(0, 7), days: {} };
+      const d = m.days[date] ?? { points: 0, cents: 0, pops: 0 };
+      const next = { points: d.points + points, cents: d.cents + cents, pops: d.pops + pops };
+      const days = { ...m.days };
+      if (next.pops <= 0) delete days[date]; else days[date] = next;
+      return { ...m, days };
+    });
+  }
+
+  /** Every day with a pop, from the monthly totals (built once from older pops the first time) */
+  private async allDays(): Promise<Map<string, DayTotals>> {
+    const meta = await this.store.get<{ monthsBuilt?: boolean }>(P.stats(this.uid));
+    if (!meta?.monthsBuilt) {
+      const months = new Map<string, MonthTotals>();
+      for (const c of await this.completionsFrom("2000-01-01")) {
+        const ym = c.date.slice(0, 7);
+        const m = months.get(ym) ?? { month: ym, days: {} };
+        const d = m.days[c.date] ?? { points: 0, cents: 0, pops: 0 };
+        m.days[c.date] = { points: d.points + c.points, cents: d.cents + c.cents, pops: d.pops + 1 };
+        months.set(ym, m);
+      }
+      for (const old of await this.store.list<MonthTotals>(P.months(this.uid))) await this.store.remove(P.month(this.uid, old.month));
+      for (const m of months.values()) await this.store.set(P.month(this.uid, m.month), m);
+      await this.store.set(P.stats(this.uid), { monthsBuilt: true });
+    }
+    const out = new Map<string, DayTotals>();
+    for (const m of await this.store.list<MonthTotals>(P.months(this.uid))) for (const [d, t] of Object.entries(m.days)) out.set(d, t);
+    return out;
+  }
+
+  /** One month of daily totals, for the calendar */
+  async month(ym: string): Promise<MonthTotals> {
+    await this.allDays(); // makes sure older pops have been counted
+    return (await this.store.get<MonthTotals>(P.month(this.uid, ym))) ?? { month: ym, days: {} };
+  }
+
   /** Lifetime and recent stats for the Profile screen */
   async profile(): Promise<import("../src/shared/model.ts").ProfileStats> {
     const s = await this.settings();
     const today = this.today(s);
     const user = await this.user();
-    const all = await this.completionsFrom("2000-01-01");
+    const byDay = await this.allDays();
+    const from30 = addDays(today, -29);
+    const recent = await this.completionsFrom(from30);
     const tasks = new Map((await this.store.list<Task>(P.tasks(this.uid))).map((t) => [t.id, t]));
     const groups = new Map((await this.store.list<import("../src/shared/model.ts").Group>(P.groups(this.uid))).map((g) => [g.id, g]));
     const periods = await this.store.list<PayPeriod>(P.periods(this.uid));
 
-    const byDay = new Map<string, { points: number; cents: number; pops: number }>();
-    for (const c of all) {
-      const d = byDay.get(c.date) ?? { points: 0, cents: 0, pops: 0 };
-      d.points += c.points; d.cents += c.cents; d.pops++;
-      byDay.set(c.date, d);
-    }
     const week = Array.from({ length: 7 }, (_, i) => {
       const date = addDays(today, i - 6);
       return { date, ...(byDay.get(date) ?? { points: 0, cents: 0, pops: 0 }) };
     });
-    const from30 = addDays(today, -29);
     const counts = new Map<string, import("../src/shared/model.ts").ProfileStats["top"][number]>();
-    for (const c of all) {
-      if (c.date < from30) continue;
+    for (const c of recent) {
       const key = c.taskId ?? `one-off:${c.name.toLowerCase()}`;
       const task = c.taskId ? tasks.get(c.taskId) : undefined;
       const row = counts.get(key) ?? { name: task?.name ?? c.name, side: c.side, level: c.level, colour: groups.get(task?.groupId ?? "")?.colour ?? null, pops: 0 };
@@ -395,8 +445,8 @@ export class Yoku {
     }
     return {
       memberSince: user.createdAt.slice(0, 10),
-      totalPops: all.length,
-      totalPoints: all.reduce((n, c) => n + c.points, 0),
+      totalPops: [...byDay.values()].reduce((n, d) => n + d.pops, 0),
+      totalPoints: [...byDay.values()].reduce((n, d) => n + d.points, 0),
       activeDays: byDay.size,
       bestDayPoints: Math.max(0, ...[...byDay.values()].map((d) => d.points)),
       lifetimeCents: periods.filter((p) => p.paidAt).reduce((n, p) => n + p.payoutCents, 0),
@@ -417,6 +467,8 @@ export class Yoku {
     await col<PayPeriod>(P.periods(this.uid), (d) => d.id);
     await col<Task>(P.tasks(this.uid), (d) => d.id);
     await col<{ id: string }>(P.groups(this.uid), (d) => d.id);
+    await col<MonthTotals>(P.months(this.uid), (d) => d.month);
+    await this.store.remove(P.stats(this.uid));
     await this.store.set(P.settings(this.uid), { ...DEFAULT_SETTINGS, timeZone: s.timeZone });
   }
 
@@ -426,7 +478,7 @@ export class Yoku {
       user: await this.store.get(P.user(this.uid)),
       settings: await this.store.get(P.settings(this.uid)),
     };
-    for (const [k, path] of [["groups", P.groups], ["tasks", P.tasks], ["days", P.days], ["completions", P.completions], ["payPeriods", P.periods]] as const) {
+    for (const [k, path] of [["groups", P.groups], ["tasks", P.tasks], ["days", P.days], ["completions", P.completions], ["payPeriods", P.periods], ["months", P.months]] as const) {
       out[k] = await this.store.list(path(this.uid));
     }
     return out;

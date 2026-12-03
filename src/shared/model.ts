@@ -202,6 +202,12 @@ export interface BankView {
 /** Last 30 days for one theme or category */
 export interface GroupStats { pops: number; points: number; cents: number }
 
+/** One day's totals */
+export interface DayTotals { points: number; cents: number; pops: number }
+
+/** Running totals for one month, kept up to date as you pop, so stats never re-read every pop */
+export interface MonthTotals { month: string; days: Record<string, DayTotals> }
+
 /** Everything the Profile screen shows */
 export interface ProfileStats {
   memberSince: string; // YYYY-MM-DD

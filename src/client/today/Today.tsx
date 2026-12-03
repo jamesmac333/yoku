@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { BankView, ColourKey, Group, Me, PackItem, Recommendation, Task, TodayView } from "../../shared/model.ts";
+import type { BankView, ColourKey, Group, Me, PackItem, Recommendation, Task, TodayView, PopResult } from "../../shared/model.ts";
 import { LEVELS } from "../../shared/model.ts";
 import { ENERGY_COUNT, formatCents } from "../../shared/rules.ts";
 import { api, type AddItem } from "../api.ts";
@@ -9,6 +9,7 @@ import { popFeel, prefersCalm } from "./feel.ts";
 import { FlipPack } from "./AllPopped.tsx";
 import { Pack } from "./Pack.tsx";
 import { HomeScreenHint } from "../components/HomeScreenHint.tsx";
+import { flush, isOffline, queued, queuePop, saveToday, savedToday, unqueue, withQueued } from "../offline.ts";
 import { GroupedOptions, TopOptions } from "./Options.tsx";
 import { EditTaskSheet, PickerSheet } from "./Sheets.tsx";
 
@@ -64,15 +65,41 @@ export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
   const celebrated = (date: string) => { try { return localStorage.getItem(celebratedKey) === date; } catch { return false; } };
   const markCelebrated = (date: string) => { try { localStorage.setItem(celebratedKey, date); } catch { /* storage unavailable */ } };
 
+  const uid = me.user.id;
+  const [offline, setOffline] = useState(false);
+  const [waiting, setWaiting] = useState(() => queued(uid).length);
   const refreshRecs = useCallback(() => api.recommendations().then(setRecs).catch(() => {}), []);
   const load = useCallback(async () => {
     try {
+      // Send any pops saved while there was no signal first
+      if (queued(uid).length) {
+        const r = await flush(uid);
+        setWaiting(queued(uid).length);
+        if (r.sent || r.dropped.length) showToast(r.dropped.length
+          ? { title: "Back online", sub: `Couldn't add ${r.dropped.join(", ")}. It was too long ago.` }
+          : { title: "Back online", sub: `${r.sent} pop${r.sent === 1 ? "" : "s"} from while you were offline added.` });
+      }
       const [t, g, ts] = await Promise.all([api.today(), api.groups(), api.tasks()]);
-      setToday(t); setGroups(g); setTasks(ts);
+      setToday(withQueued(uid, t)); setGroups(g); setTasks(ts); setOffline(false); setError("");
+      saveToday(uid, t, g);
       refreshRecs();
       if (t.paydayDue) api.bank().then(setBank).catch(() => {});
-    } catch (e) { setError((e as Error).message); }
-  }, [refreshRecs]);
+    } catch (e) {
+      const saved = isOffline(e) ? savedToday(uid) : null;
+      if (saved) {
+        // No signal: show the pack as it was last time, with any waiting pops popped
+        setToday((cur) => cur ?? withQueued(uid, saved.today));
+        setGroups((cur) => (cur.length ? cur : saved.groups));
+        setOffline(true);
+      } else setError((e as Error).message);
+    }
+  }, [refreshRecs, uid]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Back online: send what's waiting and refresh
+  useEffect(() => {
+    const onOnline = () => load();
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [load]);
 
   useEffect(() => { load(); }, [load]);
   // A new day starts at 3am: refresh when the app comes back into view
@@ -111,9 +138,29 @@ export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
     if (last) flipPending.current = true;
     // Show the pop straight away, then settle on what the server says
     setToday({ ...today, pack: { ...today.pack, items: today.pack.items.map((i) => (i.id === item.id ? { ...i, completionId: "…" } : i)) } });
-    const res = await run(() => api.pop(item.id));
-    if (!res) { flipPending.current = false; return; }
+    let res: PopResult;
+    try {
+      res = await api.pop(item.id);
+      setOffline(false);
+    } catch (e) {
+      if (!isOffline(e)) { flipPending.current = false; setError((e as Error).message); load(); return; }
+      // No signal: keep the pop on the phone and send it later with the time it happened
+      queuePop(uid, { itemId: item.id, at: new Date(Date.now() - (performance.now() - tapped)).toISOString(), date: today.date, name: item.name });
+      setWaiting(queued(uid).length);
+      setOffline(true);
+      setToday((t) => t && { ...t, pack: { ...t.pack, items: t.pack.items.map((i) => (i.id === item.id ? { ...i, completionId: "offline" } : i)) } });
+      setUndo({ id: item.id, name: item.name });
+      if (undoTimer.current) window.clearTimeout(undoTimer.current);
+      undoTimer.current = window.setTimeout(() => setUndo(null), UNDO_MS);
+      if (last) {
+        markCelebrated(today.date);
+        window.setTimeout(() => { flipPending.current = false; setFlip((f) => (f === "idle" ? (calm ? "shown" : "animate") : f)); }, Math.max(350, 900 - (performance.now() - tapped)));
+      } else flipPending.current = false;
+      showToast({ title: "No signal, saved on your phone", sub: "It'll be added when you're back online." });
+      return;
+    }
     setToday(res.today);
+    saveToday(uid, res.today, groups);
     const c = res.completion;
     setJustPopped({ id: item.id, text: `${c.cents > 0 ? `+${formatCents(c.cents)}` : `+${c.points} pts`} · ${LEVELS[c.level]}` });
     window.setTimeout(() => setJustPopped((j) => (j?.id === item.id ? null : j)), 1800);
@@ -141,6 +188,13 @@ export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
     if (!undo) return;
     const id = undo.id;
     setUndo(null);
+    // A pop still waiting to be sent just comes off the phone
+    if (queued(uid).some((q) => q.itemId === id)) {
+      unqueue(uid, id);
+      setWaiting(queued(uid).length);
+      setToday((t) => t && { ...t, pack: { ...t.pack, items: t.pack.items.map((i) => (i.id === id ? { ...i, completionId: null } : i)) } });
+      return;
+    }
     const t = await run(() => api.undo(id));
     if (t) { setToday(t); setJustPopped(null); refreshRecs(); }
   }
@@ -196,6 +250,13 @@ export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
           </button>
         </div>
       </header>
+      {(offline || waiting > 0) && (
+        <div role="status" className="flex items-center gap-2.5 rounded-2xl bg-card px-4 py-2.5 text-[13px] font-bold">
+          <span aria-hidden="true" className={`h-2 w-2 flex-none rounded-full ${offline ? "bg-[#A19DB0]" : "bg-ink"}`} />
+          <span className="flex-1">{offline ? "No signal." : "Back online."} {waiting > 0 ? `${waiting} pop${waiting === 1 ? "" : "s"} waiting to be added.` : "Pops are saved on your phone until it's back."}</span>
+          {offline && <button type="button" onClick={load} className="border-0 bg-transparent p-0 text-[13px] font-extrabold text-ink underline">Retry</button>}
+        </div>
+      )}
 
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-8">
       <aside className="flex flex-col gap-4 lg:sticky lg:top-10 lg:col-start-2 lg:row-start-1">

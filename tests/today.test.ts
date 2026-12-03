@@ -11,10 +11,11 @@ const nz = (iso: string) => { clock = new Date(new Date(iso + "+13:00").getTime(
 
 let base = "";
 let close = () => {};
+const store = new MemoryStore();
 before(() => {
   const app = express();
   app.use("/api", createApi({
-    store: new MemoryStore(), sessionSecret: "s", secureCookies: false, googleClientId: "c", devLogin: false,
+    store, sessionSecret: "s", secureCookies: false, googleClientId: "c", devLogin: false,
     verifyGoogle: async (c) => ({ sub: c, name: c, email: `${c}@example.com` }),
     now: () => clock,
   }));
@@ -316,4 +317,54 @@ test("start over wipes everything and sends you back to onboarding", async () =>
   const data = await c.ok("GET", "/export");
   for (const k of ["groups", "tasks", "days", "completions", "payPeriods"]) assert.equal(data[k].length, 0, k);
   assert.equal((await c.ok("GET", "/today")).pack.items.length, 0);
+});
+
+test("monthly totals: kept on pop and undo, built once from older pops, and the calendar month", async () => {
+  nz("2026-11-30T09:00:00");
+  const { c, hang, vacuum } = await setUp("ari");
+  let t = await c.ok("POST", "/today/items", { items: [{ taskId: hang.id }, { taskId: vacuum.id }] });
+  await c.ok("POST", `/today/items/${find(t, "5-minute hang").id}/pop`);
+  await c.ok("POST", `/today/items/${find(t, "Vacuum").id}/pop`);
+
+  // Pretend these pops came from before monthly totals existed
+  const keys = [...(store as unknown as { data: Map<string, unknown> }).data.keys()];
+  for (const k of keys) if (/\/months\/|\/meta\/stats$/.test(k)) await store.remove(k);
+
+  nz("2026-12-01T09:00:00");
+  t = await c.ok("POST", "/today/items", { taskId: hang.id });
+  await c.ok("POST", `/today/items/${find(t, "5-minute hang").id}/pop`);
+  let p = await c.ok("GET", "/stats/profile");
+  assert.equal(p.totalPops, 3, "older pops counted once, newer pop not double-counted");
+  assert.equal(p.totalPoints, 20);
+  assert.equal(p.activeDays, 2);
+
+  // Undo takes it back off
+  t = await c.ok("POST", "/today/items", { taskId: vacuum.id });
+  await c.ok("POST", `/today/items/${find(t, "Vacuum").id}/pop`);
+  await c.ok("POST", `/today/items/${find(t, "Vacuum").id}/undo`);
+  p = await c.ok("GET", "/stats/profile");
+  assert.equal(p.totalPops, 3);
+
+  const nov = await c.ok("GET", "/stats/month/2026-11");
+  assert.deepEqual(nov.days["2026-11-30"], { points: 10, cents: 300, pops: 2 });
+  const dec = await c.ok("GET", "/stats/month/2026-12");
+  assert.deepEqual(Object.keys(dec.days), ["2026-12-01"]);
+  assert.equal((await c.call("GET", "/stats/month/2026-13")).status, 400);
+});
+
+test("a pop saved offline counts for the day it happened, even if sent after 3am", async () => {
+  nz("2026-12-04T23:30:00");
+  const { c, hang } = await setUp("kai");
+  const t = await c.ok("POST", "/today/items", { taskId: hang.id });
+  const id = find(t, "5-minute hang").id;
+  const at = new Date("2026-12-04T23:40:00+13:00").toISOString();
+  nz("2026-12-05T07:10:00"); // back online the next morning
+  const r = await c.ok("POST", `/today/items/${id}/pop`, { at });
+  assert.equal(r.completion.date, "2026-12-04");
+  assert.equal(r.completion.poppedAt, at);
+  const p = await c.ok("GET", "/stats/profile");
+  assert.equal(p.week.find((d: { date: string }) => d.date === "2026-12-04").pops, 1);
+  // Too old, or from the future
+  assert.equal((await c.call("POST", `/today/items/${id}/pop`, { at: new Date("2026-12-01T10:00:00+13:00").toISOString() })).status, 409);
+  assert.equal((await c.call("POST", `/today/items/${id}/pop`, { at: new Date("2026-12-06T10:00:00+13:00").toISOString() })).status, 409);
 });
