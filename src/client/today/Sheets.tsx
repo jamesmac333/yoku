@@ -43,33 +43,39 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
   onTaskCreated: (t: Task) => void; startTab?: "suggestions" | "new" | "oneoff";
 }) {
   const [tab, setTab] = useState(startTab);
-  const [added, setAdded] = useState<Set<string>>(new Set());
+  // Everything added while this sheet is open, in order, so each pick visibly lands
+  const [added, setAdded] = useState<{ key: string; name: string }[]>([]);
   const [showAll, setShowAll] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const addedKeys = new Set(added.map((a) => a.key));
 
-  const pick = async (item: AddItem, key?: string) => {
+  const pick = async (item: AddItem, name: string, key: string) => {
     setBusy(true); setError("");
     try {
       await onPick(item);
-      if (key) setAdded(new Set(added).add(key));
+      setAdded((a) => [...a, { key, name }]);
       if (!multiple) onClose();
     } catch (e) { setError((e as Error).message); }
     setBusy(false);
   };
 
-  // Tasks already in today's pack (or just added) don't show as options
-  const open = recs.filter((r) => !r.inPack && !added.has(r.task.id));
+  // Tasks already in today's pack don't show; ones added from this sheet stay, ticked
+  const open = recs.filter((r) => !r.inPack || addedKeys.has(r.task.id));
   const sides = ([["personal", "Recommended · personal"], ["household", "Recommended · household"]] as [Side, string][])
     .filter(([side]) => (side === "personal" ? settings.personalOn : settings.householdOn));
-  const pickRec = (r: Recommendation) => pick({ taskId: r.task.id }, r.task.id);
+  const pickRec = (r: Recommendation) => { if (!addedKeys.has(r.task.id) && !busy) pick({ taskId: r.task.id }, r.task.name, r.task.id); };
+  const lastAdded = added[added.length - 1];
 
   return (
     <Sheet title={title} onClose={onClose} tall>
       <div className="flex items-start justify-between gap-3">
         <div className="flex flex-col gap-1"><h2 className="m-0 text-xl font-extrabold">{title}</h2>{subtitle && <span className="text-[13px] font-semibold text-quiet">{subtitle}</span>}</div>
-        <TextButton quiet onClick={onClose}>Done</TextButton>
+        {added.length > 0 ? (
+          <button type="button" onClick={onClose} className="flex-none rounded-full border-0 bg-ink px-4 py-2 text-[13px] font-extrabold text-white">Done · {added.length} added</button>
+        ) : <TextButton quiet onClick={onClose}>Done</TextButton>}
       </div>
+      <span className="sr-only" aria-live="polite">{lastAdded ? `${lastAdded.name} added to today` : ""}</span>
       <Segmented label="Add from" value={tab} onChange={setTab} options={[["suggestions", "Suggestions"], ["new", "New task"], ["oneoff", "One-off"]]} />
       {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
 
@@ -77,19 +83,27 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
         <>
           {recs.length === 0 && <span className="text-sm font-semibold text-quiet">No tasks yet. Add one under New task.</span>}
           {preferGroup || showAll ? (
-            <GroupedOptions recs={open} groups={groups} settings={settings} preferGroup={preferGroup} onPick={pickRec} />
+            <GroupedOptions recs={open} groups={groups} settings={settings} preferGroup={preferGroup} onPick={pickRec} added={addedKeys} />
           ) : (
             <>
               {sides.map(([side, label]) => (
-                <TopOptions key={side} title={label} recs={open.filter((r) => r.task.side === side).slice(0, 5)} groups={groups} settings={settings} onPick={pickRec} />
+                <TopOptions key={side} title={label} recs={open.filter((r) => r.task.side === side).slice(0, 5 + added.length)} groups={groups} settings={settings} onPick={pickRec} added={addedKeys} />
               ))}
               {open.length > 0 && <TextButton onClick={() => setShowAll(true)}>See all, by theme</TextButton>}
             </>
           )}
         </>
       )}
-      {tab === "new" && <NewTaskForm groups={groups} settings={settings} busy={busy} onCreate={async (t) => { onTaskCreated(t); await pick({ taskId: t.id }); }} />}
-      {tab === "oneoff" && <OneOffForm busy={busy} onAdd={(name, level) => pick({ oneOff: { name, level } })} />}
+      {tab !== "suggestions" && lastAdded && (
+        <div key={added.length} className="added-pop flex items-center gap-2.5 rounded-2xl border-[1.5px] border-ink bg-white px-3.5 py-3">
+          <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-ink">
+            <svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.5 5.5 10.5 11.5 3.5" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </span>
+          <span className="text-sm font-extrabold">Added "{lastAdded.name}" to today</span>
+        </div>
+      )}
+      {tab === "new" && <NewTaskForm groups={groups} settings={settings} busy={busy} onCreate={async (t) => { onTaskCreated(t); await pick({ taskId: t.id }, t.name, t.id); }} />}
+      {tab === "oneoff" && <OneOffForm busy={busy} onAdd={(name, level) => pick({ oneOff: { name, level } }, name, `one-off:${added.length}:${name}`)} />}
     </Sheet>
   );
 }
