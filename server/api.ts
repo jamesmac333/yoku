@@ -49,6 +49,32 @@ export function createApi(o: ApiOptions) {
   const api = express.Router();
   api.use(express.json({ limit: "64kb" }));
 
+  // Simple sign-in rate limit per address
+  const attempts = new Map<string, number[]>();
+  const limited = (req: Request) => {
+    const key = (req.get("x-forwarded-for") || req.socket.remoteAddress || "?").split(",")[0].trim();
+    const recent = (attempts.get(key) || []).filter((t) => t > Date.now() - 10 * 60_000);
+    recent.push(Date.now());
+    attempts.set(key, recent);
+    return recent.length > 30;
+  };
+
+  // Google's redirect sign-in, used by the Home Screen app (popups can't report back there).
+  // Google posts a form here, so it comes before the x-yoku check; the ID token is the proof,
+  // plus Google's double-submit cookie when the browser sends it.
+  api.post("/auth/google/redirect", express.urlencoded({ extended: false, limit: "16kb" }), async (req, res) => {
+    const fail = () => res.redirect(303, "/?signin=failed");
+    if (limited(req)) return fail();
+    const credential = req.body?.credential;
+    if (typeof credential !== "string" || credential.length > 4096) return fail();
+    const cookie = parseCookies(req.headers.cookie).g_csrf_token;
+    if (cookie && cookie !== req.body?.g_csrf_token) return fail();
+    const identity = await o.verifyGoogle(credential).catch(() => null);
+    if (!identity) return fail();
+    await signIn(res, identity);
+    res.redirect(303, "/");
+  });
+
   // Writes must come from our own app: browsers can't add this header cross-site without a CORS preflight we never allow.
   api.use((req, res, next) => {
     if (req.method !== "GET" && req.get("x-yoku") !== "1") return res.status(403).json({ error: "Request refused." });
@@ -61,15 +87,6 @@ export function createApi(o: ApiOptions) {
     next();
   });
 
-  // Simple sign-in rate limit per address
-  const attempts = new Map<string, number[]>();
-  const limited = (req: Request) => {
-    const key = (req.get("x-forwarded-for") || req.socket.remoteAddress || "?").split(",")[0].trim();
-    const recent = (attempts.get(key) || []).filter((t) => t > Date.now() - 10 * 60_000);
-    recent.push(Date.now());
-    attempts.set(key, recent);
-    return recent.length > 30;
-  };
 
   async function signIn(res: Response, identity: GoogleIdentity) {
     const uid = identity.sub;

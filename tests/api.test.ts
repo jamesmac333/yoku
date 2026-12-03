@@ -87,3 +87,26 @@ test("writes without the app header are refused, and bad input is rejected", asy
     s.close();
   }
 });
+
+test("Google redirect sign-in (Home Screen app)", async () => {
+  const { base, close } = await startServer();
+  try {
+    const post = (form: Record<string, string>, cookie = "") => fetch(base + "/auth/google/redirect", {
+      method: "POST", redirect: "manual",
+      headers: { "content-type": "application/x-www-form-urlencoded", ...(cookie ? { cookie } : {}) },
+      body: new URLSearchParams(form).toString(),
+    });
+    let r = await post({ credential: "bad" });
+    assert.equal(r.status, 303);
+    assert.equal(r.headers.get("location"), "/?signin=failed");
+    r = await post({ credential: "good-dana", g_csrf_token: "x" }, "g_csrf_token=y");
+    assert.equal(r.headers.get("location"), "/?signin=failed", "double-submit cookie must match");
+    r = await post({ credential: "good-dana", g_csrf_token: "x" }, "g_csrf_token=x");
+    assert.equal(r.status, 303);
+    assert.equal(r.headers.get("location"), "/");
+    const cookie = r.headers.get("set-cookie")!.split(";")[0];
+    const me = await fetch(base + "/me", { headers: { cookie } });
+    assert.equal(me.status, 200);
+    assert.equal((await me.json()).user.email, "good-dana@example.com");
+  } finally { close(); }
+});

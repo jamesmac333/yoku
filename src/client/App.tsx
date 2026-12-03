@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Me } from "../shared/model.ts";
 import { api, ApiError } from "./api.ts";
+import { PullToRefresh } from "./components/PullToRefresh.tsx";
 import { Shell } from "./Shell.tsx";
 import { Onboarding } from "./screens/Onboarding.tsx";
 import { SignIn } from "./screens/SignIn.tsx";
@@ -8,6 +9,10 @@ import { SignIn } from "./screens/SignIn.tsx";
 type State = { kind: "loading" } | { kind: "signedOut" } | { kind: "signedIn"; me: Me } | { kind: "error"; message: string };
 
 export function App() {
+  return <><PullToRefresh /><Screens /></>;
+}
+
+function Screens() {
   const [state, setState] = useState<State>({ kind: "loading" });
 
   const load = useCallback(async () => {

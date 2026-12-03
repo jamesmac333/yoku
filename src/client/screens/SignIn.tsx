@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { AppIcon, Wordmark } from "../components/Logo.tsx";
+import { isHomeScreenApp } from "../components/PullToRefresh.tsx";
 
 declare global {
   interface Window {
     google?: {
       accounts: {
         id: {
-          initialize: (o: { client_id: string; callback: (r: { credential: string }) => void; ux_mode?: string }) => void;
+          initialize: (o: { client_id: string; callback?: (r: { credential: string }) => void; ux_mode?: string; login_uri?: string }) => void;
           renderButton: (el: HTMLElement, o: Record<string, unknown>) => void;
         };
       };
@@ -30,7 +31,12 @@ function loadGoogleScript(): Promise<void> {
 export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   const buttonRef = useRef<HTMLDivElement>(null);
   const [devLogin, setDevLogin] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() => {
+    // Back from Google's redirect sign-in with a problem
+    const failed = new URLSearchParams(window.location.search).get("signin") === "failed";
+    if (failed) window.history.replaceState(null, "", "/");
+    return failed ? "Google sign-in didn't go through. Try again." : "";
+  });
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -41,7 +47,10 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
       if (!cfg.googleClientId) return;
       await loadGoogleScript();
       if (cancelled || !buttonRef.current || !window.google) return;
-      window.google.accounts.id.initialize({
+      // The Home Screen app can't hear back from a sign-in popup, so it goes to Google and back instead
+      if (isHomeScreenApp()) {
+        window.google.accounts.id.initialize({ client_id: cfg.googleClientId, ux_mode: "redirect", login_uri: `${window.location.origin}/api/auth/google/redirect` });
+      } else window.google.accounts.id.initialize({
         client_id: cfg.googleClientId,
         callback: async ({ credential }) => {
           setBusy(true);
