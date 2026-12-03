@@ -2,7 +2,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { DEFAULT_SETTINGS, type Group, type Settings, type Task, type User } from "../src/shared/model.ts";
 import { clearedSessionCookie, createSessionToken, parseCookies, readSessionToken, SESSION_COOKIE, sessionCookie } from "./session.ts";
 import type { Store } from "./store.ts";
-import { Conflict, newId, NotFound, Yoku, type AddInput } from "./service.ts";
+import { completeOnboarding, Conflict, newId, NotFound, Yoku, type AddInput } from "./service.ts";
 import * as v from "./validate.ts";
 
 export interface GoogleIdentity {
@@ -214,6 +214,10 @@ export function createApi(o: ApiOptions) {
     if ("archived" in b) next.archived = b.archived === true;
     await o.store.set(docPath, next);
     res.json(next);
+  }));
+
+  api.post("/onboarding", wrap(async (req, res) => {
+    res.json(await completeOnboarding(o.store, req.userId!, v.onboarding(req.body), clock));
   }));
 
   // Today's pack

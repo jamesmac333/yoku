@@ -349,3 +349,65 @@ export class Yoku {
       .sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || a.task.name.localeCompare(b.task.name));
   }
 }
+
+// ---------- onboarding
+
+export interface OnboardingInput {
+  personalOn: boolean;
+  householdOn: boolean;
+  themes: { name: string; colour: import("../src/shared/model.ts").ColourKey; steps: TaskInput[] }[];
+  chores: (TaskInput & { category: string; colour: import("../src/shared/model.ts").ColourKey })[];
+  money: Partial<Pick<Settings, "payFrequency" | "nextPayday" | "payCapCents" | "goalBonusCents" | "pricesCents">>;
+}
+export interface TaskInput {
+  name: string;
+  level: Level;
+  frequency: import("../src/shared/model.ts").Frequency;
+  preferredDay: import("../src/shared/model.ts").Weekday | null;
+}
+
+/** Save everything from first-time setup in one go: themes and steps, chore categories and chores, money settings */
+export async function completeOnboarding(store: Store, uid: string, input: OnboardingInput, now: () => Date = () => new Date()): Promise<Settings> {
+  const y = new Yoku(store, uid, now);
+  const current = await y.settings();
+  if (current.onboarded) throw new Conflict("Setup is already done.");
+  const stamp = now().toISOString();
+
+  const makeGroup = async (side: "personal" | "household", name: string, colour: import("../src/shared/model.ts").ColourKey) => {
+    const id = newId();
+    await store.set(P.group(uid, id), { id, side, name, colour, archived: false, createdAt: stamp });
+    return id;
+  };
+  const makeTask = async (side: "personal" | "household", groupId: string, t: TaskInput) => {
+    const id = newId();
+    const task: Task = {
+      id, side, groupId, name: t.name, level: t.level, frequency: t.frequency, preferredDay: t.preferredDay, repeatable: false,
+      archived: false, priceCents: null, memberId: uid, lastDone: null, createdAt: stamp, updatedAt: stamp,
+    };
+    await store.set(P.task(uid, id), task);
+  };
+
+  if (input.personalOn) {
+    for (const theme of input.themes) {
+      const gid = await makeGroup("personal", theme.name, theme.colour);
+      for (const step of theme.steps) await makeTask("personal", gid, step);
+    }
+  }
+  if (input.householdOn) {
+    const groupIds = new Map<string, string>();
+    for (const chore of input.chores) {
+      let gid = groupIds.get(chore.category);
+      if (!gid) {
+        gid = await makeGroup("household", chore.category, chore.colour);
+        groupIds.set(chore.category, gid);
+      }
+      await makeTask("household", gid, chore);
+    }
+  }
+  return y.saveSettings({
+    ...(input.householdOn ? input.money : {}),
+    personalOn: input.personalOn,
+    householdOn: input.householdOn,
+    onboarded: true,
+  });
+}

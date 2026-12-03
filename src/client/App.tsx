@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Me } from "../shared/model.ts";
 import { api, ApiError } from "./api.ts";
 import { Home } from "./screens/Home.tsx";
+import { Onboarding } from "./screens/Onboarding.tsx";
 import { SignIn } from "./screens/SignIn.tsx";
 
 type State = { kind: "loading" } | { kind: "signedOut" } | { kind: "signedIn"; me: Me } | { kind: "error"; message: string };
@@ -29,5 +30,7 @@ export function App() {
         <button type="button" onClick={load} className="rounded-[18px] border-0 bg-ink px-6 py-4 text-base font-extrabold text-white">Try again</button>
       </main>
     );
+  if (!state.me.settings.onboarded)
+    return <Onboarding name={state.me.user.name} timeZone={state.me.settings.timeZone} onDone={load} />;
   return <Home me={state.me} onSignedOut={() => setState({ kind: "signedOut" })} />;
 }

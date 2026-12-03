@@ -1,0 +1,57 @@
+import type { ReactNode } from "react";
+import { COLOUR } from "./Pill.tsx";
+import type { ColourKey } from "../../shared/model.ts";
+
+// Small shared pieces in the Version 1 style: white page, light grey cards, dark ink for selection.
+
+export function Chip({ on, onClick, children, small, colour, label }: {
+  on?: boolean; onClick?: () => void; children: ReactNode; small?: boolean; colour?: ColourKey; label?: string;
+}) {
+  const [c, d] = colour ? COLOUR[colour] : ["#1E1B2E", "#1E1B2E"];
+  return (
+    <button
+      type="button" onClick={onClick} aria-pressed={on} aria-label={label}
+      className={`whitespace-nowrap rounded-full border-[1.5px] font-extrabold transition-colors ${small ? "px-3 py-[7px] text-xs" : "px-3.5 py-[9px] text-[13px]"}`}
+      style={on ? { background: colour ? c : "#1E1B2E", borderColor: colour ? d : "#1E1B2E", color: colour ? "#1E1B2E" : "#FFFFFF" } : { background: "#FFFFFF", borderColor: "#ECEAF1", color: "#1E1B2E" }}
+    >
+      {on && !small ? "✓ " : ""}{children}
+    </button>
+  );
+}
+
+export function PrimaryButton({ children, onClick, disabled, type = "button" }: { children: ReactNode; onClick?: () => void; disabled?: boolean; type?: "button" | "submit" }) {
+  return (
+    <button type={type} onClick={onClick} disabled={disabled}
+      className="w-full rounded-[18px] border-0 bg-ink p-4 text-base font-extrabold text-white disabled:opacity-40">
+      {children}
+    </button>
+  );
+}
+
+export function TextButton({ children, onClick, quiet }: { children: ReactNode; onClick?: () => void; quiet?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} className={`border-0 bg-transparent p-1 text-[13px] font-extrabold ${quiet ? "text-quiet" : "text-ink"}`}>
+      {children}
+    </button>
+  );
+}
+
+export function Heading({ title, sub }: { title: string; sub?: string }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <h1 className="m-0 text-[34px] font-extrabold leading-[1.05] tracking-[-0.02em]">{title}</h1>
+      {sub && <p className="m-0 text-sm font-medium text-quiet">{sub}</p>}
+    </div>
+  );
+}
+
+export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <div className={`flex flex-col gap-2.5 rounded-[22px] bg-card p-[18px] ${className}`}>{children}</div>;
+}
+
+export function Dot({ colour, size = 12 }: { colour: ColourKey; size?: number }) {
+  const [c, d] = COLOUR[colour];
+  return <span aria-hidden="true" style={{ width: size, height: size, borderRadius: "50%", background: c, border: `2px solid ${d}`, flex: "none" }} />;
+}
+
+export const FIELD = "rounded-2xl border-[1.5px] border-ink bg-white p-4 text-base font-bold text-ink outline-none placeholder:font-semibold placeholder:text-[#A19DB0]";
