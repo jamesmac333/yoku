@@ -273,3 +273,32 @@ test("theme stats and the payday breakdown by category", async () => {
   assert.equal(detail.chores, 2);
   assert.equal((await c.call("GET", "/periods/2026-13-99")).status, 404);
 });
+
+test("profile stats and data export", async () => {
+  nz("2026-12-03T09:00:00");
+  const { c, hang, vacuum } = await setUp("mia");
+  await c.ok("POST", "/today/items", { items: [{ taskId: hang.id }, { taskId: vacuum.id }] });
+  for (const n of ["5-minute hang", "Vacuum"]) {
+    const t = await c.ok("GET", "/today");
+    await c.ok("POST", `/today/items/${find(t, n).id}/pop`);
+  }
+  nz("2026-12-04T09:00:00");
+  let t = await c.ok("POST", "/today/items", { taskId: hang.id });
+  await c.ok("POST", `/today/items/${find(t, "5-minute hang").id}/pop`);
+
+  const p = await c.ok("GET", "/stats/profile");
+  assert.equal(p.totalPops, 3);
+  assert.equal(p.totalPoints, 20);
+  assert.equal(p.activeDays, 2);
+  assert.equal(p.bestDayPoints, 10);
+  assert.equal(p.week.length, 7);
+  assert.equal(p.week[6].date, "2026-12-04");
+  assert.equal(p.week[5].cents, 300);
+  assert.equal(p.top[0].name, "5-minute hang");
+  assert.equal(p.top[0].pops, 2);
+
+  const data = await c.ok("GET", "/export");
+  assert.equal(data.completions.length, 3);
+  assert.equal(data.user.email, "mia@example.com");
+  void t; t = null;
+});

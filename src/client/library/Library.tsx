@@ -51,10 +51,13 @@ export function Library({ me, nav }: { me: Me; nav: ReactNode }) {
   const archived = mine.filter((g) => g.archived);
 
   return (
-    <main className="mx-auto flex min-h-full max-w-[560px] flex-col gap-3.5 px-5 pb-32 pt-8">
-      <h1 className="m-0 text-[36px] font-extrabold leading-none tracking-[-0.02em]">Library</h1>
-      {sides.length > 1 && <Segmented value={side} onChange={setSide} options={sides} />}
+    <main className="mx-auto flex min-h-full max-w-[560px] flex-col gap-3.5 px-5 pb-32 pt-8 lg:max-w-[960px] lg:px-10 lg:pb-12 lg:pt-10">
+      <div className="flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
+        <h1 className="m-0 text-[36px] font-extrabold leading-none tracking-[-0.02em]">Library</h1>
+        {sides.length > 1 && <div className="lg:w-[320px]"><Segmented value={side} onChange={setSide} options={sides} /></div>}
+      </div>
       {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
+      <div className="flex flex-col gap-3.5 lg:grid lg:grid-cols-2">
       {active.map((g) => {
         const list = tasks.filter((t) => t.groupId === g.id && !t.archived);
         const st = stats[g.id];
@@ -71,10 +74,11 @@ export function Library({ me, nav }: { me: Me; nav: ReactNode }) {
           </button>
         );
       })}
-      {active.length === 0 && <span className="text-sm font-semibold text-quiet">Nothing here yet.</span>}
-      <button type="button" onClick={() => setNewGroup(true)} className="rounded-[18px] border-[1.5px] border-dashed border-[#D9D6E2] bg-transparent p-3.5 text-sm font-extrabold">
+      <button type="button" onClick={() => setNewGroup(true)} className="rounded-[18px] border-[1.5px] border-dashed border-[#D9D6E2] bg-transparent p-3.5 text-sm font-extrabold lg:min-h-[120px] lg:rounded-[22px]">
         + New {side === "personal" ? "theme" : "category"}
       </button>
+      </div>
+      {active.length === 0 && <span className="text-sm font-semibold text-quiet">Nothing here yet.</span>}
       {archived.length > 0 && (
         <div className="flex flex-col gap-2 pt-2">
           <TextButton quiet onClick={() => setShowArchived(!showArchived)}>Archived ({archived.length}) {showArchived ? "▴" : "▾"}</TextButton>
@@ -138,7 +142,7 @@ function GroupDetail({ me, group, groups, tasks, stats, onBack, onChanged, nav }
   const run = async (fn: () => Promise<unknown>) => { setError(""); try { await fn(); onChanged(); } catch (e) { setError((e as Error).message); } };
 
   return (
-    <main className="mx-auto flex min-h-full max-w-[560px] flex-col gap-3.5 px-5 pb-32 pt-8">
+    <main className="mx-auto flex min-h-full max-w-[560px] flex-col gap-3.5 px-5 pb-32 pt-8 lg:max-w-[720px] lg:px-10 lg:pb-12 lg:pt-10">
       <div className="flex items-center justify-between">
         <TextButton quiet onClick={onBack}>← Library</TextButton>
         {!renaming && <TextButton onClick={() => setRenaming(true)}>Rename</TextButton>}

@@ -246,6 +246,15 @@ export function createApi(o: ApiOptions) {
 
   // Money
   api.get("/bank", wrap(async (req, res) => res.json(await yoku(req).bank())));
+  api.get("/stats/profile", wrap(async (req, res) => {
+    res.json(await yoku(req).profile());
+  }));
+
+  api.get("/export", wrap(async (req, res) => {
+    res.setHeader("content-disposition", 'attachment; filename="yoku-data.json"');
+    res.json({ exportedAt: now(), ...(await yoku(req).exportAll()) });
+  }));
+
   api.get("/stats/groups", wrap(async (req, res) => res.json(await yoku(req).groupStats())));
   api.get("/periods/:id", wrap(async (req, res) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(req.params.id)) throw new NotFound("That payday doesn't exist.");
