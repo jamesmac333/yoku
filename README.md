@@ -11,12 +11,16 @@ Spec, designs and design system live in the Better Habit App project in Claude.
 
 ## Run it locally
 
+You need [Node.js 22 LTS](https://nodejs.org) and Git.
+
 ```bash
+git clone https://github.com/jamesmac333/yoku
+cd yoku
 npm install
-DEV_LOGIN=true npm run dev        # http://localhost:3000, with a "Sign in as a test user" button
-npm test                          # rules and API tests
-npm run lint                      # type check
+npm run dev        # open http://localhost:3000 and click "Sign in as a test user"
 ```
+
+`npm test` runs the rules and API tests, `npm run lint` type-checks.
 
 Local data is saved to `dev-data.json` (ignored by git). To try real Google sign-in locally, set `GOOGLE_CLIENT_ID` and add `http://localhost:3000` as an authorised JavaScript origin on the OAuth client.
 

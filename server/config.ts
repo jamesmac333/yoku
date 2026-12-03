@@ -17,8 +17,8 @@ export const config = {
   /** "firestore" on the live site; "file" keeps data in dev-data.json for local work */
   store: (process.env.DATA_STORE || (production ? "firestore" : "file")) as "firestore" | "file",
   firestoreDatabase: process.env.FIRESTORE_DATABASE || "(default)",
-  /** Local only: a "Sign in as a test user" button, for working without a Google client id */
-  devLogin: !production && process.env.DEV_LOGIN === "true",
+  /** Local only: a "Sign in as a test user" button. On by default locally when there's no Google client id. */
+  devLogin: !production && (process.env.DEV_LOGIN === "true" || (!process.env.GOOGLE_CLIENT_ID && process.env.DEV_LOGIN !== "false")),
 };
 
 if (production && !config.googleClientId) throw new Error("GOOGLE_CLIENT_ID must be set in production.");
