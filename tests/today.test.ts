@@ -302,3 +302,18 @@ test("profile stats and data export", async () => {
   assert.equal(data.user.email, "mia@example.com");
   void t; t = null;
 });
+
+test("start over wipes everything and sends you back to onboarding", async () => {
+  nz("2026-12-03T09:00:00");
+  const { c, hang } = await setUp("noa");
+  const t = await c.ok("POST", "/today/items", { taskId: hang.id });
+  await c.ok("POST", `/today/items/${find(t, "5-minute hang").id}/pop`);
+  assert.equal((await c.call("POST", "/account/start-over", { confirm: "yes" })).status, 400);
+  await c.ok("POST", "/account/start-over", { confirm: "start over" });
+  const me = await c.ok("GET", "/me");
+  assert.equal(me.settings.onboarded, false);
+  assert.equal(me.user.name, "noa");
+  const data = await c.ok("GET", "/export");
+  for (const k of ["groups", "tasks", "days", "completions", "payPeriods"]) assert.equal(data[k].length, 0, k);
+  assert.equal((await c.ok("GET", "/today")).pack.items.length, 0);
+});
