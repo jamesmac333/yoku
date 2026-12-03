@@ -5,8 +5,8 @@ import { Pill } from "../components/Pill.tsx";
 import { Dot } from "../components/ui.tsx";
 
 /** What a task earns, as shown on suggestions: "20 pts" or "$4.50" */
-export function valueText(task: Pick<Task, "side" | "level" | "priceCents">, settings: Pick<Settings, "pricesCents">): string {
-  return task.side === "personal" ? `${POINTS[task.level]} pts` : formatCents(task.priceCents ?? settings.pricesCents[task.level]);
+export function valueText(task: Pick<Task, "side" | "level" | "priceCents">, settings: Pick<Settings, "pricesCents" | "choreRewards">): string {
+  return task.side === "personal" || settings.choreRewards === "points" ? `${POINTS[task.level]} pts` : formatCents(task.priceCents ?? settings.pricesCents[task.level]);
 }
 
 /** A plus drawn as two lines, so it sits exactly in the middle of its circle */

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BankView, ColourKey, Group, Me, PackItem, Recommendation, Task, TodayView, PopResult } from "../../shared/model.ts";
 import { LEVELS } from "../../shared/model.ts";
-import { ENERGY_COUNT, formatCents } from "../../shared/rules.ts";
+import { ENERGY_COUNT, formatCents, paysMoney } from "../../shared/rules.ts";
 import { api, type AddItem } from "../api.ts";
 import { Sheet } from "../components/Sheet.tsx";
 import { PrimaryButton, TextButton } from "../components/ui.tsx";
@@ -268,7 +268,7 @@ export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
         </section>
       )}
 
-      <div className={`grid gap-2.5 ${settings.householdOn ? "grid-cols-2 lg:grid-cols-1" : "grid-cols-1"}`}>
+      <div className={`grid gap-2.5 ${paysMoney(settings) ? "grid-cols-2 lg:grid-cols-1" : "grid-cols-1"}`}>
         <div className="flex items-center gap-2.5 rounded-[18px] bg-card px-3.5 py-3">
           {today.goalPoints ? <Ring pct={today.pointsToday / today.goalPoints} /> :
             <span className="flex h-11 w-11 flex-none items-center justify-center rounded-[14px] bg-white text-[13px] font-extrabold">pts</span>}
@@ -277,7 +277,7 @@ export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
             <span className="text-xs font-semibold text-quiet">{today.goalPoints ? "Daily goal" : "Points today"}</span>
           </div>
         </div>
-        {settings.householdOn && (
+        {paysMoney(settings) && (
           <div className="flex items-center gap-2.5 rounded-[18px] bg-card px-3.5 py-3">
             <span className="flex h-11 w-11 flex-none items-center justify-center rounded-[14px] bg-white text-lg font-extrabold">$</span>
             <div className="flex flex-col"><span className="text-base font-extrabold">{formatCents(today.earnedThisPeriodCents)}</span><span className="text-xs font-semibold text-quiet">{period}</span></div>
@@ -297,7 +297,7 @@ export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
       ) : (
         <FlipPack flipped={allPopped && flip !== "idle"} animate={flip === "animate"} colourOf={colourOf}
           onAnimated={onFlipDone}
-          summary={{ name: me.user.name, date: today.date, items, points: today.pointsToday, cents: settings.householdOn ? today.centsToday : null, goalReached: today.goalReached }}
+          summary={{ name: me.user.name, date: today.date, items, points: today.pointsToday, cents: paysMoney(settings) ? today.centsToday : null, goalReached: today.goalReached }}
           pack={{ items, colourOf, justPopped, highlight: sheet && "item" in sheet ? sheet.item.id : null,
             onPop: pop, onHold: (item) => setSheet({ kind: "hold", item }), onAdd: () => setSheet({ kind: "add" }) }} />
       )}

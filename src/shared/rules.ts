@@ -39,12 +39,15 @@ export function suggestPrices(
 }
 
 /** What a pop earns, saved on the completion at pop time */
+/** Chores are switched on and earn money, so pay periods, prices, the Bank and payday all apply */
+export const paysMoney = (s: Pick<Settings, "householdOn" | "choreRewards">) => s.householdOn && s.choreRewards !== "points";
+
 export function rewardFor(
   item: { side: "personal" | "household"; level: Level; oneOff: boolean },
-  settings: Pick<Settings, "pricesCents">,
+  settings: Pick<Settings, "pricesCents" | "choreRewards">,
   taskPriceCents: number | null = null,
 ): { points: number; cents: number } {
-  if (item.side === "personal" || item.oneOff) return { points: POINTS[item.level], cents: 0 };
+  if (item.side === "personal" || item.oneOff || settings.choreRewards === "points") return { points: POINTS[item.level], cents: 0 };
   return { points: 0, cents: taskPriceCents ?? settings.pricesCents[item.level] };
 }
 

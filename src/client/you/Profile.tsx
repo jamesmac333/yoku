@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 import type { DayTotals, Me, MonthTotals, ProfileStats } from "../../shared/model.ts";
-import { formatCents } from "../../shared/rules.ts";
+import { formatCents, paysMoney } from "../../shared/rules.ts";
 import { api } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
 
@@ -61,7 +61,7 @@ export function Profile({ me, nav, onSettings }: { me: Me; nav: ReactNode; onSet
                 </div>
               ))}
             </div>
-            {s.householdOn && (
+            {paysMoney(s) && (
               <div className="flex items-center justify-between rounded-[20px] bg-card p-4">
                 <span className="text-sm font-bold text-quiet">Lifetime Chores money</span>
                 <span className="text-[22px] font-extrabold">{formatCents(p.lifetimeCents)}</span>
@@ -71,7 +71,7 @@ export function Profile({ me, nav, onSettings }: { me: Me; nav: ReactNode; onSet
             <section aria-label="This week" className="flex flex-col gap-3 rounded-[22px] bg-card p-[18px]">
               <div className="flex items-baseline justify-between">
                 <h2 className="m-0 text-lg font-extrabold">The last 7 days</h2>
-                <span className="text-xs font-bold text-quiet">{p.week.reduce((n, d) => n + d.points, 0)} pts{s.householdOn ? ` · ${formatCents(p.week.reduce((n, d) => n + d.cents, 0))}` : ""}</span>
+                <span className="text-xs font-bold text-quiet">{p.week.reduce((n, d) => n + d.points, 0)} pts{paysMoney(s) ? ` · ${formatCents(p.week.reduce((n, d) => n + d.cents, 0))}` : ""}</span>
               </div>
               <div className="flex h-[132px] items-end gap-2" role="img"
                 aria-label={p.week.map((d) => `${new Date(d.date + "T12:00:00Z").toLocaleDateString("en-NZ", { weekday: "long", timeZone: "UTC" })}: ${byMoney ? formatCents(d.cents) : `${d.points} points`}`).join(", ")}>
@@ -92,7 +92,7 @@ export function Profile({ me, nav, onSettings }: { me: Me; nav: ReactNode; onSet
           </div>
 
           <div className="flex flex-col gap-4">
-            <MonthCalendar memberSince={p.memberSince} today={p.week[6].date} money={s.householdOn} />
+            <MonthCalendar memberSince={p.memberSince} today={p.week[6].date} money={paysMoney(s)} />
 
             <section aria-label="Most popped" className="flex flex-col gap-1">
               <span className="text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">Most popped this month</span>

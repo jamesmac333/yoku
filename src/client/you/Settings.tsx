@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { LEVELS, type Me, type PayFrequency, type Settings as S } from "../../shared/model.ts";
-import { addDays, appDate } from "../../shared/rules.ts";
+import { addDays, appDate, paysMoney } from "../../shared/rules.ts";
 import { api } from "../api.ts";
 import { Sheet } from "../components/Sheet.tsx";
 import { canTapFeel } from "../today/feel.ts";
@@ -78,6 +78,9 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
     try { await api.updateMe(n); onChanged(); setSaved(true); setTimeout(() => setSaved(false), 1400); } catch (e) { setError((e as Error).message); }
   }
 
+  // Earning money needs a payday in the future; offer one two weeks out if there isn't one
+  const payday = (r: S["choreRewards"]): Partial<S> => (r === "money" && (!s.nextPayday || s.nextPayday <= today) ? { nextPayday: addDays(today, 14) } : {});
+
   const goalNote = !s.goalEnabled ? "Points still count, with no target" : s.goalPoints ? `${s.goalPoints} points a day` : "Yoku suggests one after 14 days";
 
   return (
@@ -98,12 +101,22 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
       </Section>
 
       <Section title="What you track">
-        <Row label="Personal habits" sub="Steps toward your themes, for points">
+        <Row label="Personal habits" sub="Small tasks that build your habits, for points">
           <Switch label="Personal habits" on={s.personalOn} onChange={(v) => save({ personalOn: v })} />
         </Row>
-        <Row label="Household chores" sub="Jobs around the house, for pocket money">
-          <Switch label="Household chores" on={s.householdOn} onChange={(v) => save(v && !s.nextPayday ? { householdOn: true, nextPayday: addDays(today, 14) } : { householdOn: v })} />
+        <Row label="Household chores" sub={s.choreRewards === "points" ? "Jobs around the house, for points" : "Jobs around the house, for pocket money"}>
+          <Switch label="Household chores" on={s.householdOn} onChange={(v) => save(v ? { householdOn: true, ...payday(s.choreRewards) } : { householdOn: false })} />
         </Row>
+        {s.householdOn && (
+          <div className="flex flex-col gap-2.5 py-3">
+            <span className="flex flex-col"><span className="text-[15px] font-extrabold">Chores earn</span>
+              <span className="text-xs font-semibold text-quiet">Pocket money you pay yourself on payday, or points like your habits</span></span>
+            <span className="flex gap-1.5" role="radiogroup" aria-label="Chores earn">
+              <Chip on={s.choreRewards === "money"} onClick={() => s.choreRewards !== "money" && save({ choreRewards: "money", ...payday("money") })}>Pocket money</Chip>
+              <Chip on={s.choreRewards === "points"} onClick={() => s.choreRewards !== "points" && save({ choreRewards: "points" })}>Points</Chip>
+            </span>
+          </div>
+        )}
       </Section>
 
       <Section title="Daily goal">
@@ -119,14 +132,14 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
             </span>
           </Row>
         )}
-        {s.goalEnabled && s.householdOn && (
+        {s.goalEnabled && paysMoney(s) && (
           <Row label="Goal bonus" sub="Added to your pay on days you reach it">
             <Money label="Goal bonus" cents={s.goalBonusCents} max={10_000} onSave={(c) => save({ goalBonusCents: c })} />
           </Row>
         )}
       </Section>
 
-      {s.householdOn && (
+      {paysMoney(s) && (
         <Section title="Pay">
           <div className="flex flex-col gap-2.5 border-b border-[#E9E7EE] py-3">
             <span className="text-[15px] font-extrabold">How often you're paid</span>

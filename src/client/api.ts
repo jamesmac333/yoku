@@ -7,6 +7,7 @@ export interface StepInput { name: string; level: Level; frequency: Frequency; p
 export interface OnboardingPayload {
   personalOn: boolean;
   householdOn: boolean;
+  choreRewards: "money" | "points";
   themes: { name: string; colour: ColourKey; steps: StepInput[] }[];
   chores: (StepInput & { category: string; colour: ColourKey })[];
   money: Partial<Pick<Settings, "payFrequency" | "nextPayday" | "payCapCents" | "goalBonusCents" | "pricesCents">>;

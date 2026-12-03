@@ -368,3 +368,37 @@ test("a pop saved offline counts for the day it happened, even if sent after 3am
   assert.equal((await c.call("POST", `/today/items/${id}/pop`, { at: new Date("2026-12-01T10:00:00+13:00").toISOString() })).status, 409);
   assert.equal((await c.call("POST", `/today/items/${id}/pop`, { at: new Date("2026-12-06T10:00:00+13:00").toISOString() })).status, 409);
 });
+
+test("chores can earn points instead of money", async () => {
+  nz("2026-12-04T10:00:00");
+  const c = client();
+  await c.ok("POST", "/auth/google", { credential: "pip" });
+  // No payday needed when chores earn points
+  await c.ok("POST", "/onboarding", {
+    personalOn: false, householdOn: true, choreRewards: "points",
+    chores: [{ name: "Vacuum", level: 1, frequency: "weekly", preferredDay: null, category: "Cleaning", colour: "cleaning" }],
+  });
+  let me = await c.ok("GET", "/me");
+  assert.equal(me.settings.choreRewards, "points");
+  assert.equal(me.settings.nextPayday, null);
+  const [vac] = await c.ok("GET", "/tasks");
+  const t = await c.ok("POST", "/today/items", { taskId: vac.id });
+  const r = await c.ok("POST", `/today/items/${find(t, "Vacuum").id}/pop`);
+  assert.equal(r.completion.points, 20, "a Medium chore earns Medium points");
+  assert.equal(r.completion.cents, 0);
+
+  // Switching to money needs a future payday, and starts a fresh pay period
+  assert.equal((await c.call("PUT", "/settings", { choreRewards: "money" })).status, 409);
+  me = await c.ok("PUT", "/settings", { choreRewards: "money", nextPayday: "2026-12-18" });
+  assert.equal(me.periodStart, "2026-12-04");
+  const t2 = await c.ok("POST", "/today/items", { taskId: vac.id });
+  const r2 = await c.ok("POST", `/today/items/${find(t2, "Vacuum").id}/pop`);
+  assert.ok(r2.completion.cents > 0);
+  assert.equal(r2.completion.points, 0);
+
+  // Back to points: no pay periods close, even past the payday
+  await c.ok("PUT", "/settings", { choreRewards: "points" });
+  nz("2026-12-20T10:00:00");
+  const bank = await c.ok("GET", "/bank");
+  assert.equal(bank.readyToPay.length, 0);
+});
