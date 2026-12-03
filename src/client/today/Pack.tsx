@@ -32,11 +32,14 @@ function Pocket({ level, colour }: { level: Level; colour: ColourKey | "goal" })
   );
 }
 
-/** A crushed, empty blister: the approved popped look (static artwork from the design) */
-function Popped({ level }: { level: Level }) {
+/** A crushed, empty blister. Each shape has three arrangements; the pocket's id picks one, so it always looks the same */
+function Popped({ level, seed }: { level: Level; seed: string }) {
+  const options = (POPPED as Record<string, string[]>)[LEVELS[level]];
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
   return (
     <svg width="96" height="58" viewBox="0 0 120 72" overflow="visible" aria-hidden="true"
-      dangerouslySetInnerHTML={{ __html: (POPPED as Record<string, string>)[LEVELS[level]] }} />
+      dangerouslySetInnerHTML={{ __html: options[h % options.length] }} />
   );
 }
 
@@ -230,7 +233,7 @@ function Cell({ item, colour, reward, highlighted, onPop, onHold, label }: {
       onKeyDown={(e) => { if ((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu") { e.preventDefault(); if (!popped) onHold(item); } }}
       onClick={() => { if (held.current) { held.current = false; return; } if (!popped) onPop(item); }}
     >
-      {popped ? <Popped level={item.level} /> : <Pocket level={item.level} colour={colour} />}
+      {popped ? <Popped level={item.level} seed={item.id} /> : <Pocket level={item.level} colour={colour} />}
       <span className="line-clamp-2 text-center text-[13px] leading-tight" style={{ fontWeight: popped ? 700 : 800, color: popped ? "#666975" : "#1E1B2E" }}>
         {item.name}{item.round > 1 ? ` ×${item.round}` : ""}
       </span>
