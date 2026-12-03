@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { CHORE_BANK, ideasFor } from "../../shared/bank.ts";
 import { COLOURS, LEVELS, type ColourKey, type Frequency, type Group, type GroupStats, type Level, type Me, type Side, type Task } from "../../shared/model.ts";
-import { formatCents } from "../../shared/rules.ts";
+import { formatCents, paysMoney } from "../../shared/rules.ts";
 import { api } from "../api.ts";
 import { Pill } from "../components/Pill.tsx";
 import { Sheet } from "../components/Sheet.tsx";
@@ -22,7 +22,7 @@ function Segmented({ value, onChange, options }: { value: Side; onChange: (s: Si
   );
 }
 
-/** Your themes (personal) and categories (household), and every task in them */
+/** Your themes, personal and household, and every task in them */
 export function Library({ me, nav }: { me: Me; nav: ReactNode }) {
   const s = me.settings;
   const sides: [Side, string][] = ([["personal", "Personal"], ["household", "Household"]] as [Side, string][]).filter(([k]) => (k === "personal" ? s.personalOn : s.householdOn));
@@ -75,7 +75,7 @@ export function Library({ me, nav }: { me: Me; nav: ReactNode }) {
         );
       })}
       <button type="button" onClick={() => setNewGroup(true)} className="rounded-[18px] border-[1.5px] border-dashed border-[#D9D6E2] bg-transparent p-3.5 text-sm font-extrabold lg:min-h-[120px] lg:rounded-[22px]">
-        + New {side === "personal" ? "theme" : "category"}
+        + New theme
       </button>
       </div>
       {active.length === 0 && <span className="text-sm font-semibold text-quiet">Nothing here yet.</span>}
@@ -104,11 +104,11 @@ function NewGroupSheet({ side, used, onClose, onCreated }: { side: Side; used: C
   const create = async () => {
     try { onCreated(await api.createGroup({ side, name: name.trim(), colour })); } catch (e) { setError((e as Error).message); }
   };
-  const word = side === "personal" ? "theme" : "category";
+  const word = "theme";
   return (
     <Sheet title={`New ${word}`} onClose={onClose}>
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (name.trim()) create(); }}>
-        <label className="flex flex-col gap-2"><span className="text-lg font-extrabold">{side === "personal" ? "What are you working on?" : "Name the category"}</span>
+        <label className="flex flex-col gap-2"><span className="text-lg font-extrabold">{side === "personal" ? "What habit are you building?" : "Name the theme"}</span>
           <input className={FIELD} value={name} onChange={(e) => setName(e.target.value)} placeholder={side === "personal" ? "e.g. sleeping better" : "e.g. pool"} maxLength={40} /></label>
         <span className="text-lg font-extrabold">Colour</span>
         <div className="flex flex-wrap gap-2">{palette.map((c) => <Chip key={c} on={colour === c} colour={c} onClick={() => setColour(c)}>{c[0].toUpperCase() + c.slice(1)}</Chip>)}</div>
@@ -158,7 +158,7 @@ function GroupDetail({ me, group, groups, tasks, stats, onBack, onChanged, nav }
       <div className="grid grid-cols-3 gap-2">
         {[
           [String(stats?.pops ?? 0), "pops, 30 days"],
-          [household ? formatCents(stats?.cents ?? 0) : String(stats?.points ?? 0), household ? "earned, 30 days" : "points, 30 days"],
+          [household && paysMoney(s) ? formatCents(stats?.cents ?? 0) : String(stats?.points ?? 0), household && paysMoney(s) ? "earned, 30 days" : "points, 30 days"],
           [String(active.length), active.length === 1 ? "task" : "tasks"],
         ].map(([a, b]) => (
           <div key={b} className="flex flex-col rounded-2xl bg-card p-3"><span className="text-xl font-extrabold">{a}</span><span className="text-[11px] font-bold text-quiet">{b}</span></div>
@@ -166,7 +166,7 @@ function GroupDetail({ me, group, groups, tasks, stats, onBack, onChanged, nav }
       </div>
       {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
 
-      <span className="text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">{household ? "Chores" : "Steps"}</span>
+      <span className="text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">Tasks</span>
       {active.length === 0 && <span className="text-sm font-semibold text-quiet">Nothing here yet. Add one below.</span>}
       {active.map((t) => (
         <button key={t.id} type="button" onClick={() => setEditing(t)} className="flex items-center gap-3 rounded-[18px] border-0 bg-card px-3.5 py-2.5 text-left">
@@ -178,7 +178,7 @@ function GroupDetail({ me, group, groups, tasks, stats, onBack, onChanged, nav }
           <span className="text-[13px] font-bold text-quiet">Edit</span>
         </button>
       ))}
-      <TextButton onClick={() => setAdding("blank")}>+ Add a {household ? "chore" : "step"}</TextButton>
+      <TextButton onClick={() => setAdding("blank")}>+ Add a task</TextButton>
 
       {ideas.length > 0 && (
         <>
@@ -203,12 +203,12 @@ function GroupDetail({ me, group, groups, tasks, stats, onBack, onChanged, nav }
       )}
 
       <div className="pt-4">
-        <TextButton quiet onClick={() => run(() => api.updateGroup(group.id, { archived: true })).then(onBack)}>Archive this {household ? "category" : "theme"}</TextButton>
+        <TextButton quiet onClick={() => run(() => api.updateGroup(group.id, { archived: true })).then(onBack)}>Archive this theme</TextButton>
       </div>
 
       {editing && <EditTaskSheet task={editing} groups={groups} onClose={() => setEditing(null)} onSaved={() => onChanged()} />}
       {adding && (
-        <Sheet title={`Add a ${household ? "chore" : "step"}`} onClose={() => setAdding(null)} tall>
+        <Sheet title="Add a task" onClose={() => setAdding(null)} tall>
           <NewTaskForm key={adding === "blank" ? "blank" : adding.name} groups={groups} settings={s} busy={false} groupId={group.id} submitLabel={`Add to ${group.name}`}
             initial={adding === "blank" ? undefined : adding}
             onCreate={async () => { setAdding(null); onChanged(); }} />

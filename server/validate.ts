@@ -49,6 +49,10 @@ export function settingsPatch(body: unknown): Partial<Settings> {
         if (typeof v !== "boolean") throw new BadInput(`${k} must be true or false.`);
         out[k] = v;
         break;
+      case "choreRewards":
+        if (v !== "money" && v !== "points") throw new BadInput("Chores earn money or points.");
+        out.choreRewards = v;
+        break;
       case "timeZone":
         if (typeof v !== "string") throw new BadInput("Time zone isn't valid.");
         try { new Intl.DateTimeFormat("en", { timeZone: v }); } catch { throw new BadInput("Time zone isn't valid."); }
@@ -96,7 +100,7 @@ function taskInput(v: unknown) {
   return { name: text(v.name, "Task"), level: level(v.level), frequency: frequency(v.frequency), preferredDay: weekday(v.preferredDay) };
 }
 
-/** First-time setup: themes and steps, chores, and money settings */
+/** First-time setup: personal themes and their tasks, chores, and how chores are rewarded */
 export function onboarding(body: unknown) {
   if (!isObject(body)) throw new BadInput("Expected an object.");
   const personalOn = body.personalOn === true;
@@ -110,10 +114,12 @@ export function onboarding(body: unknown) {
   for (const k of Object.keys(money)) {
     if (!["payFrequency", "nextPayday", "payCapCents", "goalBonusCents", "pricesCents"].includes(k)) throw new BadInput(`Unexpected setting: ${k}`);
   }
-  if (householdOn && !money.nextPayday) throw new BadInput("Pick your next payday.");
+  const choreRewards: "money" | "points" = body.choreRewards === "points" ? "points" : "money";
+  if (householdOn && choreRewards === "money" && !money.nextPayday) throw new BadInput("Pick your next payday.");
   return {
     personalOn,
     householdOn,
+    choreRewards,
     themes: themes.map((t) => {
       if (!isObject(t)) throw new BadInput("A theme is missing.");
       const steps = Array.isArray(t.steps) ? t.steps : [];

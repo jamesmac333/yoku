@@ -150,7 +150,7 @@ export function NewTaskForm({ groups, settings, onCreate, busy, groupId: presetG
   return (
     <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <label className="flex flex-col gap-2">
-        <span className="text-lg font-extrabold">What's one small step?</span>
+        <span className="text-lg font-extrabold">What's one small task?</span>
         <input className={FIELD} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. 5-minute hang" maxLength={80} />
       </label>
       {!presetGroup && (
@@ -209,7 +209,7 @@ export function EditTaskSheet({ task, groups, onSaved, onClose }: { task: Task; 
       <LevelGrid value={level} onChange={setLevel} colour={colour} />
       <span className="text-lg font-extrabold">How often</span>
       <FrequencyRow value={frequency} onChange={setFrequency} day={day} onDay={setDay} />
-      <span className="text-lg font-extrabold">{task.side === "household" ? "Category" : "Theme"}</span>
+      <span className="text-lg font-extrabold">Theme</span>
       <div className="flex flex-wrap gap-2">{sameSide.map((g) => <Chip key={g.id} on={g.id === groupId} colour={g.colour} onClick={() => setGroupId(g.id)}>{g.name}</Chip>)}</div>
       <label className="flex items-center justify-between gap-3 rounded-2xl bg-card px-4 py-3.5">
         <span className="flex flex-col"><span className="text-[15px] font-extrabold">Repeatable</span><span className="text-xs font-medium text-quiet">Pops straight back up, to do more than once a day</span></span>

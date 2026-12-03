@@ -36,8 +36,8 @@ function TabIcon({ tab, on, name }: { tab: Tab; on: boolean; name: string }) {
 }
 
 /** Bottom tab bar on phones; a sidebar on wide screens */
-function TabBar({ tab, onTab, name }: { tab: Tab; onTab: (t: Tab) => void; name: string }) {
-  const tabs: [Tab, string][] = [["today", "Today"], ["library", "Library"], ["bank", "Bank"], ["you", "You"]];
+function TabBar({ tab, onTab, name, bank }: { tab: Tab; onTab: (t: Tab) => void; name: string; bank: boolean }) {
+  const tabs = ([["today", "Today"], ["library", "Library"], ["bank", "Bank"], ["you", "You"]] as [Tab, string][]).filter(([t]) => t !== "bank" || bank);
   return (
     <nav aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white/95 pb-[max(env(safe-area-inset-bottom),12px)] backdrop-blur lg:inset-y-0 lg:right-auto lg:w-60 lg:border-r lg:border-t-0 lg:bg-white lg:pb-0">
@@ -61,12 +61,14 @@ export function Shell({ me, onSignedOut, onSettingsChanged }: { me: Me; onSigned
   const [settings, setSettings] = useState(false);
   const [payday, setPayday] = useState<string | null>(null);
   const go = (t: Tab) => { setTab(t); setSettings(false); window.scrollTo(0, 0); };
-  const nav: ReactNode = <TabBar tab={tab} onTab={go} name={me.user.name} />;
+  // No Bank when chores earn points instead of money (payday still opens from Today if a payout is waiting)
+  const bank = !(me.settings.householdOn && me.settings.choreRewards === "points");
+  const nav: ReactNode = <TabBar tab={tab} onTab={go} name={me.user.name} bank={bank} />;
 
   let screen: ReactNode;
   if (payday) screen = <PaydayFlow me={me} payday={payday} onDone={() => { setPayday(null); onSettingsChanged(); }} />;
   else if (tab === "library") screen = <Library me={me} nav={nav} />;
-  else if (tab === "bank") screen = <Bank me={me} nav={nav} onOpenPayday={setPayday} onSettingsChanged={onSettingsChanged} />;
+  else if (tab === "bank" && bank) screen = <Bank me={me} nav={nav} onOpenPayday={setPayday} onSettingsChanged={onSettingsChanged} />;
   else if (tab === "you" && settings) screen = <>{<Settings me={me} onBack={() => { setSettings(false); window.scrollTo(0, 0); }} onChanged={onSettingsChanged} onSignedOut={onSignedOut} />}{nav}</>;
   else if (tab === "you") screen = <Profile me={me} nav={nav} onSettings={() => { setSettings(true); window.scrollTo(0, 0); }} />;
   else screen = <Today me={me} nav={nav} onOpenPayday={setPayday} onProfile={() => go("you")} onSettingsChanged={onSettingsChanged} />;

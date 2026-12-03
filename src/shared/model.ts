@@ -105,10 +105,14 @@ export interface PayPeriod {
   paidAt: string | null; // when "I've paid myself" was ticked
 }
 
+export type ChoreRewards = "money" | "points";
+
 export interface Settings {
   onboarded: boolean;
   personalOn: boolean;
   householdOn: boolean;
+  /** What chores earn: pocket money paid on payday, or points like personal habits */
+  choreRewards: ChoreRewards;
   timeZone: string;
   dayStartHour: number; // 3 = the day resets at 3am
   payFrequency: PayFrequency;
@@ -130,6 +134,7 @@ export const DEFAULT_SETTINGS: Settings = {
   onboarded: false,
   personalOn: true,
   householdOn: true,
+  choreRewards: "money",
   timeZone: "Pacific/Auckland",
   dayStartHour: 3,
   payFrequency: "fortnightly",

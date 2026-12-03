@@ -3,7 +3,7 @@ import {
   DEFAULT_SETTINGS, type BankView, type Completion, type DayPack, type Level, type PackItem, type PayPeriod,
   type PopResult, type Recommendation, type Settings, type Task, type TodayView, type User,
 } from "../src/shared/model.ts";
-import { addDays, appDate, calibrateGoal, daysBetween, dueScore, goalReview, isDue, nextPaydayAfter, payout, recommendRank, rewardFor } from "../src/shared/rules.ts";
+import { addDays, appDate, calibrateGoal, daysBetween, dueScore, goalReview, isDue, nextPaydayAfter, paysMoney, payout, recommendRank, rewardFor } from "../src/shared/rules.ts";
 import type { Store } from "./store.ts";
 import type { DayTotals, MonthTotals } from "../src/shared/model.ts";
 
@@ -58,7 +58,10 @@ export class Yoku {
     const current = await this.settings();
     const next = { ...current, ...patch };
     if (("personalOn" in patch || "householdOn" in patch) && !next.personalOn && !next.householdOn) throw new Conflict("Keep personal habits or chores switched on.");
-    if (patch.householdOn === true && !next.nextPayday) throw new Conflict("Pick your next payday to switch chores on.");
+    // Earning money needs a payday; switching from points to money starts a fresh pay period today
+    const startsPaying = paysMoney(next) && !paysMoney(current);
+    if (startsPaying && (!next.nextPayday || next.nextPayday <= this.today(next))) throw new Conflict("Pick your next payday to earn money for chores.");
+    if (startsPaying) next.periodStart = this.today(next);
     // The first payday set starts the first pay period today. It gets the full cap.
     if (next.nextPayday && !next.periodStart) next.periodStart = this.today(next);
     if (next.periodStart && next.nextPayday && next.nextPayday <= next.periodStart) {
@@ -102,7 +105,7 @@ export class Yoku {
     let s = await this.settings();
     const today = this.today(s);
     let guard = 0;
-    while (s.nextPayday && today >= s.nextPayday && guard++ < 60) {
+    while (paysMoney(s) && s.nextPayday && today >= s.nextPayday && guard++ < 60) {
       const start = s.periodStart ?? (await this.user()).createdAt.slice(0, 10);
       const payday = s.nextPayday;
       const earned = await this.earnedBetween(start, payday);
@@ -345,7 +348,7 @@ export class Yoku {
   /** Give or take back the day's goal bonus so it always matches today's points */
   private async syncGoalBonus(date: string, s: Settings): Promise<boolean> {
     const reached = await this.goalState(date, s);
-    const bonus = reached && s.householdOn ? s.goalBonusCents : 0;
+    const bonus = reached && paysMoney(s) ? s.goalBonusCents : 0;
     await this.store.update<DayPack>(P.day(this.uid, date), (cur) => {
       const pack = cur || emptyPack(date);
       return pack.goalBonusCents === bonus ? pack : { ...pack, goalBonusCents: bonus };
@@ -535,6 +538,7 @@ export class Yoku {
 export interface OnboardingInput {
   personalOn: boolean;
   householdOn: boolean;
+  choreRewards: import("../src/shared/model.ts").ChoreRewards;
   themes: { name: string; colour: import("../src/shared/model.ts").ColourKey; steps: TaskInput[] }[];
   chores: (TaskInput & { category: string; colour: import("../src/shared/model.ts").ColourKey })[];
   money: Partial<Pick<Settings, "payFrequency" | "nextPayday" | "payCapCents" | "goalBonusCents" | "pricesCents">>;
@@ -546,7 +550,7 @@ export interface TaskInput {
   preferredDay: import("../src/shared/model.ts").Weekday | null;
 }
 
-/** Save everything from first-time setup in one go: themes and steps, chore categories and chores, money settings */
+/** Save everything from first-time setup in one go: themes and their tasks (personal and household), and how chores are rewarded */
 export async function completeOnboarding(store: Store, uid: string, input: OnboardingInput, now: () => Date = () => new Date()): Promise<Settings> {
   const y = new Yoku(store, uid, now);
   const current = await y.settings();
@@ -584,10 +588,12 @@ export async function completeOnboarding(store: Store, uid: string, input: Onboa
       await makeTask("household", gid, chore);
     }
   }
+  const money = input.householdOn && input.choreRewards === "money";
   return y.saveSettings({
-    ...(input.householdOn ? input.money : {}),
+    ...(money ? input.money : {}),
     personalOn: input.personalOn,
     householdOn: input.householdOn,
+    choreRewards: input.choreRewards,
     onboarded: true,
   });
 }

@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
 import { CATEGORY_COLOUR, CHORE_BANK, CHORE_CATEGORIES, colourFor, ideasFor, STARTER_THEMES, type BankTask } from "../../shared/bank.ts";
-import { LEVELS, type ColourKey, type Frequency, type Level, type PayFrequency, type Weekday } from "../../shared/model.ts";
+import { LEVELS, type ChoreRewards, type ColourKey, type Frequency, type Level, type PayFrequency, type Weekday } from "../../shared/model.ts";
 import { addDays, appDate, suggestPrices } from "../../shared/rules.ts";
 import { api, type StepInput } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
 import { Card, Chip, Dot, FIELD, Heading, PrimaryButton, TextButton } from "../components/ui.tsx";
 
-type Screen = "purpose" | "themes" | "steps" | "chores" | "review" | "payday";
+type Screen = "purpose" | "themes" | "tasks" | "chores" | "rewards";
 interface ThemeDraft { name: string; colour: ColourKey; steps: StepInput[] }
 interface ChoreDraft extends StepInput { category: string; colour: ColourKey }
 
@@ -26,12 +26,13 @@ export function Onboarding({ name, timeZone, onDone }: { name: string; timeZone:
   const [cap, setCap] = useState("100");
   const [bonus, setBonus] = useState("1");
   const [priceOverrides, setPriceOverrides] = useState<(string | null)[]>([null, null, null, null]);
+  const [rewards, setRewards] = useState<ChoreRewards>("money");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   const personal = purpose === "personal" || purpose === "both";
   const household = purpose === "household" || purpose === "both";
-  const flow: Screen[] = ["purpose", ...(personal ? (["themes", "steps"] as Screen[]) : []), ...(household ? (["chores", "review", "payday"] as Screen[]) : [])];
+  const flow: Screen[] = ["purpose", ...(personal ? (["themes", "tasks"] as Screen[]) : []), ...(household ? (["chores", "rewards"] as Screen[]) : [])];
   const index = flow.indexOf(screen);
   const last = index === flow.length - 1;
 
@@ -54,9 +55,10 @@ export function Onboarding({ name, timeZone, onDone }: { name: string; timeZone:
       await api.completeOnboarding({
         personalOn: personal,
         householdOn: household,
+        choreRewards: rewards,
         themes: personal ? themes : [],
         chores: household ? chores : [],
-        money: household ? { payFrequency, nextPayday, payCapCents: toCents(cap), goalBonusCents: toCents(bonus), pricesCents: prices } : {},
+        money: household && rewards === "money" ? { payFrequency, nextPayday, payCapCents: toCents(cap), goalBonusCents: toCents(bonus), pricesCents: prices } : {},
       });
       onDone();
     } catch (e) {
@@ -68,23 +70,22 @@ export function Onboarding({ name, timeZone, onDone }: { name: string; timeZone:
   const canContinue =
     (screen === "purpose" && purpose !== null) ||
     (screen === "themes" && themes.length > 0) ||
-    (screen === "steps" && (household || themes.some((t) => t.steps.length > 0))) ||
+    (screen === "tasks" && (household || themes.some((t) => t.steps.length > 0))) ||
     (screen === "chores" && (personal || chores.length > 0)) ||
-    screen === "review" ||
-    (screen === "payday" && !!nextPayday && nextPayday > today && toCents(cap) > 0);
+    (screen === "rewards" && (rewards === "points" || (!!nextPayday && nextPayday > today && toCents(cap) > 0)));
 
   const footerNote =
     screen === "themes" ? `${themes.length} theme${themes.length === 1 ? "" : "s"}` :
-    screen === "steps" ? (() => { const n = themes.reduce((sum, t) => sum + t.steps.length, 0); return `${n} step${n === 1 ? "" : "s"} across ${themes.length} theme${themes.length === 1 ? "" : "s"}`; })() :
+    screen === "tasks" ? (() => { const n = themes.reduce((sum, t) => sum + t.steps.length, 0); return `${n} task${n === 1 ? "" : "s"} across ${themes.length} theme${themes.length === 1 ? "" : "s"}`; })() :
     screen === "chores" ? `${chores.length} chore${chores.length === 1 ? "" : "s"} picked` :
-    screen === "payday" ? "You can change any of this later in Settings." : "";
+    screen === "rewards" ? "You can change any of this later in Settings." : "";
 
   return (
     <main className="mx-auto flex min-h-full max-w-[440px] flex-col gap-[22px] px-5 pb-9 pt-8">
       <div className="flex flex-col gap-3.5">
         <div className="flex items-center justify-between">
           {index > 0 ? <TextButton quiet onClick={() => go(-1)}>← Back</TextButton> : <span />}
-          <span className="text-xs font-extrabold text-quiet">Step {index + 1} of {flow.length}</span>
+          <span className="text-xs font-extrabold text-quiet">{index + 1} of {flow.length}</span>
         </div>
         <div className="flex gap-1.5" aria-hidden="true">
           {flow.map((s, i) => <span key={s} className={`h-[5px] flex-1 rounded-[3px] ${i <= index ? "bg-ink" : "bg-line"}`} />)}
@@ -93,17 +94,21 @@ export function Onboarding({ name, timeZone, onDone }: { name: string; timeZone:
 
       {screen === "purpose" && <Purpose name={name} value={purpose} onChange={setPurpose} />}
       {screen === "themes" && <Themes themes={themes} setThemes={setThemes} />}
-      {screen === "steps" && <Steps themes={themes} setThemes={setThemes} />}
+      {screen === "tasks" && <Tasks themes={themes} setThemes={setThemes} />}
       {screen === "chores" && <Chores chores={chores} setChores={setChores} />}
-      {screen === "review" && <Review chores={chores} setChores={setChores} />}
-      {screen === "payday" && (
-        <Payday {...{ payFrequency, setPayFrequency, nextPayday, setNextPayday, cap, setCap, bonus, setBonus, prices, priceOverrides, setPriceOverrides, today, choreCount: chores.length }} />
+      {screen === "rewards" && (
+        <>
+          <Rewards value={rewards} onChange={setRewards} />
+          {rewards === "money" && (
+            <Payday {...{ payFrequency, setPayFrequency, nextPayday, setNextPayday, cap, setCap, bonus, setBonus, prices, priceOverrides, setPriceOverrides, today, choreCount: chores.length }} />
+          )}
+        </>
       )}
 
       <div className="mt-auto flex flex-col gap-2.5 pt-2">
         {error && <p role="alert" className="m-0 text-center text-sm font-bold text-[#B4235A]">{error}</p>}
         <PrimaryButton disabled={!canContinue || saving} onClick={last ? finish : () => go(1)}>
-          {saving ? "Saving…" : last ? (household ? "Fill my first pack" : "Done") : screen === "review" ? "Looks good" : "Continue"}
+          {saving ? "Saving…" : last ? (household ? "Fill my first pack" : "Done") : "Continue"}
         </PrimaryButton>
         {footerNote && <span className="text-center text-xs font-semibold text-quiet">{footerNote}</span>}
       </div>
@@ -115,8 +120,8 @@ export function Onboarding({ name, timeZone, onDone }: { name: string; timeZone:
 
 function Purpose({ name, value, onChange }: { name: string; value: string | null; onChange: (v: "personal" | "household" | "both") => void }) {
   const options: { key: "personal" | "household" | "both"; title: string; sub: string; pills: [Level, ColourKey][] }[] = [
-    { key: "personal", title: "Personal habits", sub: "Small steps toward the things you care about. Earns points.", pills: [[1, "fitness"]] },
-    { key: "household", title: "Household chores", sub: "Jobs around the house. Earns pocket money, paid on your payday.", pills: [[2, "cleaning"]] },
+    { key: "personal", title: "Personal habits", sub: "Small tasks that build the habits you care about. Earns points.", pills: [[1, "fitness"]] },
+    { key: "household", title: "Household chores", sub: "Jobs around the house. Earns pocket money on your payday, or points.", pills: [[2, "cleaning"]] },
     { key: "both", title: "Both", sub: "One pack with habits and chores mixed together.", pills: [[0, "creative"], [1, "garden"]] },
   ];
   return (
@@ -155,7 +160,7 @@ function Themes({ themes, setThemes }: { themes: ThemeDraft[]; setThemes: (t: Th
   };
   return (
     <>
-      <Heading title="What are you working on?" sub="Type anything. Each one becomes a theme for your small steps." />
+      <Heading title="What personal habits are you trying to build?" sub="Type your own or pick from below. Each one becomes a theme, and next you'll add small tasks to it." />
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); add(text); }}>
         <div className="flex gap-2">
           <input className={`${FIELD} min-w-0 flex-1`} value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. sleeping better" aria-label="Add a theme" maxLength={40} />
@@ -185,7 +190,7 @@ function Themes({ themes, setThemes }: { themes: ThemeDraft[]; setThemes: (t: Th
   );
 }
 
-// ---------- 3. Small steps
+// ---------- 3. Small tasks
 
 function LevelPicker({ value, onChange, colour }: { value: Level; onChange: (l: Level) => void; colour: ColourKey }) {
   return (
@@ -237,7 +242,7 @@ function StepComposer({ theme, onAdd, onCancel, initial }: { theme: ThemeDraft; 
   };
   return (
     <form className="flex flex-col gap-2.5 rounded-2xl border-[1.5px] border-ink bg-white p-3.5" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      <input autoFocus={!!initial} value={name} onChange={(e) => setName(e.target.value)} placeholder={`e.g. ${ideas[0]?.name.toLowerCase() ?? "5-minute practice"}`} aria-label={`A small step for ${theme.name}`}
+      <input autoFocus={!!initial} value={name} onChange={(e) => setName(e.target.value)} placeholder={`e.g. ${ideas[0]?.name.toLowerCase() ?? "5-minute practice"}`} aria-label={`A small task for ${theme.name}`}
         maxLength={80} className="border-0 p-0 text-[15px] font-extrabold text-ink outline-none placeholder:font-semibold placeholder:text-[#A19DB0]" />
       <LevelPicker value={level} onChange={setLevel} colour={theme.colour} />
       <FrequencyPicker value={frequency} onChange={setFrequency} day={day} onDay={setDay} />
@@ -248,13 +253,13 @@ function StepComposer({ theme, onAdd, onCancel, initial }: { theme: ThemeDraft; 
       )}
       <div className="flex justify-end gap-3">
         {onCancel && <TextButton quiet onClick={onCancel}>Cancel</TextButton>}
-        <button type="submit" disabled={!name.trim()} className="border-0 bg-transparent p-1 text-[13px] font-extrabold text-ink disabled:opacity-30">Add step</button>
+        <button type="submit" disabled={!name.trim()} className="border-0 bg-transparent p-1 text-[13px] font-extrabold text-ink disabled:opacity-30">Add task</button>
       </div>
     </form>
   );
 }
 
-function Steps({ themes, setThemes }: { themes: ThemeDraft[]; setThemes: (t: ThemeDraft[]) => void }) {
+function Tasks({ themes, setThemes }: { themes: ThemeDraft[]; setThemes: (t: ThemeDraft[]) => void }) {
   const [composing, setComposing] = useState<string | null>(null);
   const [ideasOpen, setIdeasOpen] = useState<string | null>(null);
   // An idea tapped from the bank, waiting in the step box to be edited and added
@@ -262,7 +267,7 @@ function Steps({ themes, setThemes }: { themes: ThemeDraft[]; setThemes: (t: The
   const update = (t: ThemeDraft, steps: StepInput[]) => setThemes(themes.map((x) => (x === t ? { ...x, steps } : x)));
   return (
     <>
-      <Heading title="Small steps" sub="Write your own first. Small enough to do on a tired day." />
+      <Heading title="Small tasks" sub="Things you can do during the day that build each habit. Small enough to manage on a tired day." />
       {themes.map((t) => {
         const ideas = ideasFor(t.name).filter((i) => !t.steps.some((s) => s.name === i.name));
         const showComposer = t.steps.length === 0 || composing === t.name || draft?.theme === t.name;
@@ -270,7 +275,7 @@ function Steps({ themes, setThemes }: { themes: ThemeDraft[]; setThemes: (t: The
         return (
           <Card key={t.name}>
             <div className="flex items-center gap-2.5"><Dot colour={t.colour} /><h2 className="m-0 text-[17px] font-extrabold">{t.name}</h2></div>
-            <span className="text-[13px] font-semibold text-quiet">What's one small thing you could do toward this today?</span>
+            <span className="text-[13px] font-semibold text-quiet">What's one small task you could do toward this today?</span>
             {t.steps.map((s, i) => (
               <div key={i} className="flex items-center gap-2.5 rounded-2xl bg-white p-3">
                 <Pill level={s.level} colour={t.colour} width={56} />
@@ -287,7 +292,7 @@ function Steps({ themes, setThemes }: { themes: ThemeDraft[]; setThemes: (t: The
                 onCancel={t.steps.length || initial ? () => { setComposing(null); setDraft(null); } : undefined} />
             )}
             <div className="flex items-center justify-between pt-0.5">
-              {!showComposer ? <TextButton onClick={() => setComposing(t.name)}>+ Another step</TextButton> : <span />}
+              {!showComposer ? <TextButton onClick={() => setComposing(t.name)}>+ Another task</TextButton> : <span />}
               {ideas.length > 0 && (
                 <TextButton quiet onClick={() => setIdeasOpen(ideasOpen === t.name ? null : t.name)}>
                   Ideas ({ideas.length}) {ideasOpen === t.name ? "▴" : "▾"}
@@ -313,22 +318,17 @@ function Steps({ themes, setThemes }: { themes: ThemeDraft[]; setThemes: (t: The
 
 function Chores({ chores, setChores }: { chores: ChoreDraft[]; setChores: (c: ChoreDraft[]) => void }) {
   const [adding, setAdding] = useState<string | null>(null);
-  // The chore just picked, asking how hard it is for you
+  // The chore just picked (or tapped again), asking how hard it is and how often
   const [asking, setAsking] = useState<string | null>(null);
   const [custom, setCustom] = useState("");
   const [customLevel, setCustomLevel] = useState<Level>(0);
   const [customFreq, setCustomFreq] = useState<Frequency>("weekly");
   const picked = (name: string) => chores.some((c) => c.name === name);
-  const toggle = (b: BankTask) => {
-    if (picked(b.name)) {
-      setChores(chores.filter((c) => c.name !== b.name));
-      if (asking === b.name) setAsking(null);
-    } else {
-      setChores([...chores, { name: b.name, level: b.level, frequency: b.frequency, preferredDay: null, category: b.category, colour: CATEGORY_COLOUR[b.category] }]);
-      setAsking(b.name);
-    }
+  const tap = (b: BankTask) => {
+    if (!picked(b.name)) setChores([...chores, { name: b.name, level: b.level, frequency: b.frequency, preferredDay: null, category: b.category, colour: CATEGORY_COLOUR[b.category] }]);
+    setAsking(asking === b.name && picked(b.name) ? null : b.name);
   };
-  const setLevel = (name: string, level: Level) => setChores(chores.map((c) => (c.name === name ? { ...c, level } : c)));
+  const set = (name: string, patch: Partial<ChoreDraft>) => setChores(chores.map((c) => (c.name === name ? { ...c, ...patch } : c)));
   const addCustom = (category: string) => {
     const name = custom.trim().replace(/\s+/g, " ").slice(0, 80);
     if (!name || picked(name)) return;
@@ -338,7 +338,7 @@ function Chores({ chores, setChores }: { chores: ChoreDraft[]; setChores: (c: Ch
   const customs = chores.filter((c) => !CHORE_BANK.some((b) => b.name === c.name));
   return (
     <>
-      <Heading title="Pick your chores" sub="Tap the ones you do, then say how hard each one is for you." />
+      <Heading title="Pick your chores" sub="Tap the ones you do, then say how hard each one is for you and how often it needs doing." />
       {[...CHORE_CATEGORIES, "Other chores"].map((cat) => {
         const bank = CHORE_BANK.filter((b) => b.category === cat);
         const mine = customs.filter((c) => c.category === cat);
@@ -347,6 +347,7 @@ function Chores({ chores, setChores }: { chores: ChoreDraft[]; setChores: (c: Ch
         if (cat === "Other chores" && !mine.length && adding !== cat) {
           return <div key={cat}><TextButton quiet onClick={() => setAdding(cat)}>+ Add a chore that doesn't fit these</TextButton></div>;
         }
+        const open = chores.find((x) => x.name === asking && x.category === cat);
         return (
           <section key={cat} className="flex flex-col gap-2.5" aria-label={cat}>
             <div className="flex items-baseline justify-between">
@@ -354,26 +355,32 @@ function Chores({ chores, setChores }: { chores: ChoreDraft[]; setChores: (c: Ch
               {count > 0 && <span className="text-xs font-bold text-quiet">{count} picked</span>}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {bank.map((b) => <Chip key={b.name} colour={colour} on={picked(b.name)} onClick={() => toggle(b)}>{b.name}</Chip>)}
-              {mine.map((m) => <Chip key={m.name} colour={colour} on onClick={() => setChores(chores.filter((c) => c !== m))}>{m.name}</Chip>)}
+              {bank.map((b) => <Chip key={b.name} colour={colour} on={picked(b.name)} onClick={() => tap(b)}>{b.name}</Chip>)}
+              {mine.map((m) => <Chip key={m.name} colour={colour} on onClick={() => setAsking(asking === m.name ? null : m.name)}>{m.name}</Chip>)}
               {adding !== cat && <TextButton quiet onClick={() => { setAdding(cat); setCustom(""); }}>+ Add your own</TextButton>}
             </div>
-            {(() => {
-              const c = chores.find((x) => x.name === asking && x.category === cat);
-              if (!c) return null;
-              return (
-                <div role="group" aria-label={`How hard is ${c.name} for you?`} className="flex flex-col gap-2.5 rounded-2xl border-[1.5px] border-ink bg-white p-3.5">
-                  <span className="text-sm font-extrabold">How hard is “{c.name}” for you?</span>
-                  <LevelPicker value={c.level} onChange={(l) => { setLevel(c.name, l); setAsking(null); }} colour={colour} />
-                  <div className="flex justify-end"><TextButton quiet onClick={() => setAsking(null)}>Keep {LEVELS[c.level]}</TextButton></div>
+            {open && (
+              <div role="group" aria-label={`About ${open.name}`} className="flex flex-col gap-3 rounded-2xl border-[1.5px] border-ink bg-white p-3.5">
+                <span className="text-sm font-extrabold">How hard is “{open.name}” for you?</span>
+                <LevelPicker value={open.level} onChange={(l) => set(open.name, { level: l })} colour={colour} />
+                <span className="text-sm font-extrabold">How often does it need doing?</span>
+                <FrequencyPicker value={open.frequency} day={open.preferredDay}
+                  onChange={(f) => set(open.name, { frequency: f, preferredDay: f === "daily" || f === "adhoc" ? null : open.preferredDay })}
+                  onDay={(d) => set(open.name, { preferredDay: d })} />
+                <span className="text-xs font-semibold text-quiet">This only shapes suggestions. Nothing repeats on its own.</span>
+                <div className="flex items-center justify-between">
+                  <TextButton quiet onClick={() => { setChores(chores.filter((c) => c.name !== open.name)); setAsking(null); }}>Remove</TextButton>
+                  <button type="button" onClick={() => setAsking(null)} className="rounded-full border-0 bg-ink px-4 py-2 text-[13px] font-extrabold text-white">Done</button>
                 </div>
-              );
-            })()}
+              </div>
+            )}
             {adding === cat && (
               <form className="flex flex-col gap-2.5 rounded-2xl border-[1.5px] border-ink bg-white p-3.5" onSubmit={(e) => { e.preventDefault(); addCustom(cat); }}>
                 <input autoFocus value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="e.g. give the cat her medicine" aria-label={`Your own ${cat} chore`}
                   maxLength={80} className="border-0 p-0 text-[15px] font-extrabold text-ink outline-none placeholder:font-semibold placeholder:text-[#A19DB0]" />
+                <span className="text-sm font-extrabold">How hard is it for you?</span>
                 <LevelPicker value={customLevel} onChange={setCustomLevel} colour={colour} />
+                <span className="text-sm font-extrabold">How often does it need doing?</span>
                 <div className="flex flex-wrap gap-1.5">
                   {(Object.keys(FREQ_LABEL) as Frequency[]).map((f) => <Chip key={f} small on={customFreq === f} onClick={() => setCustomFreq(f)}>{FREQ_LABEL[f]}</Chip>)}
                 </div>
@@ -390,40 +397,31 @@ function Chores({ chores, setChores }: { chores: ChoreDraft[]; setChores: (c: Ch
   );
 }
 
-// ---------- 5. Check your chores
+// ---------- 5. How chores are rewarded
 
-function Review({ chores, setChores }: { chores: ChoreDraft[]; setChores: (c: ChoreDraft[]) => void }) {
-  const set = (c: ChoreDraft, patch: Partial<ChoreDraft>) => setChores(chores.map((x) => (x === c ? { ...x, ...patch } : x)));
-  const sel = "rounded-full border-[1.5px] border-line bg-white px-2.5 py-1 text-xs font-bold text-ink";
+function Rewards({ value, onChange }: { value: ChoreRewards; onChange: (v: ChoreRewards) => void }) {
+  const options: { key: ChoreRewards; title: string; sub: string }[] = [
+    { key: "money", title: "Pocket money", sub: "Each chore is worth a little money. Pay yourself on payday, with a cap so it stays affordable." },
+    { key: "points", title: "Points", sub: "Chores earn points like your habits. No money involved." },
+  ];
   return (
     <>
-      <Heading title="Check your chores" sub="Change anything that's off. How often only nudges suggestions; nothing repeats on its own." />
-      {chores.length === 0 && <Card><span className="text-sm font-semibold text-quiet">No chores picked. Go back to add some, or carry on.</span></Card>}
-      <div className="flex flex-col gap-2">
-        {chores.map((c) => (
-          <div key={c.name} className="flex items-center gap-3 rounded-[18px] bg-card px-3.5 py-3">
-            <Pill level={c.level} colour={c.colour} width={60} />
-            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <span className="text-[15px] font-extrabold">{c.name}</span>
-              <div className="flex flex-wrap gap-1.5">
-                <select aria-label={`Difficulty for ${c.name}`} className={`${sel} font-extrabold`} value={c.level} onChange={(e) => set(c, { level: Number(e.target.value) as Level })}>
-                  {LEVELS.map((n, i) => <option key={n} value={i}>{n}</option>)}
-                </select>
-                <select aria-label={`How often for ${c.name}`} className={sel} value={c.frequency}
-                  onChange={(e) => { const f = e.target.value as Frequency; set(c, { frequency: f, preferredDay: f === "daily" || f === "adhoc" ? null : c.preferredDay }); }}>
-                  {(Object.keys(FREQ_LABEL) as Frequency[]).map((f) => <option key={f} value={f}>{FREQ_LABEL[f]}</option>)}
-                </select>
-                {c.frequency !== "daily" && c.frequency !== "adhoc" && (
-                  <select aria-label={`Preferred day for ${c.name}`} className={sel} value={c.preferredDay ?? ""}
-                    onChange={(e) => set(c, { preferredDay: e.target.value === "" ? null : (Number(e.target.value) as Weekday) })}>
-                    <option value="">Any day</option>
-                    {DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
-                  </select>
-                )}
-              </div>
-            </div>
-          </div>
-        ))}
+      <Heading title="How should chores be rewarded?" sub="Paying yourself is a great motivator, but it isn't for everyone. You can switch any time." />
+      <div className="flex flex-col gap-3" role="radiogroup" aria-label="Chores earn">
+        {options.map((o) => {
+          const on = value === o.key;
+          return (
+            <button key={o.key} type="button" role="radio" aria-checked={on} onClick={() => onChange(o.key)}
+              className={`flex items-center gap-3.5 rounded-[22px] border-2 p-[18px] text-left ${on ? "border-ink bg-white" : "border-transparent bg-card"}`}>
+              <span aria-hidden="true" className="flex h-12 w-12 flex-none items-center justify-center rounded-full bg-chip text-lg font-extrabold">{o.key === "money" ? "$" : "pts"}</span>
+              <span className="flex flex-1 flex-col gap-1">
+                <span className="text-[17px] font-extrabold">{o.title}</span>
+                <span className="text-[13px] font-medium leading-snug text-quiet">{o.sub}</span>
+              </span>
+              <span aria-hidden="true" className={`flex h-6 w-6 flex-none items-center justify-center rounded-full border-2 text-[13px] font-extrabold text-white ${on ? "border-ink bg-ink" : "border-[#C9C6D3] bg-white"}`}>{on ? "✓" : ""}</span>
+            </button>
+          );
+        })}
       </div>
     </>
   );
@@ -440,7 +438,8 @@ function Payday(p: {
   const row = "flex items-center justify-between gap-3 border-b border-line py-3.5";
   return (
     <>
-      <Heading title="Payday and prices" sub="Set your payday and limit. We'll suggest what each chore is worth." />
+      <h2 className="m-0 mt-2 text-xl font-extrabold">Payday and prices</h2>
+      <p className="-mt-3 m-0 text-sm font-medium leading-relaxed text-quiet">Set your payday and limit. We'll suggest what each chore is worth.</p>
       <div className="flex flex-col rounded-[22px] bg-card px-[18px] py-1">
         <div className="flex flex-col gap-2.5 border-b border-line py-3.5">
           <span className="text-[15px] font-extrabold">How often are you paid?</span>
