@@ -119,17 +119,18 @@ export function Onboarding({ name, timeZone, onDone }: { name: string; timeZone:
   }
 
   return (
-    <main className="mx-auto flex min-h-full max-w-[440px] flex-col gap-[22px] px-5 pb-9 pt-8">
+    <main className="mx-auto flex min-h-full max-w-[440px] flex-col gap-[22px] px-5 pb-40 pt-8">
       <div className="flex flex-col gap-3.5">
         <div className="flex items-center justify-between">
           {index > 0 ? <TextButton quiet onClick={back}>← Back</TextButton> : <span />}
           <span className="text-xs font-extrabold text-quiet">Step {index + 1} of {flow.length}</span>
         </div>
         <div className="flex gap-1.5" aria-hidden="true">
-          {flow.map((s, i) => <span key={s} className={`h-[5px] flex-1 rounded-[3px] ${i <= index ? "bg-ink" : "bg-line"}`} />)}
+          {flow.map((s, i) => <span key={s} className="h-[5px] flex-1 rounded-[3px]" style={{ background: i <= index ? (s === "personal" ? SIDE.personal.strong : s === "household" || s === "rewards" ? SIDE.household.strong : "#1E1B2E") : "#ECEAF1" }} />)}
         </div>
       </div>
 
+      {(side || screen === "rewards") && <SideBanner side={side ?? "household"} />}
       {screen === "purpose" && <Purpose name={name} value={purpose} onChange={setPurpose} />}
       {side && mode?.kind === "pick" && (
         <PickHabit key={`${side}-pick`} copy={copy} habits={habits} onPick={(n) => {
@@ -155,13 +156,35 @@ export function Onboarding({ name, timeZone, onDone }: { name: string; timeZone:
       )}
 
       {button && (
-        <div className="sticky bottom-0 mt-auto flex flex-col gap-2.5 bg-white pb-1 pt-3">
-          {error && <p role="alert" className="m-0 text-center text-sm font-bold text-[#B4235A]">{error}</p>}
-          <PrimaryButton disabled={button.disabled} onClick={button.onClick}>{button.label}</PrimaryButton>
-          {note && <span className="text-center text-xs font-semibold text-quiet">{note}</span>}
+        <div className="fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-white from-70% to-transparent pt-8" style={{ paddingBottom: "max(16px, env(safe-area-inset-bottom))" }}>
+          <div className="mx-auto flex max-w-[440px] flex-col gap-2 px-5">
+            {error && <p role="alert" className="m-0 text-center text-sm font-bold text-[#B4235A]">{error}</p>}
+            <PrimaryButton disabled={button.disabled} onClick={button.onClick}>{button.label}</PrimaryButton>
+            <span className="min-h-4 text-center text-xs font-semibold text-quiet">{note}</span>
+          </div>
         </div>
       )}
     </main>
+  );
+}
+
+/** Colours that tell personal and household apart all through setup */
+const SIDE = {
+  personal: { tint: "#E7E2FF", strong: "#7B68D9", title: "Personal habits", sub: "Earns points", pill: [1, "laundry"] as [Level, ColourKey] },
+  household: { tint: "#FFE4D2", strong: "#E98A57", title: "Household habits", sub: "Your jobs at home", pill: [2, "cooking"] as [Level, ColourKey] },
+};
+
+function SideBanner({ side }: { side: "personal" | "household" }) {
+  const c = SIDE[side];
+  return (
+    <div className="-mt-1 flex items-center gap-3 rounded-[20px] px-4 py-3" style={{ background: c.tint }}>
+      <Pill level={c.pill[0]} colour={c.pill[1]} width={44} />
+      <span className="flex flex-col whitespace-nowrap">
+        <span className="text-[11px] font-extrabold uppercase tracking-[0.08em]" style={{ color: c.strong }}>Setting up</span>
+        <span className="text-[15px] font-extrabold">{c.title}</span>
+      </span>
+      <span className="ml-auto whitespace-nowrap text-right text-xs font-bold text-ink/60">{c.sub}</span>
+    </div>
   );
 }
 
@@ -273,7 +296,7 @@ interface SideCopy {
 const PERSONAL_COPY: SideCopy = {
   side: "personal",
   pickTitle: "What personal habit do you want to build?",
-  pickSub: "Start with one, like getting fitter or sleeping better. This is a theme: next you'll fill it with small tasks you can do during the day to help form the habit.",
+  pickSub: "Start with one, like getting fitter or sleeping better. Then you'll fill it with small tasks you can do during the day to help form the habit.",
   pickExample: "e.g. Sleep better",
   starters: STARTER_THEMES,
   tasksSub: (h) => `What small things could you do during the day to build “${h}”? Each one becomes a pill you can pop. Keep them small enough for a tired day.`,
@@ -343,26 +366,52 @@ function PickHabit({ copy, habits, onPick }: { copy: SideCopy; habits: ThemeDraf
   );
 }
 
+/** Add one task: a plain text box that grows difficulty, frequency and Add buttons once you start */
+function TaskComposer({ copy, habit, taken, onAdd }: { copy: SideCopy; habit: ThemeDraft; taken: (n: string) => boolean; onAdd: (s: StepInput) => void }) {
+  const [text, setText] = useState("");
+  const [active, setActive] = useState(false);
+  const [level, setLevel] = useState<Level>(0);
+  const [frequency, setFrequency] = useState<Frequency>(copy.defaultFrequency);
+  const [day, setDay] = useState<Weekday | null>(null);
+  const name = tidy(text, 80);
+  const reset = () => { setText(""); setActive(false); setLevel(0); setFrequency(copy.defaultFrequency); setDay(null); };
+  const submit = () => {
+    if (!name || taken(name)) return;
+    onAdd({ name: name.charAt(0).toUpperCase() + name.slice(1), level, frequency, preferredDay: frequency === "daily" || frequency === "adhoc" ? null : day });
+    reset();
+  };
+  const open = active || !!text;
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); submit(); }}
+      className={`flex flex-col gap-3 rounded-[20px] border-[1.5px] bg-white transition-[padding,border-color] duration-200 ${open ? "border-ink p-3.5" : "border-line p-0"}`}>
+      <input value={text} onChange={(e) => setText(e.target.value)} onFocus={() => setActive(true)} placeholder={`Add a task, ${copy.taskExample}`}
+        aria-label={`A small task for ${habit.name}`} maxLength={80}
+        className={`border-0 bg-transparent text-[15px] font-extrabold text-ink outline-none placeholder:font-semibold placeholder:text-[#A19DB0] ${open ? "p-0" : "px-4 py-3.5"}`} />
+      {open && (
+        <div className="flex flex-col gap-3 [animation:fade-in_.2s_ease]">
+          <span className="text-[13px] font-extrabold">How hard is it?{copy.side === "household" ? " Harder jobs earn more." : ""}</span>
+          <LevelPicker value={level} onChange={setLevel} colour={habit.colour} />
+          <span className="text-[13px] font-extrabold">How often?</span>
+          <FrequencyPicker value={frequency} onChange={(f) => setFrequency(f)} day={day} onDay={setDay} />
+          <div className="flex items-center justify-between">
+            <TextButton quiet onClick={reset}>Cancel</TextButton>
+            <button type="submit" disabled={!name || taken(name)} className="rounded-full border-0 bg-ink px-5 py-2.5 text-[13px] font-extrabold text-white disabled:opacity-30">
+              {taken(name) ? "Already added" : "Add task"}
+            </button>
+          </div>
+        </div>
+      )}
+    </form>
+  );
+}
+
 /** Fill one habit with small tasks */
 function EditHabit({ copy, habit, onChange }: { copy: SideCopy; habit: ThemeDraft; onChange: (h: ThemeDraft) => void }) {
-  const [text, setText] = useState("");
   const [open, setOpen] = useState<number | null>(null);
-  const ideas = ideasForSide(copy.side, habit.name);
+  const ideas = ideasForSide(copy.side, habit.name).slice(0, 6);
   const has = (n: string) => habit.steps.some((s) => s.name.toLowerCase() === n.toLowerCase());
-  const add = (s: StepInput) => onChange({ ...habit, steps: [...habit.steps, s] });
   const set = (i: number, patch: Partial<StepInput>) => onChange({ ...habit, steps: habit.steps.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
   const remove = (i: number) => { onChange({ ...habit, steps: habit.steps.filter((_, j) => j !== i) }); setOpen(null); };
-  const addTyped = () => {
-    const name = tidy(text, 80);
-    if (!name || has(name)) return;
-    add({ name: name.charAt(0).toUpperCase() + name.slice(1), level: 0, frequency: copy.defaultFrequency, preferredDay: null });
-    setText("");
-  };
-  const toggleIdea = (b: BankTask) => {
-    const i = habit.steps.findIndex((s) => s.name === b.name);
-    if (i >= 0) remove(i);
-    else add({ name: b.name, level: b.level, frequency: b.frequency, preferredDay: null });
-  };
   return (
     <>
       <div className="flex flex-col gap-2">
@@ -372,32 +421,10 @@ function EditHabit({ copy, habit, onChange }: { copy: SideCopy; habit: ThemeDraf
         <Heading title="Add some small tasks" sub={copy.tasksSub(habit.name)} />
       </div>
 
-      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); addTyped(); }}>
-        <input autoFocus className={`${FIELD} min-w-0 flex-1`} value={text} onChange={(e) => setText(e.target.value)} placeholder={copy.taskExample}
-          aria-label={`A small task for ${habit.name}`} maxLength={80} />
-        <button type="submit" disabled={!text.trim() || has(tidy(text, 80))} className="rounded-2xl border-0 bg-ink px-4 text-sm font-extrabold text-white disabled:opacity-30">Add</button>
-      </form>
-
-      {ideas.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <span className="text-[13px] font-extrabold text-quiet">Ideas. Tap to add</span>
-          <div className="flex flex-wrap gap-2">
-            {ideas.map((b) => {
-              const on = has(b.name);
-              return <Chip key={b.name} small colour={habit.colour} on={on} onClick={() => toggleIdea(b)}>{on ? "✓ " : "+ "}{b.name}</Chip>;
-            })}
-          </div>
-        </div>
-      )}
-
       {habit.steps.length > 0 && (
         <section className="flex flex-col gap-2" aria-label={`Tasks for ${habit.name}`}>
-          <div className="flex items-baseline justify-between">
-            <h2 className="m-0 text-[15px] font-extrabold">Your tasks</h2>
-            <span className="text-xs font-bold text-quiet">Tap one to set how hard it is</span>
-          </div>
           {habit.steps.map((s, i) => (
-            <div key={s.name} className={`flex flex-col gap-3 rounded-2xl bg-card p-3 ${open === i ? "ring-[1.5px] ring-ink" : ""}`}>
+            <div key={s.name} className={`flex flex-col gap-3 rounded-2xl bg-card p-3 [animation:fade-in_.25s_ease] ${open === i ? "ring-[1.5px] ring-ink" : ""}`}>
               <button type="button" onClick={() => setOpen(open === i ? null : i)} aria-expanded={open === i}
                 className="flex items-center gap-2.5 border-0 bg-transparent p-0 text-left text-ink">
                 <Pill level={s.level} colour={habit.colour} width={52} />
@@ -405,7 +432,7 @@ function EditHabit({ copy, habit, onChange }: { copy: SideCopy; habit: ThemeDraf
                   <span className="text-[15px] font-extrabold">{s.name}</span>
                   <span className="text-xs font-semibold text-quiet">{LEVELS[s.level]} · {FREQ_LABEL[s.frequency]}{s.preferredDay !== null ? ` · ${DAYS[s.preferredDay]}` : ""}</span>
                 </span>
-                <span aria-hidden="true" className="text-xs font-extrabold text-quiet">{open === i ? "▴" : "▾"}</span>
+                <span className="text-xs font-extrabold text-quiet">{open === i ? "Close" : "Edit"}</span>
               </button>
               {open === i && (
                 <div className="flex flex-col gap-2.5">
@@ -424,6 +451,18 @@ function EditHabit({ copy, habit, onChange }: { copy: SideCopy; habit: ThemeDraf
             </div>
           ))}
         </section>
+      )}
+
+      <TaskComposer copy={copy} habit={habit} taken={has} onAdd={(st) => { onChange({ ...habit, steps: [...habit.steps, st] }); setOpen(null); }} />
+
+      {ideas.length > 0 && (
+        <aside className="flex flex-col gap-2 rounded-[20px] border-[1.5px] border-dashed border-line px-4 py-3.5">
+          <span className="text-[13px] font-extrabold">Need some inspiration?</span>
+          <span className="text-xs font-semibold leading-relaxed text-quiet">Other people use things like these. Think about what would actually fit your day, and make it your own.</span>
+          <ul className="m-0 flex list-none flex-col gap-1 p-0">
+            {ideas.map((b) => <li key={b.name} className="text-[13px] font-semibold italic text-quiet">“{b.name}”</li>)}
+          </ul>
+        </aside>
       )}
     </>
   );

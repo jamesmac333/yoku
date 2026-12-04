@@ -61,7 +61,7 @@ export function GroupedOptions({ recs, groups, settings, preferGroup, onPick, ad
           <section key={gid} className="flex flex-col gap-2" aria-label={g?.name}>
             <h3 className="m-0 flex items-center gap-2 text-[15px] font-extrabold">
               {g && <Dot colour={g.colour} />}{g?.name ?? "Other"}
-              {gid === preferGroup && <span className="text-xs font-bold text-quiet">Same theme</span>}
+              {gid === preferGroup && <span className="text-xs font-bold text-quiet">Same habit</span>}
             </h3>
             {list.map((r) => <TaskOption key={r.task.id} task={r.task} group={g} settings={settings} onPick={() => onPick(r)} added={added?.has(r.task.id)} />)}
           </section>

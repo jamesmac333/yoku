@@ -184,7 +184,7 @@ export function createApi(o: ApiOptions) {
     const uid = req.userId!;
     const b = req.body || {};
     const groupId = safeId(String(b.groupId ?? ""));
-    if (!(await o.store.get(`${groupsCol(uid)}/${groupId}`))) throw new v.BadInput("That theme or category doesn't exist.");
+    if (!(await o.store.get(`${groupsCol(uid)}/${groupId}`))) throw new v.BadInput("That habit doesn't exist.");
     const t: Task = {
       id: newId(), side: v.side(b.side), groupId, name: v.text(b.name, "Task"), level: v.level(b.level),
       frequency: v.frequency(b.frequency), preferredDay: v.weekday(b.preferredDay), repeatable: b.repeatable === true,
@@ -209,7 +209,7 @@ export function createApi(o: ApiOptions) {
     if ("archived" in b) next.archived = b.archived === true;
     if ("groupId" in b) {
       const gid = safeId(String(b.groupId));
-      if (!(await o.store.get(`${groupsCol(uid)}/${gid}`))) throw new v.BadInput("That theme or category doesn't exist.");
+      if (!(await o.store.get(`${groupsCol(uid)}/${gid}`))) throw new v.BadInput("That habit doesn't exist.");
       next.groupId = gid;
     }
     if ("priceCents" in b) {

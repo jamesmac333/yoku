@@ -33,7 +33,7 @@ export function Privacy({ onBack }: { onBack: () => void }) {
         password and asks Google for nothing else.
       </P>
       <P>
-        <b>What you put in:</b> your themes and their tasks (personal and household habits); each pill you pop and when; your daily goal; and your pay settings, if household habits earn money
+        <b>What you put in:</b> your personal and household habits and their tasks; each pill you pop and when; your daily goal; and your pay settings, if household habits earn money
         (how often you're paid, your pay cap, task prices and what you've marked as paid). Pocket money in Yoku is a number you set for
         yourself. Yoku never touches real money or bank details.
       </P>
