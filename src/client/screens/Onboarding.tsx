@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CATEGORY_COLOUR, CHORE_BANK, CHORE_CATEGORIES, colourFor, ideasFor, STARTER_HABITS, type BankTask } from "../../shared/bank.ts";
-import { LEVELS, type ChoreRewards, type ColourKey, type Frequency, type Level, type PayFrequency, type Weekday } from "../../shared/model.ts";
-import { addDays, appDate, likelyEarnings, pricesForGoal } from "../../shared/rules.ts";
+import { FREQUENCIES, LEVELS, type ChoreRewards, type ColourKey, type Frequency, type Level, type PayFrequency, type Weekday } from "../../shared/model.ts";
+import { addDays, appDate, frequencyLabel, likelyEarnings, pricesForGoal, takesDay } from "../../shared/rules.ts";
+import { FrequencyPicker } from "../components/FrequencyPicker.tsx";
 import { PriceReveal } from "../components/PriceReveal.tsx";
 import { WelcomeStory } from "../components/WelcomeStory.tsx";
 import { revealOnFocus, useLockedPage, useVisibleArea } from "../components/viewport.ts";
@@ -12,7 +13,7 @@ import { Card, Chip, Dot, FIELD, Heading, PrimaryButton, TextButton, CloseIcon, 
 type Screen = "purpose" | "personal" | "household" | "rewards";
 export interface ThemeDraft { name: string; colour: ColourKey; steps: StepInput[] }
 
-export const FREQ_LABEL: Record<Frequency, string> = { daily: "Daily", weekly: "Weekly", fortnightly: "Fortnightly", monthly: "Monthly", adhoc: "Ad hoc" };
+export const FREQ_LABEL = Object.fromEntries(FREQUENCIES.map((f) => [f, frequencyLabel(f)])) as Record<Frequency, string>;
 export const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const dollars = (cents: number) => "$" + (cents / 100).toFixed(2).replace(/\.00$/, "");
 // The daily-goal bonus starts at $1; it and exact prices can be changed later in Settings
@@ -313,25 +314,7 @@ export function LevelPicker({ value, onChange, colour }: { value: Level; onChang
   );
 }
 
-export function FrequencyPicker({ value, onChange, day, onDay }: { value: Frequency; onChange: (f: Frequency) => void; day: Weekday | null; onDay: (d: Weekday | null) => void }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-1.5">
-        {(Object.keys(FREQ_LABEL) as Frequency[]).map((f) => <Chip key={f} small on={value === f} onClick={() => onChange(f)}>{FREQ_LABEL[f]}</Chip>)}
-      </div>
-      {value !== "daily" && value !== "adhoc" && (
-        <label className="flex items-center gap-2 text-xs font-bold text-quiet">
-          Preferred day
-          <select value={day ?? ""} onChange={(e) => onDay(e.target.value === "" ? null : (Number(e.target.value) as Weekday))}
-            className="rounded-xl border-[1.5px] border-line bg-white px-2 py-1.5 text-base font-extrabold text-ink">
-            <option value="">Any day</option>
-            {DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
-          </select>
-        </label>
-      )}
-    </div>
-  );
-}
+export { FrequencyPicker };
 
 // ---------- 2 and 3. The habit builder, used for personal and household habits
 
@@ -411,7 +394,7 @@ export function TaskComposer({ copy, habit, taken, onAdd }: { copy: SideCopy; ha
   const reset = () => { setText(""); setActive(false); setLevel(0); setFrequency(copy.defaultFrequency); setDay(null); };
   const submit = () => {
     if (!name || taken(name)) return;
-    onAdd({ name: name.charAt(0).toUpperCase() + name.slice(1), level, frequency, preferredDay: frequency === "daily" || frequency === "adhoc" ? null : day });
+    onAdd({ name: name.charAt(0).toUpperCase() + name.slice(1), level, frequency, preferredDay: !takesDay(frequency) ? null : day });
     reset();
   };
   const open = active || !!text;
@@ -573,7 +556,7 @@ function HabitSheet({ copy, open, closing, others, onChange, onSave, onCancel, o
                             <LevelPicker value={st.level} onChange={(l) => set(i, { level: l })} colour={habit.colour} />
                             <span className="text-[13px] font-extrabold">How often?</span>
                             <FrequencyPicker value={st.frequency} day={st.preferredDay}
-                              onChange={(f) => set(i, { frequency: f, preferredDay: f === "daily" || f === "adhoc" ? null : st.preferredDay })}
+                              onChange={(f) => set(i, { frequency: f, preferredDay: !takesDay(f) ? null : st.preferredDay })}
                               onDay={(d) => set(i, { preferredDay: d })} />
                             <div className="flex items-center justify-between">
                               <TextButton quiet onClick={() => { onChange({ ...habit, steps: habit.steps.filter((_, j) => j !== i) }); setEditingTask(null); }}>Remove</TextButton>

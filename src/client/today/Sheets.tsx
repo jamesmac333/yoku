@@ -5,8 +5,9 @@ import { Pill } from "../components/Pill.tsx";
 import { GroupedOptions, TopOptions } from "./Options.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { Chip, FIELD, PrimaryButton, TextButton } from "../components/ui.tsx";
+import { FrequencyPicker } from "../components/FrequencyPicker.tsx";
+import { takesDay } from "../../shared/rules.ts";
 
-const FREQ: Record<Frequency, string> = { daily: "Daily", weekly: "Weekly", fortnightly: "Fortnightly", monthly: "Monthly", adhoc: "Ad hoc" };
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function Segmented<T extends string>({ options, value, onChange, label }: { options: [T, string][]; value: T; onChange: (v: T) => void; label: string }) {
@@ -142,7 +143,7 @@ export function NewTaskForm({ groups, settings, onCreate, busy, groupId: presetG
     if (!group || !name.trim()) return;
     setError("");
     try {
-      const t = await api.createTask({ side: group.side, groupId, name: name.trim(), level, frequency, preferredDay: frequency === "daily" || frequency === "adhoc" ? null : day });
+      const t = await api.createTask({ side: group.side, groupId, name: name.trim(), level, frequency, preferredDay: !takesDay(frequency) ? null : day });
       await onCreate(t);
       setName("");
     } catch (e) { setError((e as Error).message); }
@@ -166,28 +167,13 @@ export function NewTaskForm({ groups, settings, onCreate, busy, groupId: presetG
       <span className="text-lg font-extrabold">Difficulty</span>
       <LevelGrid value={level} onChange={setLevel} colour={group?.colour ?? "organising"} />
       <span className="text-lg font-extrabold">How often</span>
-      <FrequencyRow value={frequency} onChange={setFrequency} day={day} onDay={setDay} />
+      <FrequencyPicker small={false} value={frequency} onChange={setFrequency} day={day} onDay={setDay} />
       {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
       <PrimaryButton type="submit" disabled={!name.trim() || busy}>{submitLabel}</PrimaryButton>
     </form>
   );
 }
 
-function FrequencyRow({ value, onChange, day, onDay }: { value: Frequency; onChange: (f: Frequency) => void; day: Weekday | null; onDay: (d: Weekday | null) => void }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-2">{(Object.keys(FREQ) as Frequency[]).map((f) => <Chip key={f} on={value === f} onClick={() => onChange(f)}>{FREQ[f]}</Chip>)}</div>
-      {value !== "daily" && value !== "adhoc" && (
-        <label className="flex items-center gap-2 text-[13px] font-bold text-quiet">Preferred day
-          <select value={day ?? ""} onChange={(e) => onDay(e.target.value === "" ? null : (Number(e.target.value) as Weekday))}
-            className="rounded-xl border-[1.5px] border-line bg-white px-2 py-1.5 text-base font-extrabold text-ink">
-            <option value="">Any day</option>{DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
-          </select>
-        </label>
-      )}
-    </div>
-  );
-}
 
 /** Edit any task: everything is editable, and changes count from the next pop */
 export function EditTaskSheet({ task, groups, onSaved, onClose }: { task: Task; groups: Group[]; onSaved: (t: Task) => void; onClose: () => void }) {
@@ -206,13 +192,13 @@ export function EditTaskSheet({ task, groups, onSaved, onClose }: { task: Task; 
   return (
     <Sheet title="Edit task" onClose={onClose} tall>
       <div className="flex items-center justify-between"><TextButton quiet onClick={onClose}>Cancel</TextButton><h2 className="m-0 text-[15px] font-extrabold">Edit task</h2>
-        <TextButton onClick={() => save({ name: name.trim(), level, frequency, preferredDay: frequency === "daily" || frequency === "adhoc" ? null : day, groupId, repeatable })}>Save</TextButton></div>
+        <TextButton onClick={() => save({ name: name.trim(), level, frequency, preferredDay: !takesDay(frequency) ? null : day, groupId, repeatable })}>Save</TextButton></div>
       <label className="flex flex-col gap-2"><span className="text-[13px] font-extrabold text-quiet">Task</span>
         <input className={FIELD} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></label>
       <span className="text-lg font-extrabold">Difficulty</span>
       <LevelGrid value={level} onChange={setLevel} colour={colour} />
       <span className="text-lg font-extrabold">How often</span>
-      <FrequencyRow value={frequency} onChange={setFrequency} day={day} onDay={setDay} />
+      <FrequencyPicker small={false} value={frequency} onChange={setFrequency} day={day} onDay={setDay} />
       <span className="text-lg font-extrabold">Habit</span>
       <div className="flex flex-wrap gap-2">{sameSide.map((g) => <Chip key={g.id} on={g.id === groupId} colour={g.colour} onClick={() => setGroupId(g.id)}>{g.name}</Chip>)}</div>
       <label className="flex items-center justify-between gap-3 rounded-2xl bg-card px-4 py-3.5">

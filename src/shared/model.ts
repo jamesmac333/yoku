@@ -4,13 +4,14 @@
 export type Side = "personal" | "household";
 /** 0 Easy, 1 Medium, 2 Hard, 3 Extreme */
 export type Level = 0 | 1 | 2 | 3;
-export type Frequency = "daily" | "weekly" | "fortnightly" | "monthly" | "adhoc";
+/** How often a task is meant to happen. "x2"–"x6" are that many times a week; "adhoc" shows as Random */
+export type Frequency = "daily" | "x6" | "x5" | "x4" | "x3" | "x2" | "weekly" | "fortnightly" | "monthly" | "adhoc";
 export type PayFrequency = "weekly" | "fortnightly" | "monthly";
 /** 0 Sunday … 6 Saturday */
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export const LEVELS = ["Easy", "Medium", "Hard", "Extreme"] as const;
-export const FREQUENCIES: Frequency[] = ["daily", "weekly", "fortnightly", "monthly", "adhoc"];
+export const FREQUENCIES: Frequency[] = ["daily", "x6", "x5", "x4", "x3", "x2", "weekly", "fortnightly", "monthly", "adhoc"];
 export const PAY_FREQUENCIES: PayFrequency[] = ["weekly", "fortnightly", "monthly"];
 
 /** Category colour keys from the design system */
