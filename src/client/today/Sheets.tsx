@@ -176,7 +176,7 @@ function FrequencyRow({ value, onChange, day, onDay }: { value: Frequency; onCha
       {value !== "daily" && value !== "adhoc" && (
         <label className="flex items-center gap-2 text-[13px] font-bold text-quiet">Preferred day
           <select value={day ?? ""} onChange={(e) => onDay(e.target.value === "" ? null : (Number(e.target.value) as Weekday))}
-            className="rounded-xl border-[1.5px] border-line bg-white px-2 py-1.5 text-sm font-extrabold text-ink">
+            className="rounded-xl border-[1.5px] border-line bg-white px-2 py-1.5 text-base font-extrabold text-ink">
             <option value="">Any day</option>{DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
           </select>
         </label>

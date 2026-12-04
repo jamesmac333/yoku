@@ -149,7 +149,7 @@ function GroupDetail({ me, group, groups, tasks, stats, onBack, onChanged, nav }
       </div>
       {renaming ? (
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run(() => api.updateGroup(group.id, { name: name.trim() })).then(() => setRenaming(false)); }}>
-          <input autoFocus className={`${FIELD} min-w-0 flex-1`} value={name} onChange={(e) => setName(e.target.value)} maxLength={40} aria-label="Name" />
+          <input autoFocus className={`${FIELD} min-w-0 flex-1`} value={name} onChange={(e) => setName(e.target.value)} maxLength={40} aria-label="Habit" autoComplete="off" />
           <button type="submit" className="rounded-2xl border-0 bg-ink px-4 text-sm font-extrabold text-white">Save</button>
         </form>
       ) : (
