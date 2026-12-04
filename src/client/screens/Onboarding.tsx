@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { CATEGORY_COLOUR, CHORE_BANK, CHORE_CATEGORIES, colourFor, ideasFor, STARTER_THEMES, type BankTask } from "../../shared/bank.ts";
+import { CATEGORY_COLOUR, CHORE_BANK, CHORE_CATEGORIES, colourFor, ideasFor, STARTER_HABITS, type BankTask } from "../../shared/bank.ts";
 import { LEVELS, type ChoreRewards, type ColourKey, type Frequency, type Level, type PayFrequency, type Weekday } from "../../shared/model.ts";
 import { addDays, appDate, suggestPrices } from "../../shared/rules.ts";
 import { api, type StepInput } from "../api.ts";
@@ -110,7 +110,12 @@ export function Onboarding({ name, timeZone, onDone }: { name: string; timeZone:
   else if (side && mode?.kind === "edit" && editing) {
     const n = editing.steps.length;
     button = { label: `Save ${editing.name}`, disabled: n === 0, onClick: () => { setMode({ kind: "list" }); scrollTop(); } };
-    note = n === 0 ? "Add at least one task" : n < ENOUGH ? `${n} task${n === 1 ? "" : "s"}. ${ENOUGH} or more gives you options on different days` : `${n} tasks. Nice`;
+    const easy = editing.steps.some((st) => st.level === 0), big = editing.steps.some((st) => st.level >= 2);
+    note = n === 0 ? "Add at least one task"
+      : side === "personal" && !easy ? "Add something easy for your rough days"
+      : side === "personal" && !big ? "Add something bigger for your best days"
+      : n < ENOUGH ? `${n} task${n === 1 ? "" : "s"}. ${ENOUGH} or more gives you options on different days`
+      : `${n} tasks, from rough days to good ones. Nice`;
   } else if (side && mode?.kind === "list") {
     button = last ? { label: saving ? "Saving…" : "Done", disabled: saving, onClick: finish } : { label: nextLabel(flow[index + 1]), disabled: false, onClick: () => goScreen(1) };
   } else if (screen === "rewards") {
@@ -285,6 +290,7 @@ interface SideCopy {
   pickSub: string;
   pickExample: string;
   starters: readonly string[];
+  tasksTitle: string;
   tasksSub: (habit: string) => string;
   taskExample: string;
   listTitle: string;
@@ -296,10 +302,11 @@ interface SideCopy {
 const PERSONAL_COPY: SideCopy = {
   side: "personal",
   pickTitle: "What personal habit do you want to build?",
-  pickSub: "Start with one, like getting fitter or sleeping better. Then you'll fill it with small tasks you can do during the day to help form the habit.",
+  pickSub: "Something you'd genuinely like to be doing more of. Start with one; you can add more after. Then you'll fill it with tasks you can do during the day to help form it.",
   pickExample: "e.g. Sleep better",
-  starters: STARTER_THEMES,
-  tasksSub: (h) => `What small things could you do during the day to build “${h}”? Each one becomes a pill you can pop. Keep them small enough for a tired day.`,
+  starters: STARTER_HABITS.map((h) => h.name),
+  tasksTitle: "Tasks for your best and worst days",
+  tasksSub: (h) => `What could you do to build “${h}”? Give yourself a mix: something tiny you can still manage on a rough day, and something bigger for when you've got energy. Each one becomes a pill you can pop.`,
   taskExample: "e.g. 10 push-ups",
   listTitle: "Your personal habits",
   listSub: "Add another habit, or move on. You can add more any time in the Library.",
@@ -313,6 +320,7 @@ const HOUSEHOLD_COPY: SideCopy = {
   pickSub: "Pick an area, like the kitchen or the garden. Next you'll add the jobs you do in it. These are your own jobs, not the whole household's.",
   pickExample: "e.g. Car",
   starters: CHORE_CATEGORIES,
+  tasksTitle: "Add the jobs you do",
   tasksSub: (h) => `Which jobs do you do for “${h}”? Each one becomes a pill you can pop when it's done.`,
   taskExample: "e.g. Wipe the benches",
   listTitle: "Your household habits",
@@ -322,6 +330,7 @@ const HOUSEHOLD_COPY: SideCopy = {
 };
 
 const ENOUGH = 3;
+const DAY_KIND = ["Rough day", "Normal day", "Good day", "Best day"];
 const tidy = (raw: string, max: number) => raw.trim().replace(/\s+/g, " ").slice(0, max);
 
 function ideasForSide(side: "personal" | "household", habit: string): BankTask[] {
@@ -355,7 +364,7 @@ function PickHabit({ copy, habits, onPick }: { copy: SideCopy; habits: ThemeDraf
         <button type="submit" disabled={!text.trim() || taken(tidy(text, 40))} className="rounded-2xl border-0 bg-ink px-4 text-sm font-extrabold text-white disabled:opacity-30">Next</button>
       </form>
       <Card>
-        <span className="text-[13px] font-extrabold text-quiet">Or start with one of these</span>
+        <span className="text-[13px] font-extrabold text-quiet">{copy.side === "personal" ? "Or one of these, if it rings true" : "Or start with one of these"}</span>
         <div className="flex flex-wrap gap-2">
           {copy.starters.filter((s) => !taken(s)).map((s) => (
             <Chip key={s} colour={habitColour(copy.side, s, [])} onClick={() => pick(s)}>{s}</Chip>
@@ -389,7 +398,7 @@ function TaskComposer({ copy, habit, taken, onAdd }: { copy: SideCopy; habit: Th
         className={`border-0 bg-transparent text-[15px] font-extrabold text-ink outline-none placeholder:font-semibold placeholder:text-[#A19DB0] ${open ? "p-0" : "px-4 py-3.5"}`} />
       {open && (
         <div className="flex flex-col gap-3 [animation:fade-in_.2s_ease]">
-          <span className="text-[13px] font-extrabold">How hard is it?{copy.side === "household" ? " Harder jobs earn more." : ""}</span>
+          <span className="text-[13px] font-extrabold">How hard is it?{copy.side === "household" ? " Harder jobs earn more." : " Easy for rough days, harder for your best."}</span>
           <LevelPicker value={level} onChange={setLevel} colour={habit.colour} />
           <span className="text-[13px] font-extrabold">How often?</span>
           <FrequencyPicker value={frequency} onChange={(f) => setFrequency(f)} day={day} onDay={setDay} />
@@ -408,7 +417,7 @@ function TaskComposer({ copy, habit, taken, onAdd }: { copy: SideCopy; habit: Th
 /** Fill one habit with small tasks */
 function EditHabit({ copy, habit, onChange }: { copy: SideCopy; habit: ThemeDraft; onChange: (h: ThemeDraft) => void }) {
   const [open, setOpen] = useState<number | null>(null);
-  const ideas = ideasForSide(copy.side, habit.name).slice(0, 6);
+  const ideas = ideasForSide(copy.side, habit.name).slice(0, 6).sort((a, b) => a.level - b.level);
   const has = (n: string) => habit.steps.some((s) => s.name.toLowerCase() === n.toLowerCase());
   const set = (i: number, patch: Partial<StepInput>) => onChange({ ...habit, steps: habit.steps.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
   const remove = (i: number) => { onChange({ ...habit, steps: habit.steps.filter((_, j) => j !== i) }); setOpen(null); };
@@ -418,7 +427,7 @@ function EditHabit({ copy, habit, onChange }: { copy: SideCopy; habit: ThemeDraf
         <span className="inline-flex items-center gap-2 self-start rounded-full px-3 py-1 text-xs font-extrabold" style={{ background: COLOUR[habit.colour][0] }}>
           <Dot colour={habit.colour} />{habit.name}
         </span>
-        <Heading title="Add some small tasks" sub={copy.tasksSub(habit.name)} />
+        <Heading title={copy.tasksTitle} sub={copy.tasksSub(habit.name)} />
       </div>
 
       {habit.steps.length > 0 && (
@@ -436,7 +445,7 @@ function EditHabit({ copy, habit, onChange }: { copy: SideCopy; habit: ThemeDraf
               </button>
               {open === i && (
                 <div className="flex flex-col gap-2.5">
-                  <span className="text-[13px] font-extrabold">How hard is it?{copy.side === "household" ? " Harder jobs earn more." : ""}</span>
+                  <span className="text-[13px] font-extrabold">How hard is it?{copy.side === "household" ? " Harder jobs earn more." : " Easy for rough days, harder for your best."}</span>
                   <LevelPicker value={s.level} onChange={(l) => set(i, { level: l })} colour={habit.colour} />
                   <span className="text-[13px] font-extrabold">How often?</span>
                   <FrequencyPicker value={s.frequency} day={s.preferredDay}
@@ -458,9 +467,15 @@ function EditHabit({ copy, habit, onChange }: { copy: SideCopy; habit: ThemeDraf
       {ideas.length > 0 && (
         <aside className="flex flex-col gap-2 rounded-[20px] border-[1.5px] border-dashed border-line px-4 py-3.5">
           <span className="text-[13px] font-extrabold">Need some inspiration?</span>
-          <span className="text-xs font-semibold leading-relaxed text-quiet">Other people use things like these. Think about what would actually fit your day, and make it your own.</span>
+          <span className="text-xs font-semibold leading-relaxed text-quiet">Things like these, from a rough day to a great one. Think about what would actually fit your life, and make it your own.</span>
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
-            {ideas.map((b) => <li key={b.name} className="text-[13px] font-semibold italic text-quiet">“{b.name}”</li>)}
+            {ideas.map((b) => (
+              <li key={b.name} className="flex items-center gap-2 text-[13px] font-semibold text-quiet">
+                <Pill level={b.level} colour={habit.colour} width={26} />
+                <span className="italic">“{b.name}”</span>
+                {copy.side === "personal" && <span className="ml-auto whitespace-nowrap text-[11px] font-bold not-italic text-quiet/80">{DAY_KIND[b.level]}</span>}
+              </li>
+            ))}
           </ul>
         </aside>
       )}

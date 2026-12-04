@@ -60,6 +60,22 @@ const toTask = (side: Side) => ([category, name, l, f]: [string, string, string,
 export const PERSONAL_BANK: BankTask[] = PERSONAL.map(toTask("personal"));
 export const CHORE_BANK: BankTask[] = HOUSEHOLD.map(toTask("household"));
 
+/** Starter habits offered when setting up: personal, specific, each with ideas from rough days to best days */
+type Idea = [name: string, level: Level, frequency: Frequency];
+export const STARTER_HABITS: { name: string; category: string; ideas: Idea[] }[] = [
+  { name: "Get fitter", category: "Fitness", ideas: [["Stretch for 2 minutes", 0, "daily"], ["10 push-ups", 0, "daily"], ["20-minute walk", 1, "daily"], ["30-minute run", 2, "weekly"], ["Full gym session", 3, "weekly"]] },
+  { name: "Sleep better", category: "Health", ideas: [["Phone away by 10pm", 0, "daily"], ["In bed by 10:30", 0, "daily"], ["No coffee after 2pm", 1, "daily"], ["Wind-down routine, no screens", 1, "daily"], ["A whole week of early nights", 3, "weekly"]] },
+  { name: "Eat better", category: "Health", ideas: [["Drink a big glass of water", 0, "daily"], ["Add a piece of fruit", 0, "daily"], ["Cook instead of takeaways", 1, "daily"], ["Plan the week's meals", 2, "weekly"], ["Try a new healthy recipe", 2, "weekly"]] },
+  { name: "Be more creative", category: "Creative", ideas: [["Doodle for 5 minutes", 0, "daily"], ["Write down one idea", 0, "daily"], ["Make something for 30 minutes", 1, "daily"], ["Finish a small project", 2, "weekly"], ["A whole afternoon of making", 3, "monthly"]] },
+  { name: "Learn to paint", category: "Creative", ideas: [["Watch a 5-minute tutorial", 0, "daily"], ["Paint one small swatch", 0, "daily"], ["Practise for 20 minutes", 1, "daily"], ["Finish a small painting", 2, "weekly"], ["Paint something you're proud of", 3, "monthly"]] },
+  { name: "Read more", category: "Hobby", ideas: [["Read one page", 0, "daily"], ["Read for 10 minutes before bed", 0, "daily"], ["Read a chapter", 1, "daily"], ["An hour with a book, no phone", 2, "weekly"], ["Finish a book", 3, "monthly"]] },
+  { name: "Socialise more", category: "Social", ideas: [["Text a friend", 0, "daily"], ["Reply to that message", 0, "adhoc"], ["Call someone you miss", 1, "weekly"], ["Catch up for a coffee", 2, "weekly"], ["Host a dinner or plan an outing", 3, "monthly"]] },
+  { name: "Feel calmer", category: "Health", ideas: [["Three slow breaths", 0, "daily"], ["Write one thing you're grateful for", 0, "daily"], ["10-minute walk without your phone", 1, "daily"], ["15 minutes of meditation", 1, "daily"], ["A screen-free evening", 2, "weekly"]] },
+  { name: "Learn a language", category: "Learning", ideas: [["Learn 3 new words", 0, "daily"], ["One app lesson", 0, "daily"], ["20 minutes of practice", 1, "daily"], ["Watch a show in that language", 2, "weekly"], ["Have a real conversation", 3, "monthly"]] },
+  { name: "Spend less time on my phone", category: "Health", ideas: [["Phone out of the bedroom", 0, "daily"], ["No phone at meals", 0, "daily"], ["An hour with it in another room", 1, "daily"], ["Delete one app for the week", 2, "weekly"], ["A phone-free day", 3, "monthly"]] },
+];
+const starterFor = (name: string) => STARTER_HABITS.find((h) => h.name.toLowerCase() === name.trim().toLowerCase());
+
 /** Starter theme chips on the "What are you working on?" screen */
 export const STARTER_THEMES = ["Fitness", "Creative", "Health", "Hobby", "Learning", "Social"] as const;
 export const CHORE_CATEGORIES = ["Cleaning", "Garden", "Cooking", "Laundry", "Pets", "Organising", "Admin and errands"] as const;
@@ -85,6 +101,8 @@ export function matchTheme(name: string): string | null {
   const n = name.toLowerCase();
   const exact = STARTER_THEMES.find((t) => t.toLowerCase() === n);
   if (exact) return exact;
+  const starter = starterFor(n);
+  if (starter) return starter.category;
   return KEYWORDS.find(([, re]) => re.test(n))?.[0] ?? null;
 }
 
@@ -99,6 +117,8 @@ export function colourFor(name: string, used: ColourKey[] = []): ColourKey {
 
 /** Ideas for a theme: matching bank tasks, or general ones for a theme the app doesn't recognise */
 export function ideasFor(theme: string): BankTask[] {
+  const starter = starterFor(theme);
+  if (starter) return starter.ideas.map(([name, level, frequency]) => ({ side: "personal", category: starter.category, name, level, frequency }));
   const m = matchTheme(theme);
   if (m) return PERSONAL_BANK.filter((t) => t.category === m);
   return [
