@@ -6,9 +6,17 @@ export const POINTS: Record<Level, number> = { 0: 10, 1: 20, 2: 35, 3: 50 };
 /** Price weight per level used by the suggested-price formula */
 export const LEVEL_WEIGHT: Record<Level, number> = { 0: 1, 1: 2, 2: 3, 3: 5 };
 /** Expected times per week, for the price formula */
-export const TIMES_PER_WEEK: Record<Frequency, number> = { daily: 7, weekly: 1, fortnightly: 0.5, monthly: 0.25, adhoc: 0.5 };
+export const TIMES_PER_WEEK: Record<Frequency, number> = { daily: 7, x6: 6, x5: 5, x4: 4, x3: 3, x2: 2, weekly: 1, fortnightly: 0.5, monthly: 0.25, adhoc: 0.5 };
 /** Expected days between doing a task, for the due score */
-export const INTERVAL_DAYS: Record<Exclude<Frequency, "adhoc">, number> = { daily: 1, weekly: 7, fortnightly: 14, monthly: 30 };
+export const INTERVAL_DAYS: Record<Exclude<Frequency, "adhoc">, number> = { daily: 1, x6: 7 / 6, x5: 7 / 5, x4: 7 / 4, x3: 7 / 3, x2: 7 / 2, weekly: 7, fortnightly: 14, monthly: 30 };
+
+/** How a frequency reads: "Daily", "3× a week", "Random" */
+export function frequencyLabel(f: Frequency): string {
+  if (f.startsWith("x")) return `${f.slice(1)}× a week`;
+  return { daily: "Daily", weekly: "Weekly", fortnightly: "Fortnightly", monthly: "Monthly", adhoc: "Random" }[f as "daily"];
+}
+/** Only weekly, fortnightly and monthly tasks have a preferred day */
+export const takesDay = (f: Frequency) => f === "weekly" || f === "fortnightly" || f === "monthly";
 export const WEEKS_PER_PERIOD: Record<PayFrequency, number> = { weekly: 1, fortnightly: 2, monthly: 52 / 12 };
 /** Morning recommendations shown before "see all", by energy */
 export const ENERGY_COUNT = { low: 3, steady: 5, bright: 8 } as const;

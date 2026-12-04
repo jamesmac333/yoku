@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { LEVELS, type Group, type GroupStats, type Level, type Me, type Settings, type Side, type Task } from "../../shared/model.ts";
-import { formatCents, paysMoney } from "../../shared/rules.ts";
+import { formatCents, paysMoney, takesDay } from "../../shared/rules.ts";
 import { api } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
 import { Chip, PrimaryButton, TextButton, CloseIcon, PlusIcon } from "../components/ui.tsx";
@@ -293,7 +293,7 @@ function TaskRow({ task, colour, side, settings, open, groups, onToggle, onSave 
           <LevelPicker value={task.level} onChange={(l: Level) => onSave({ level: l })} colour={colour} />
           <span className="text-[13px] font-extrabold">How often?</span>
           <FrequencyPicker value={task.frequency} day={task.preferredDay}
-            onChange={(f) => onSave({ frequency: f, preferredDay: f === "daily" || f === "adhoc" ? null : task.preferredDay })}
+            onChange={(f) => onSave({ frequency: f, preferredDay: !takesDay(f) ? null : task.preferredDay })}
             onDay={(d) => onSave({ preferredDay: d })} />
           {groups.length > 1 && (
             <>
