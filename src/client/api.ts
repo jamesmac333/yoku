@@ -10,7 +10,7 @@ export interface OnboardingPayload {
   choreRewards: "money" | "points";
   themes: { name: string; colour: ColourKey; steps: StepInput[] }[];
   chores: (StepInput & { category: string; colour: ColourKey })[];
-  money: Partial<Pick<Settings, "payFrequency" | "nextPayday" | "payCapCents" | "earnGoalCents" | "goalBonusCents" | "pricesCents">>;
+  money: Partial<Pick<Settings, "payFrequency" | "nextPayday" | "payCapCents" | "earnGoalCents" | "choresPerDay" | "goalBonusCents" | "pricesCents">>;
 }
 
 export class ApiError extends Error {

@@ -10,7 +10,7 @@ import { FlipPack } from "./AllPopped.tsx";
 import { Pack } from "./Pack.tsx";
 import { HomeScreenHint } from "../components/HomeScreenHint.tsx";
 import { flush, isOffline, queued, queuePop, saveToday, savedToday, unqueue, withQueued } from "../offline.ts";
-import { GroupedOptions, TopOptions } from "./Options.tsx";
+import { HabitBrowser, TopOptions } from "./Options.tsx";
 import { EditTaskSheet, PickerSheet } from "./Sheets.tsx";
 
 type SheetState =
@@ -399,13 +399,12 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
   onAdd: (i: AddItem) => Promise<void>; onRemove: (i: PackItem) => void; onConfirm: () => void; onTaskCreated: (t: Task) => void;
 }) {
   const [energy, setEnergy] = useState<keyof typeof ENERGY_COUNT>("steady");
-  const [showAll, setShowAll] = useState(false);
   const [sheet, setSheet] = useState<null | "oneoff" | "new">(null);
   const [error, setError] = useState("");
   const { weekday } = dateParts(today.date);
   const s = me.settings;
   const free = recs.filter((r) => !r.inPack);
-  const count = showAll ? 999 : ENERGY_COUNT[energy];
+  const count = ENERGY_COUNT[energy];
   const lists = ([["personal", "Personal"], ["household", "Household"]] as const)
     .filter(([side]) => (side === "personal" ? s.personalOn : s.householdOn))
     .map(([side, label]) => ({ label, list: free.filter((r) => r.task.side === side).slice(0, count) }));
@@ -421,7 +420,7 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
         <span className="text-sm font-extrabold">How are you feeling?</span>
         <div role="radiogroup" aria-label="Energy" className="flex rounded-[14px] bg-chip p-1">
           {([["low", "Low"], ["steady", "Steady"], ["bright", "Bright"]] as const).map(([k, t]) => (
-            <button key={k} type="button" role="radio" aria-checked={energy === k} onClick={() => { setEnergy(k); setShowAll(false); }}
+            <button key={k} type="button" role="radio" aria-checked={energy === k} onClick={() => setEnergy(k)}
               className={`flex-1 rounded-[11px] border-0 p-2.5 text-sm ${energy === k ? "bg-white font-extrabold shadow-[0_1px_3px_rgba(30,27,46,0.12)]" : "bg-transparent font-bold text-quiet"}`}>{t}</button>
           ))}
         </div>
@@ -437,14 +436,14 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
       )}
 
       {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
-      {showAll ? (
-        <GroupedOptions recs={free} groups={groups} settings={s} onPick={tap} />
-      ) : (
-        lists.map(({ label, list }) => <TopOptions key={label} title={`Recommended · ${label}`} recs={list} groups={groups} settings={s} onPick={tap} />)
+      {lists.map(({ label, list }) => <TopOptions key={label} title={`Suggested for a ${energy} day · ${label}`} recs={list} groups={groups} settings={s} onPick={tap} />)}
+      {free.length > 0 && (
+        <>
+          <span className="-mb-2 mt-1 text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">All tasks, by habit</span>
+          <HabitBrowser recs={free} groups={groups} settings={s} onPick={tap} />
+        </>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {!showAll && free.length > lists.reduce((n, l) => n + l.list.length, 0) ? <TextButton onClick={() => setShowAll(true)}>See all, by habit</TextButton>
-          : showAll ? <TextButton quiet onClick={() => setShowAll(false)}>Show fewer</TextButton> : <span />}
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <div className="flex gap-3"><TextButton onClick={() => setSheet("oneoff")}>+ One-off</TextButton><TextButton onClick={() => setSheet("new")}>+ New task</TextButton></div>
       </div>
       <div className="mt-auto"><PrimaryButton onClick={onConfirm}>Confirm my day</PrimaryButton></div>

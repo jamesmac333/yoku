@@ -2,7 +2,7 @@ import { useState } from "react";
 import { LEVELS, type Frequency, type Group, type Level, type Recommendation, type Settings, type Side, type Task, type Weekday } from "../../shared/model.ts";
 import { api, type AddItem } from "../api.ts";
 import { Pill } from "../components/Pill.tsx";
-import { GroupedOptions, TopOptions } from "./Options.tsx";
+import { HabitBrowser, TopOptions } from "./Options.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { Chip, FIELD, PrimaryButton, TextButton } from "../components/ui.tsx";
 import { FrequencyPicker } from "../components/FrequencyPicker.tsx";
@@ -46,7 +46,6 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
   const [tab, setTab] = useState(startTab);
   // Everything added while this sheet is open, in order, so each pick visibly lands
   const [added, setAdded] = useState<{ key: string; name: string }[]>([]);
-  const [showAll, setShowAll] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const addedKeys = new Set(added.map((a) => a.key));
@@ -63,8 +62,6 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
 
   // Tasks already in today's pack don't show; ones added from this sheet stay, ticked
   const open = recs.filter((r) => !r.inPack || addedKeys.has(r.task.id));
-  const sides = ([["personal", "Recommended · personal"], ["household", "Recommended · household"]] as [Side, string][])
-    .filter(([side]) => (side === "personal" ? settings.personalOn : settings.householdOn));
   const pickRec = (r: Recommendation) => { if (!addedKeys.has(r.task.id) && !busy) pick({ taskId: r.task.id }, r.task.name, r.task.id); };
   const lastAdded = added[added.length - 1];
 
@@ -83,16 +80,12 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
       {tab === "suggestions" && (
         <>
           {recs.length === 0 && <span className="text-sm font-semibold text-quiet">No tasks yet. Add one under New task.</span>}
-          {preferGroup || showAll ? (
-            <GroupedOptions recs={open} groups={groups} settings={settings} preferGroup={preferGroup} onPick={pickRec} added={addedKeys} />
-          ) : (
-            <>
-              {sides.map(([side, label]) => (
-                <TopOptions key={side} title={label} recs={open.filter((r) => r.task.side === side).slice(0, 5 + added.length)} groups={groups} settings={settings} onPick={pickRec} added={addedKeys} />
-              ))}
-              {open.length > 0 && <TextButton onClick={() => setShowAll(true)}>See all, by habit</TextButton>}
-            </>
+          {open.length > 0 && !preferGroup && (
+            <TopOptions title="Suggested now" recs={open.slice(0, 3)}
+              groups={groups} settings={settings} onPick={pickRec} added={addedKeys} />
           )}
+          {open.length > 0 && <span className="-mb-1 mt-1 text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">All tasks, by habit</span>}
+          <HabitBrowser recs={open} groups={groups} settings={settings} preferGroup={preferGroup} onPick={pickRec} added={addedKeys} />
         </>
       )}
       {tab !== "suggestions" && lastAdded && (

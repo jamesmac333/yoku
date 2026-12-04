@@ -125,6 +125,8 @@ export interface Settings {
   earnGoalCents: number | null;
   /** Re-balance prices toward the goal whenever household tasks change. Turned off by setting a price by hand */
   autoPrices: boolean;
+  /** How many household tasks you do on a typical day. Prices assume this many, not every task you keep as an option */
+  choresPerDay: number;
   goalEnabled: boolean;
   goalPoints: number | null; // null until calibrated after 14 days
   goalBonusCents: number;
@@ -148,6 +150,7 @@ export const DEFAULT_SETTINGS: Settings = {
   payCapCents: 10000,
   earnGoalCents: null,
   autoPrices: true,
+  choresPerDay: 3,
   goalEnabled: true,
   goalPoints: null,
   goalBonusCents: 100,

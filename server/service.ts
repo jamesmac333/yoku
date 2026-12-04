@@ -70,7 +70,7 @@ export class Yoku {
     // Setting a price by hand means you're choosing prices yourself, so they stop re-balancing
     if ("pricesCents" in patch && !("autoPrices" in patch)) next.autoPrices = false;
     await this.store.set(P.settings(this.uid), next);
-    const affectsPrices = ["earnGoalCents", "payFrequency", "autoPrices", "householdOn", "choreRewards"].some((k) => k in patch);
+    const affectsPrices = ["earnGoalCents", "payFrequency", "autoPrices", "householdOn", "choreRewards", "choresPerDay"].some((k) => k in patch);
     if (affectsPrices) return (await this.reprice()) ?? next;
     return next;
   }
@@ -86,7 +86,7 @@ export class Yoku {
     const archivedGroups = new Set((await this.store.list<import("../src/shared/model.ts").Group>(P.groups(this.uid))).filter((g) => g.archived).map((g) => g.id));
     const tasks = (await this.store.list<Task>(P.tasks(this.uid))).filter((t) => t.side === "household" && !t.archived && !archivedGroups.has(t.groupId));
     if (!tasks.length) return null;
-    const prices = pricesForGoal(tasks, s.earnGoalCents, s.payFrequency);
+    const prices = pricesForGoal(tasks, s.earnGoalCents, s.payFrequency, s.choresPerDay);
     if (prices.every((c, i) => c === s.pricesCents[i])) return null;
     const next = { ...s, pricesCents: prices };
     await this.store.set(P.settings(this.uid), next);
@@ -570,7 +570,7 @@ export interface OnboardingInput {
   choreRewards: import("../src/shared/model.ts").ChoreRewards;
   themes: { name: string; colour: import("../src/shared/model.ts").ColourKey; steps: TaskInput[] }[];
   chores: (TaskInput & { category: string; colour: import("../src/shared/model.ts").ColourKey })[];
-  money: Partial<Pick<Settings, "payFrequency" | "nextPayday" | "payCapCents" | "earnGoalCents" | "goalBonusCents" | "pricesCents">>;
+  money: Partial<Pick<Settings, "payFrequency" | "nextPayday" | "payCapCents" | "earnGoalCents" | "choresPerDay" | "goalBonusCents" | "pricesCents">>;
 }
 export interface TaskInput {
   name: string;

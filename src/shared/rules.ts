@@ -19,7 +19,8 @@ export function frequencyLabel(f: Frequency): string {
 export const takesDay = (f: Frequency) => f === "weekly" || f === "fortnightly" || f === "monthly";
 export const WEEKS_PER_PERIOD: Record<PayFrequency, number> = { weekly: 1, fortnightly: 2, monthly: 52 / 12 };
 /** Morning recommendations shown before "see all", by energy */
-export const ENERGY_COUNT = { low: 3, steady: 5, bright: 8 } as const;
+/** How many suggestions each side shows on the morning screen, by mood. The rest are a tap away, grouped by habit */
+export const ENERGY_COUNT = { low: 2, steady: 3, bright: 4 } as const;
 
 /** Round cents to the nearest 50c, never below 50c */
 export function roundToFiftyCents(cents: number): number {
@@ -158,23 +159,37 @@ export function recommendRank(frequency: Frequency, score: number | null, popsLa
 
 const STARTING_PRICES: [number, number, number, number] = [150, 300, 450, 750];
 
-/** Prices that earn about the goal each pay period if every household task is done as often as planned */
-export function pricesForGoal(
-  tasks: (Pick<Task, "level" | "frequency"> & { priceCents?: number | null })[], goalCents: number, payFrequency: PayFrequency,
-): [number, number, number, number] {
+type PricedTask = Pick<Task, "level" | "frequency"> & { priceCents?: number | null };
+
+/**
+ * The share of your planned household tasks you'll actually do, given how many you do on a typical day.
+ * Lots of tasks kept as options shouldn't make each one worth less: you only pick a few each day.
+ * With no daily number, it assumes you do them all.
+ */
+export function shareDone(tasks: PricedTask[], payFrequency: PayFrequency, perDay?: number | null): number {
+  if (!perDay) return 1;
   const weeks = WEEKS_PER_PERIOD[payFrequency];
+  const planned = tasks.reduce((sum, t) => sum + TIMES_PER_WEEK[t.frequency] * weeks, 0);
+  return planned ? Math.min(1, (perDay * 7 * weeks) / planned) : 1;
+}
+
+/** Prices that earn about the goal each pay period, doing your usual number of household tasks a day (or all of them) */
+export function pricesForGoal(tasks: PricedTask[], goalCents: number, payFrequency: PayFrequency, perDay?: number | null): [number, number, number, number] {
+  const weeks = WEEKS_PER_PERIOD[payFrequency];
+  const share = shareDone(tasks, payFrequency, perDay);
   // Tasks with their own price keep it, and what they earn comes off the goal first
-  const fixed = tasks.reduce((sum, t) => sum + (t.priceCents ?? 0) * TIMES_PER_WEEK[t.frequency] * weeks, 0);
-  const units = tasks.filter((t) => t.priceCents == null).reduce((sum, t) => sum + LEVEL_WEIGHT[t.level] * TIMES_PER_WEEK[t.frequency] * weeks, 0);
+  const fixed = share * tasks.reduce((sum, t) => sum + (t.priceCents ?? 0) * TIMES_PER_WEEK[t.frequency] * weeks, 0);
+  const units = share * tasks.filter((t) => t.priceCents == null).reduce((sum, t) => sum + LEVEL_WEIGHT[t.level] * TIMES_PER_WEEK[t.frequency] * weeks, 0);
   const left = goalCents - fixed;
   if (!units || left <= 0) return STARTING_PRICES;
   return ([0, 1, 2, 3] as Level[]).map((l) => Math.max(50, roundToFiftyCents((left / units) * LEVEL_WEIGHT[l]))) as [number, number, number, number];
 }
 
-/** Roughly what doing every household task as often as planned earns in a pay period, at these prices (a task's own price wins) */
-export function likelyEarnings(tasks: (Pick<Task, "level" | "frequency"> & { priceCents?: number | null })[], prices: readonly number[], payFrequency: PayFrequency): number {
+/** Roughly what a pay period earns at these prices, doing your usual number of household tasks a day (or all of them). A task's own price wins */
+export function likelyEarnings(tasks: PricedTask[], prices: readonly number[], payFrequency: PayFrequency, perDay?: number | null): number {
   const weeks = WEEKS_PER_PERIOD[payFrequency];
-  return Math.round(tasks.reduce((sum, t) => sum + (t.priceCents ?? prices[t.level]) * TIMES_PER_WEEK[t.frequency] * weeks, 0) / 50) * 50;
+  const share = shareDone(tasks, payFrequency, perDay);
+  return Math.round((share * tasks.reduce((sum, t) => sum + (t.priceCents ?? prices[t.level]) * TIMES_PER_WEEK[t.frequency] * weeks, 0)) / 50) * 50;
 }
 
 /** A starting goal for accounts that don't have one: about two-thirds of the cap, to the dollar */

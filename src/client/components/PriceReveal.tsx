@@ -47,7 +47,7 @@ export function PriceReveal({ prices, likelyCents, capCents, payFrequency, scrol
         ))}
       </div>
       <span className="price-note text-[13px] font-semibold leading-relaxed text-ink/70">
-        Do what you've picked and you'll earn about <b className="text-ink">{dollars(Math.min(likelyCents, capCents))}</b> a {period}. Extra tasks and big weeks
+        On a typical day of household tasks you'll earn about <b className="text-ink">{dollars(Math.min(likelyCents, capCents))}</b> a {period}. Extra tasks and big weeks
         top out at your {dollars(capCents)} cap.
       </span>
     </div>

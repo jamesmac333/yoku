@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { LEVELS, type Group, type GroupStats, type Level, type Me, type Settings, type Side, type Task } from "../../shared/model.ts";
 import { formatCents, paysMoney, takesDay } from "../../shared/rules.ts";
 import { api } from "../api.ts";
@@ -124,7 +124,13 @@ function HabitPopup({ settings, group, newSide, groups, tasks, stats, onCreated,
   useLockedPage();
   const [name, setName] = useState(group?.name ?? "");
   const [editing, setEditing] = useState<string | null>(null);
+  // The last task removed, for a few seconds, so it can be undone
+  const [removed, setRemoved] = useState<Task | null>(null);
+  useEffect(() => { if (!removed) return; const t = window.setTimeout(() => setRemoved(null), 6000); return () => window.clearTimeout(t); }, [removed]);
   const [busy, setBusy] = useState(false);
+  // Starting a habit fresh: ask first, then archive every task and invite new ones
+  const [freshAsk, setFreshAsk] = useState(false);
+  const [fresh, setFresh] = useState(false);
   const [error, setError] = useState("");
   const others = groups.filter((g) => g.side === side && g.id !== group?.id);
   const colour = group?.colour ?? habitColour(side, name, others.filter((g) => !g.archived).map((g) => g.colour));
@@ -141,6 +147,13 @@ function HabitPopup({ settings, group, newSide, groups, tasks, stats, onCreated,
     setError(""); setBusy(true);
     try { await fn(); onChanged(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
+  const startFresh = () => run(async () => {
+    if (!group) return;
+    await Promise.all(active.map((t) => api.updateTask(t.id, { archived: true })));
+    setFreshAsk(false); setFresh(true); setEditing(null); setRemoved(null);
+    window.setTimeout(() => (document.querySelector(`[aria-label="A small task for ${group.name}"]`) as HTMLInputElement | null)?.focus(), 350);
+  });
+  const remove = (t: Task) => { setEditing(null); setRemoved(t); run(() => api.updateTask(t.id, { archived: true })); };
   const create = () => run(async () => {
     if (!clean || clash) return;
     onCreated(await api.createGroup({ side, name: clean.charAt(0).toUpperCase() + clean.slice(1), colour }));
@@ -198,12 +211,29 @@ function HabitPopup({ settings, group, newSide, groups, tasks, stats, onCreated,
                   <span aria-hidden="true" className="font-extrabold text-ink">↻</span>
                   <span>Tasks stay here, ready to add to any day. For something you'll only do once, use <b className="text-ink">+ One-off</b> on Today instead.</span>
                 </span>
-                {active.length === 0 && <span className="text-sm font-semibold text-quiet">No tasks yet. Add one below.</span>}
+                {fresh && active.length === 0 ? (
+                  <div className="flex flex-col gap-1 rounded-2xl px-4 py-3" style={{ background: bg }}>
+                    <span className="text-[15px] font-extrabold">A fresh start for {group.name}</span>
+                    <span className="text-[13px] font-semibold leading-snug text-ink/70">
+                      {side === "personal" ? "Add the tasks you want now: something easy for rough days, and something bigger for good ones." : "Add the jobs you do now."} Your old tasks are kept under Archived tasks, so nothing's lost.
+                    </span>
+                  </div>
+                ) : active.length === 0 && <span className="text-sm font-semibold text-quiet">No tasks yet. Add one below.</span>}
+                {removed && (
+                  <div className="fade-in flex items-center justify-between rounded-xl bg-ink px-3 py-2 text-white">
+                    <span className="text-[13px] font-bold">Removed “{removed.name}”</span>
+                    <button type="button" onClick={() => { const t = removed; setRemoved(null); run(() => api.updateTask(t.id, { archived: false })); }}
+                      className="border-0 bg-transparent text-[13px] font-extrabold text-white underline">Undo</button>
+                  </div>
+                )}
+                {active.length > 0 && <span className="-mb-2 text-[11px] font-bold text-quiet">Tap a task to change it, or swipe it left to remove it.</span>}
                 {active.map((t) => (
-                  <TaskRow key={t.id} task={t} colour={colour} side={side} settings={settings} open={editing === t.id}
-                    groups={groups.filter((g) => g.side === side && !g.archived)}
-                    onToggle={() => setEditing(editing === t.id ? null : t.id)}
-                    onSave={(patch) => run(() => api.updateTask(t.id, patch))} />
+                  <Swipeable key={t.id} disabled={editing === t.id} onRemove={() => remove(t)}>
+                    <TaskRow task={t} colour={colour} side={side} settings={settings} open={editing === t.id}
+                      groups={groups.filter((g) => g.side === side && !g.archived)}
+                      onToggle={() => setEditing(editing === t.id ? null : t.id)}
+                      onSave={(patch) => run(() => api.updateTask(t.id, patch))} onRemove={() => remove(t)} />
+                  </Swipeable>
                 ))}
                 <TaskComposer copy={copy} habit={{ name: group.name, colour, steps: [] }} taken={(n) => active.some((t) => t.name.toLowerCase() === n.toLowerCase())}
                   onAdd={(st) => run(() => api.createTask({ side, groupId: group.id, name: st.name, level: st.level, frequency: st.frequency, preferredDay: st.preferredDay }))} />
@@ -237,12 +267,29 @@ function HabitPopup({ settings, group, newSide, groups, tasks, stats, onCreated,
             )}
           </div>
         </div>
-        {!area.keyboard && (
+        {/* Hidden while typing or while a task is open, so the only Done on screen is the task's own */}
+        {!area.keyboard && editing === null && (
           <div className="flex flex-col gap-2 border-t border-line bg-white px-5 pt-3" style={{ paddingBottom: "max(14px, env(safe-area-inset-bottom))" }}>
             {group ? (
               <>
-                <PrimaryButton onClick={onClose}>Done</PrimaryButton>
-                <TextButton quiet onClick={() => run(() => api.updateGroup(group.id, { archived: true })).then(onClose)}>Archive this {word(side)}</TextButton>
+                {freshAsk ? (
+                  <div className="flex flex-col gap-2 rounded-2xl bg-card p-3">
+                    <span className="text-[13px] font-extrabold">Start {group.name} fresh?</span>
+                    <span className="text-xs font-semibold leading-snug text-quiet">All {active.length} of its tasks move to Archived tasks, and you add new ones. Its history and earnings stay.</span>
+                    <div className="flex items-center justify-between">
+                      <TextButton quiet onClick={() => setFreshAsk(false)}>Cancel</TextButton>
+                      <button type="button" disabled={busy} onClick={startFresh} className="rounded-full border-0 bg-ink px-4 py-2 text-[13px] font-extrabold text-white disabled:opacity-40">Start fresh</button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <PrimaryButton onClick={onClose}>Back to Library</PrimaryButton>
+                    <div className="flex items-center justify-between">
+                      {active.length > 0 ? <TextButton quiet onClick={() => setFreshAsk(true)}>Start fresh</TextButton> : <span />}
+                      <TextButton quiet onClick={() => run(() => api.updateGroup(group.id, { archived: true })).then(onClose)}>Archive this {word(side)}</TextButton>
+                    </div>
+                  </>
+                )}
               </>
             ) : (
               <>
@@ -257,10 +304,48 @@ function HabitPopup({ settings, group, newSide, groups, tasks, stats, onCreated,
   );
 }
 
+/** Swipe a task left to reveal Remove. Sends it to the habit's archived tasks, where it can be restored */
+function Swipeable({ disabled, onRemove, children }: { disabled: boolean; onRemove: () => void; children: ReactNode }) {
+  const OPEN = -96;
+  const [x, setX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const start = useRef<{ x: number; y: number; base: number; horizontal: boolean | null } | null>(null);
+  // A swipe ends with a tap event; this swallows it so the row doesn't open or snap shut
+  const swiped = useRef(false);
+  useEffect(() => { if (disabled) setX(0); }, [disabled]);
+  return (
+    <div className="relative overflow-hidden rounded-2xl">
+      {x < 0 && (
+        <button type="button" tabIndex={x === OPEN ? 0 : -1} aria-hidden={x !== OPEN} onClick={() => { setX(0); onRemove(); }}
+          className="absolute inset-y-0 right-0 flex w-24 items-center justify-center border-0 bg-[#E5484D] text-sm font-extrabold text-white">Remove</button>
+      )}
+      <div className="relative touch-pan-y" style={{ transform: `translateX(${x}px)`, transition: dragging ? "none" : "transform .22s ease-out" }}
+        onPointerDown={(e) => { if (disabled) return; swiped.current = false; start.current = { x: e.clientX, y: e.clientY, base: x, horizontal: null }; }}
+        onPointerMove={(e) => {
+          const st = start.current; if (!st) return;
+          const dx = e.clientX - st.x, dy = e.clientY - st.y;
+          if (st.horizontal === null && Math.abs(dx) + Math.abs(dy) > 8) st.horizontal = Math.abs(dx) > Math.abs(dy);
+          if (!st.horizontal) return;
+          swiped.current = true;
+          setDragging(true);
+          setX(Math.max(OPEN - 24, Math.min(0, st.base + dx)));
+        }}
+        onPointerUp={() => { const st = start.current; start.current = null; setDragging(false); if (st?.horizontal) setX((v) => (v < OPEN / 2 ? OPEN : 0)); }}
+        onPointerCancel={() => { start.current = null; setDragging(false); setX((v) => (v < OPEN / 2 ? OPEN : 0)); }}
+        onClickCapture={(e) => {
+          if (swiped.current) { swiped.current = false; e.stopPropagation(); e.preventDefault(); return; }
+          if (x !== 0) { e.stopPropagation(); e.preventDefault(); setX(0); }
+        }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /** A task in the pop-up. Tap to open its settings; each change saves straight away */
-function TaskRow({ task, colour, side, settings, open, groups, onToggle, onSave }: {
+function TaskRow({ task, colour, side, settings, open, groups, onToggle, onSave, onRemove }: {
   task: Task; colour: Group["colour"]; side: Side; settings: Settings; open: boolean; groups: Group[];
-  onToggle: () => void; onSave: (patch: Partial<Task>) => Promise<void>;
+  onToggle: () => void; onSave: (patch: Partial<Task>) => Promise<void>; onRemove: () => void;
 }) {
   const [name, setName] = useState(task.name);
   const [price, setPrice] = useState(task.priceCents === null ? "" : (task.priceCents / 100).toFixed(2));
@@ -317,7 +402,7 @@ function TaskRow({ task, colour, side, settings, open, groups, onToggle, onSave 
             <input type="checkbox" checked={task.repeatable} onChange={(e) => onSave({ repeatable: e.target.checked })} className="h-6 w-6 accent-[#1E1B2E]" />
           </label>
           <div className="flex items-center justify-between">
-            <TextButton quiet onClick={() => onSave({ archived: true })}>Archive task</TextButton>
+            <TextButton quiet onClick={onRemove}>Remove task</TextButton>
             <button type="button" onClick={onToggle} className="rounded-full border-0 bg-ink px-4 py-2 text-[13px] font-extrabold text-white">Done</button>
           </div>
           <span className="text-xs font-semibold text-quiet">Changes count from your next pop. Past pops keep what they earned.</span>
