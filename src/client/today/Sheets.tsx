@@ -3,6 +3,7 @@ import { LEVELS, type Frequency, type Group, type Level, type ColourKey, type Re
 import { api, type AddItem } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
 import { HabitBrowser, TopOptions } from "./Options.tsx";
+import { EnergyPicker, suggestFor, useEnergy } from "./Energy.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { CheckIcon, Chip, CloseIcon, FIELD, PrimaryButton, TextButton } from "../components/ui.tsx";
 import { FrequencyPicker } from "../components/FrequencyPicker.tsx";
@@ -51,6 +52,7 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
   onTaskCreated: (t: Task) => void; startTab?: "suggestions" | "new" | "oneoff";
 }) {
   const [tab, setTab] = useState(startTab);
+  const [energy, setEnergy] = useEnergy(today);
   const [staged, setStaged] = useState<Staged[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -107,8 +109,9 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
       {tab === "suggestions" && (
         <>
           {recs.length === 0 && <span className="text-sm font-semibold text-quiet">No tasks yet. Add one under New task.</span>}
+          {open.length > 0 && !preferGroup && <EnergyPicker value={energy} onChange={setEnergy} />}
           {open.length > 0 && !preferGroup && (
-            <TopOptions title="Suggested now" recs={[...open].sort((a, b) => b.rank - a.rank).slice(0, 3)}
+            <TopOptions title={`Suggested for a ${energy} day`} recs={suggestFor(open, energy)}
               groups={groups} settings={settings} onPick={pickRec} added={stagedKeys} selectable={multiple} />
           )}
           {open.length > 0 && <span className="-mb-1 mt-1 text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">All your tasks</span>}
