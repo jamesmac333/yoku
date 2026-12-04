@@ -7,7 +7,7 @@ import { WelcomeDemo } from "../components/WelcomeDemo.tsx";
 import { revealOnFocus, useLockedPage, useVisibleArea } from "../components/viewport.ts";
 import { api, type StepInput } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
-import { Card, Chip, Dot, FIELD, Heading, PrimaryButton, TextButton } from "../components/ui.tsx";
+import { Card, Chip, Dot, FIELD, Heading, PrimaryButton, TextButton, CloseIcon } from "../components/ui.tsx";
 
 type Screen = "purpose" | "personal" | "household" | "rewards";
 export interface ThemeDraft { name: string; colour: ColourKey; steps: StepInput[] }
@@ -529,7 +529,7 @@ function HabitSheet({ copy, open, closing, others, onChange, onSave, onCancel, o
               <span className="text-xs font-extrabold uppercase tracking-[0.08em]" style={{ color: "rgba(30,27,46,.6)" }}>
                 {isNew ? `New ${copy.side} ${copy.side === "personal" ? "habit" : "area"}` : `Your ${copy.side} ${copy.side === "personal" ? "habit" : "area"}`}
               </span>
-              <button type="button" aria-label="Close" onClick={onSave} className="flex h-9 w-9 items-center justify-center rounded-full border-0 bg-white/60 text-lg font-extrabold text-ink">×</button>
+              <button type="button" aria-label="Close" onClick={onSave} className="flex h-9 w-9 items-center justify-center rounded-full border-0 bg-white/60 text-lg font-extrabold text-ink"><CloseIcon /></button>
             </div>
             <input value={habit.name} onChange={(e) => setName(e.target.value)} placeholder={copy.pickExample.replace(/^e\.g\. /, "")}
               aria-label={copy.side === "personal" ? "Habit" : "Area of the house"} maxLength={40}
