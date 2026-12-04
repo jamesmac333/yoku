@@ -75,7 +75,7 @@ export function Library({ me, nav }: { me: Me; nav: ReactNode }) {
         );
       })}
       <button type="button" onClick={() => setNewGroup(true)} className="rounded-[18px] border-[1.5px] border-dashed border-[#D9D6E2] bg-transparent p-3.5 text-sm font-extrabold lg:min-h-[120px] lg:rounded-[22px]">
-        + New theme
+        + New habit
       </button>
       </div>
       {active.length === 0 && <span className="text-sm font-semibold text-quiet">Nothing here yet.</span>}

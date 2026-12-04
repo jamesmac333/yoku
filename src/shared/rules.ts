@@ -151,10 +151,16 @@ export function recommendRank(frequency: Frequency, score: number | null, popsLa
 const STARTING_PRICES: [number, number, number, number] = [150, 300, 450, 750];
 
 /** Prices that earn about the goal each pay period if every household task is done as often as planned */
-export function pricesForGoal(tasks: Pick<Task, "level" | "frequency">[], goalCents: number, payFrequency: PayFrequency): [number, number, number, number] {
-  const units = tasks.reduce((sum, t) => sum + LEVEL_WEIGHT[t.level] * TIMES_PER_WEEK[t.frequency] * WEEKS_PER_PERIOD[payFrequency], 0);
-  if (!units || goalCents <= 0) return STARTING_PRICES;
-  return ([0, 1, 2, 3] as Level[]).map((l) => Math.max(50, roundToFiftyCents((goalCents / units) * LEVEL_WEIGHT[l]))) as [number, number, number, number];
+export function pricesForGoal(
+  tasks: (Pick<Task, "level" | "frequency"> & { priceCents?: number | null })[], goalCents: number, payFrequency: PayFrequency,
+): [number, number, number, number] {
+  const weeks = WEEKS_PER_PERIOD[payFrequency];
+  // Tasks with their own price keep it, and what they earn comes off the goal first
+  const fixed = tasks.reduce((sum, t) => sum + (t.priceCents ?? 0) * TIMES_PER_WEEK[t.frequency] * weeks, 0);
+  const units = tasks.filter((t) => t.priceCents == null).reduce((sum, t) => sum + LEVEL_WEIGHT[t.level] * TIMES_PER_WEEK[t.frequency] * weeks, 0);
+  const left = goalCents - fixed;
+  if (!units || left <= 0) return STARTING_PRICES;
+  return ([0, 1, 2, 3] as Level[]).map((l) => Math.max(50, roundToFiftyCents((left / units) * LEVEL_WEIGHT[l]))) as [number, number, number, number];
 }
 
 /** Roughly what doing every household task as often as planned earns in a pay period, at these prices (a task's own price wins) */

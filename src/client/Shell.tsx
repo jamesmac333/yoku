@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from "react";
-import type { Me } from "../shared/model.ts";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { LEVELS, type Me } from "../shared/model.ts";
+import { formatCents, paysMoney } from "../shared/rules.ts";
 import { Bank } from "./bank/Bank.tsx";
 import { PaydayFlow } from "./bank/Payday.tsx";
 import { Wordmark } from "./components/Logo.tsx";
@@ -65,6 +66,25 @@ export function Shell({ me, onSignedOut, onSettingsChanged }: { me: Me; onSigned
   const bank = !(me.settings.householdOn && me.settings.choreRewards === "points");
   const nav: ReactNode = <TabBar tab={tab} onTab={go} name={me.user.name} bank={bank} />;
 
+  // Changing household tasks can re-balance prices on the server: refresh, and say so if they moved
+  useEffect(() => {
+    const refresh = () => onSettingsChanged();
+    window.addEventListener("yoku:tasks-changed", refresh);
+    return () => window.removeEventListener("yoku:tasks-changed", refresh);
+  }, [onSettingsChanged]);
+  const [repriced, setRepriced] = useState<string | null>(null);
+  const lastPrices = useRef(me.settings.pricesCents.join());
+  useEffect(() => {
+    const now = me.settings.pricesCents.join();
+    const moved = now !== lastPrices.current;
+    lastPrices.current = now;
+    // Changes made in Settings are already on screen there
+    if (!moved || settings || !paysMoney(me.settings) || !me.settings.autoPrices || !me.settings.earnGoalCents) return;
+    setRepriced(LEVELS.map((l, i) => `${l} ${formatCents(me.settings.pricesCents[i]).replace(/\.00$/, "")}`).join(" · "));
+    const t = window.setTimeout(() => setRepriced(null), 5000);
+    return () => window.clearTimeout(t);
+  }, [me.settings, settings]);
+
   let screen: ReactNode;
   if (payday) screen = <PaydayFlow me={me} payday={payday} onDone={() => { setPayday(null); onSettingsChanged(); }} />;
   else if (tab === "library") screen = <Library me={me} nav={nav} />;
@@ -74,6 +94,18 @@ export function Shell({ me, onSignedOut, onSettingsChanged }: { me: Me; onSigned
   else screen = <Today me={me} nav={nav} onOpenPayday={setPayday} onProfile={() => go("you")} onSettingsChanged={onSettingsChanged} />;
 
   // Payday and the morning pick are full screen; everything else leaves room for the sidebar on wide screens
-  return <div className={payday ? "" : "lg:pl-60"}>{screen}</div>;
+  return (
+    <div className={payday ? "" : "lg:pl-60"}>
+      {screen}
+      {repriced && (
+        <div role="status" className="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center px-4" style={{ paddingTop: "max(12px, env(safe-area-inset-top))" }}>
+          <div className="fade-in flex max-w-[420px] flex-col gap-0.5 rounded-[18px] bg-ink px-4 py-3 text-white shadow-[0_10px_24px_rgba(30,27,46,0.25)]">
+            <span className="text-sm font-extrabold">Prices re-balanced for your {formatCents(me.settings.earnGoalCents ?? 0)} goal</span>
+            <span className="text-xs font-bold text-white/75">{repriced}</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 

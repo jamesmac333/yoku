@@ -122,6 +122,8 @@ export interface Settings {
   payCapCents: number;
   /** What you'd like to earn from household habits each pay period; prices are worked out from it. null until set */
   earnGoalCents: number | null;
+  /** Re-balance prices toward the goal whenever household tasks change. Turned off by setting a price by hand */
+  autoPrices: boolean;
   goalEnabled: boolean;
   goalPoints: number | null; // null until calibrated after 14 days
   goalBonusCents: number;
@@ -144,6 +146,7 @@ export const DEFAULT_SETTINGS: Settings = {
   periodStart: null,
   payCapCents: 10000,
   earnGoalCents: null,
+  autoPrices: true,
   goalEnabled: true,
   goalPoints: null,
   goalBonusCents: 100,
