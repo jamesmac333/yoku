@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CATEGORY_COLOUR, CHORE_BANK, CHORE_CATEGORIES, colourFor, ideasFor, STARTER_HABITS, type BankTask } from "../../shared/bank.ts";
 import { LEVELS, type ChoreRewards, type ColourKey, type Frequency, type Level, type PayFrequency, type Weekday } from "../../shared/model.ts";
 import { addDays, appDate, likelyEarnings, pricesForGoal } from "../../shared/rules.ts";
@@ -17,20 +17,55 @@ const dollars = (cents: number) => "$" + (cents / 100).toFixed(2).replace(/\.00$
 const DEFAULT_BONUS = 100;
 const toCents = (v: string) => Math.round(parseFloat(v.replace(/[^0-9.]/g, "") || "0") * 100);
 
-export function Onboarding({ name, timeZone, onDone }: { name: string; timeZone: string; onDone: () => void }) {
-  const [purpose, setPurpose] = useState<"personal" | "household" | "both" | null>(null);
-  const [screen, setScreen] = useState<Screen>("purpose");
-  const [personalHabits, setPersonalHabits] = useState<ThemeDraft[]>([]);
-  const [householdHabits, setHouseholdHabits] = useState<ThemeDraft[]>([]);
-  const [modes, setModes] = useState<{ personal: Mode; household: Mode }>({ personal: { kind: "pick" }, household: { kind: "pick" } });
+/** The habit open in the pop-up: a new one (i is null) or one already saved */
+interface OpenHabit { side: "personal" | "household"; i: number | null; habit: ThemeDraft }
+
+/** Setup so far, kept on this device so leaving the site part-way through loses nothing */
+interface Draft {
+  purpose: "personal" | "household" | "both" | null; screen: Screen; personalHabits: ThemeDraft[]; householdHabits: ThemeDraft[];
+  open: OpenHabit | null; payFrequency: PayFrequency; nextPayday: string; rewards: ChoreRewards; goal: string; cap: string; capTouched: boolean;
+}
+const draftKey = (uid: string) => `yoku:setup:${uid}`;
+function readDraft(uid: string): Partial<Draft> {
+  try { return JSON.parse(localStorage.getItem(draftKey(uid)) || "{}") as Partial<Draft>; } catch { return {}; }
+}
+const writeDraft = (uid: string, d: Draft | null) => {
+  try { if (d) localStorage.setItem(draftKey(uid), JSON.stringify(d)); else localStorage.removeItem(draftKey(uid)); } catch { /* storage unavailable */ }
+};
+
+/** Each part of setup has its own page colour, so moving on is obvious before reading a word */
+const PAGE: Record<Screen, { bg: string; strong: string }> = {
+  purpose: { bg: "#FFFFFF", strong: "#1E1B2E" },
+  personal: { bg: "#EEEAFF", strong: "#7B68D9" },
+  household: { bg: "#FFEADC", strong: "#E98A57" },
+  rewards: { bg: "#FFF3D6", strong: "#E0A126" },
+};
+
+const validHabit = (h: ThemeDraft) => !!h.name.trim() && h.steps.length > 0;
+
+export function Onboarding({ userId, name, timeZone, onDone }: { userId: string; name: string; timeZone: string; onDone: () => void }) {
   const today = appDate(new Date(), timeZone, 3);
-  const [payFrequency, setPayFrequency] = useState<PayFrequency>("fortnightly");
-  const [nextPayday, setNextPayday] = useState(addDays(today, 14));
-  const [rewards, setRewards] = useState<ChoreRewards>("money");
-  const [goal, setGoal] = useState("40");
-  const [cap, setCap] = useState("60");
+  const [draft] = useState(() => readDraft(userId));
+  const [purpose, setPurpose] = useState<"personal" | "household" | "both" | null>(draft.purpose ?? null);
+  const [screen, setScreen] = useState<Screen>(draft.screen ?? "purpose");
+  const [personalHabits, setPersonalHabits] = useState<ThemeDraft[]>(draft.personalHabits ?? []);
+  const [householdHabits, setHouseholdHabits] = useState<ThemeDraft[]>(draft.householdHabits ?? []);
+  const [open, setOpen] = useState<OpenHabit | null>(draft.open ?? null);
+  // The sheet plays a short shrink before it goes, and the habit it saved pops into the list
+  const [closing, setClosing] = useState(false);
+  const [popped, setPopped] = useState<string | null>(null);
+  // Which way the last move went, for the slide between steps
+  const [dir, setDir] = useState<"fwd" | "back">("fwd");
+  const [payFrequency, setPayFrequency] = useState<PayFrequency>(draft.payFrequency ?? "fortnightly");
+  const [nextPayday, setNextPayday] = useState(draft.nextPayday && draft.nextPayday > today ? draft.nextPayday : addDays(today, 14));
+  const [rewards, setRewards] = useState<ChoreRewards>(draft.rewards ?? "money");
+  const [goal, setGoal] = useState(draft.goal ?? "40");
+  const [cap, setCap] = useState(draft.cap ?? "60");
   // The cap follows the goal (1.5×) until it's changed by hand
-  const [capTouched, setCapTouched] = useState(false);
+  const [capTouched, setCapTouched] = useState(draft.capTouched ?? false);
+  useEffect(() => {
+    writeDraft(userId, { purpose, screen, personalHabits, householdHabits, open, payFrequency, nextPayday, rewards, goal, cap, capTouched });
+  }, [userId, purpose, screen, personalHabits, householdHabits, open, payFrequency, nextPayday, rewards, goal, cap, capTouched]);
   // Prices are shown with a little reveal once pay is filled in; changing pay hides them again
   const [revealed, setRevealed] = useState(false);
   const capCents = toCents(cap);
@@ -49,44 +84,74 @@ export function Onboarding({ name, timeZone, onDone }: { name: string; timeZone:
     () => householdHabits.flatMap((h) => h.steps.map((s) => ({ ...s, category: h.name, colour: h.colour }))),
     [householdHabits],
   );
-  const prices = useMemo(
-    () => pricesForGoal(chores, goalCents, payFrequency),
-    [chores, payFrequency, goalCents],
-  );
+  const prices = useMemo(() => pricesForGoal(chores, goalCents, payFrequency), [chores, payFrequency, goalCents]);
 
-  // The builder on the current screen, if there is one
   const side = screen === "personal" || screen === "household" ? screen : null;
   const copy = side === "household" ? HOUSEHOLD_COPY : PERSONAL_COPY;
-  const habits = side === "household" ? householdHabits : personalHabits;
-  const setHabits = side === "household" ? setHouseholdHabits : setPersonalHabits;
-  const mode = side ? modes[side] : null;
-  const setMode = (m: Mode) => side && setModes({ ...modes, [side]: m });
-  const editing = mode?.kind === "edit" ? habits[mode.i] : null;
+  const habitsOf = (sd: "personal" | "household") => (sd === "household" ? householdHabits : personalHabits);
+  const setHabitsOf = (sd: "personal" | "household") => (sd === "household" ? setHouseholdHabits : setPersonalHabits);
 
   const goScreen = (delta: number) => {
     setError("");
-    const next = flow[Math.min(flow.length - 1, Math.max(0, index + delta))];
-    setScreen(next);
+    setDir(delta < 0 ? "back" : "fwd");
+    setScreen(flow[Math.min(flow.length - 1, Math.max(0, index + delta))]);
     window.scrollTo(0, 0);
   };
-  const scrollTop = () => window.scrollTo(0, 0);
 
-  // Back steps within the builder first: an empty habit is dropped, a habit with tasks returns to the list
-  const back = () => {
-    if (side && mode) {
-      if (mode.kind === "edit") {
-        const h = habits[mode.i];
-        if (!h.steps.length) {
-          const rest = habits.filter((_, j) => j !== mode.i);
-          setHabits(rest);
-          setMode(rest.length ? { kind: "list" } : { kind: "pick" });
-        } else setMode({ kind: "list" });
-        return scrollTop();
+  const openHabit = (sd: "personal" | "household", i: number | null, startName = "") => {
+    const list = habitsOf(sd);
+    const habit = i === null
+      ? { name: startName, colour: habitColour(sd, startName, list.map((h) => h.colour)), steps: [] }
+      : list[i];
+    setOpen({ side: sd, i, habit });
+  };
+  // Close the pop-up: keep the habit if asked and it's complete, after a short shrink
+  const closeHabit = (keep: boolean) => {
+    if (!open || closing) return;
+    const o = open;
+    const save = keep && validHabit(o.habit);
+    setClosing(true);
+    window.setTimeout(() => {
+      if (save) {
+        const list = habitsOf(o.side);
+        const h = { ...o.habit, name: tidy(o.habit.name, 40) };
+        setHabitsOf(o.side)(o.i === null ? [...list, h] : list.map((x, j) => (j === o.i ? h : x)));
+        setPopped(h.name);
+        window.setTimeout(() => setPopped(null), 700);
       }
-      if (mode.kind === "pick" && habits.length) { setMode({ kind: "list" }); return scrollTop(); }
-    }
+      setOpen(null);
+      setClosing(false);
+    }, 220);
+  };
+  const removeHabit = () => {
+    if (!open || open.i === null) return closeHabit(false);
+    const o = open;
+    setHabitsOf(o.side)(habitsOf(o.side).filter((_, j) => j !== o.i));
+    setOpen(null);
+  };
+
+  // Back closes the pop-up first (keeping a finished habit), then steps back a page
+  const back = () => {
+    if (open) return closeHabit(true);
     goScreen(-1);
   };
+
+  // The phone's back button (or gesture) steps back through setup instead of leaving the site
+  const backRef = useRef<() => boolean>(() => false);
+  backRef.current = () => {
+    if (index <= 0 && !open) return false;
+    back();
+    return true;
+  };
+  useEffect(() => {
+    history.pushState({ yokuSetup: true }, "");
+    const onPop = () => {
+      if (backRef.current()) history.pushState({ yokuSetup: true }, "");
+      else history.back();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   async function finish() {
     setSaving(true);
@@ -100,6 +165,7 @@ export function Onboarding({ name, timeZone, onDone }: { name: string; timeZone:
         chores: household ? chores : [],
         money: household && rewards === "money" ? { payFrequency, nextPayday, payCapCents: capCents, earnGoalCents: goalCents, goalBonusCents: DEFAULT_BONUS, pricesCents: prices } : {},
       });
+      writeDraft(userId, null);
       onDone();
     } catch (e) {
       setError((e as Error).message);
@@ -110,21 +176,14 @@ export function Onboarding({ name, timeZone, onDone }: { name: string; timeZone:
   const nextLabel = (s: Screen | undefined) =>
     s === "personal" ? "Next: personal habits" : s === "household" ? "Next: household habits" : s === "rewards" ? "Next: rewards" : "Continue";
 
-  // The main button for each screen and builder step
+  // The main button for each step
   let button: { label: string; disabled: boolean; onClick: () => void } | null = null;
   let note = "";
   if (screen === "purpose") button = { label: nextLabel(flow[1]), disabled: purpose === null, onClick: () => goScreen(1) };
-  else if (side && mode?.kind === "edit" && editing) {
-    const n = editing.steps.length;
-    button = { label: `Save ${editing.name}`, disabled: n === 0, onClick: () => { setMode({ kind: "list" }); scrollTop(); } };
-    const easy = editing.steps.some((st) => st.level === 0), big = editing.steps.some((st) => st.level >= 2);
-    note = n === 0 ? "Add at least one task"
-      : side === "personal" && !easy ? "Add something easy for your rough days"
-      : side === "personal" && !big ? "Add something bigger for your best days"
-      : n < ENOUGH ? `${n} task${n === 1 ? "" : "s"}. ${ENOUGH} or more gives you options on different days`
-      : `${n} tasks, from rough days to good ones. Nice`;
-  } else if (side && mode?.kind === "list") {
-    button = last ? { label: saving ? "Saving…" : "Done", disabled: saving, onClick: finish } : { label: nextLabel(flow[index + 1]), disabled: false, onClick: () => goScreen(1) };
+  else if (side) {
+    const n = habitsOf(side).length;
+    button = last ? { label: saving ? "Saving…" : "Done", disabled: saving || !n, onClick: finish } : { label: nextLabel(flow[index + 1]), disabled: !n, onClick: () => goScreen(1) };
+    note = n ? "" : `Add at least one ${side === "personal" ? "habit" : "area"} to carry on`;
   } else if (screen === "rewards") {
     const payOk = nextPayday > today && goalCents >= 500 && capCents >= goalCents;
     if (rewards === "money" && !revealed) {
@@ -136,80 +195,64 @@ export function Onboarding({ name, timeZone, onDone }: { name: string; timeZone:
     }
   }
 
+  const page = PAGE[screen];
   return (
-    <main className="mx-auto flex min-h-full max-w-[440px] flex-col gap-[22px] px-5 pb-40 pt-8">
-      <div className="flex flex-col gap-3.5">
-        <div className="flex items-center justify-between">
-          {index > 0 ? <TextButton quiet onClick={back}>← Back</TextButton> : <span />}
-          <span className="text-xs font-extrabold text-quiet">Step {index + 1} of {flow.length}</span>
-        </div>
-        <div className="flex gap-1.5" aria-hidden="true">
-          {flow.map((s, i) => <span key={s} className="h-[5px] flex-1 rounded-[3px]" style={{ background: i <= index ? (s === "personal" ? SIDE.personal.strong : s === "household" || s === "rewards" ? SIDE.household.strong : "#1E1B2E") : "#ECEAF1" }} />)}
-        </div>
-      </div>
-
-      {(side || screen === "rewards") && <SideBanner side={side ?? "household"} />}
-      {screen === "purpose" && <Purpose name={name} value={purpose} onChange={setPurpose} />}
-      {side && mode?.kind === "pick" && (
-        <PickHabit key={`${side}-pick`} copy={copy} habits={habits} onPick={(n) => {
-          setHabits([...habits, { name: n, colour: habitColour(copy.side, n, habits.map((h) => h.colour)), steps: [] }]);
-          setMode({ kind: "edit", i: habits.length });
-          scrollTop();
-        }} />
-      )}
-      {side && mode?.kind === "edit" && editing && (
-        <EditHabit key={`${side}-${mode.i}`} copy={copy} habit={editing} onChange={(h) => setHabits(habits.map((x, j) => (j === mode.i ? h : x)))} />
-      )}
-      {side && mode?.kind === "list" && (
-        <HabitList copy={copy} habits={habits}
-          onEdit={(i) => { setMode({ kind: "edit", i }); scrollTop(); }}
-          onAdd={() => { setMode({ kind: "pick" }); scrollTop(); }}
-          onRemove={(i) => { const rest = habits.filter((_, j) => j !== i); setHabits(rest); if (!rest.length) setMode({ kind: "pick" }); }} />
-      )}
-      {screen === "rewards" && (
-        <>
-          <Rewards value={rewards} onChange={setRewards} />
-          {rewards === "money" && (
-            <Payday {...{ payFrequency, nextPayday, goal, cap, prices, today, revealed, chores }}
-              setGoal={(g) => { setGoal(g); if (!capTouched) setCap(String(Math.round(toCents(g) * 1.5 / 100))); setRevealed(false); }}
-              setPayFrequency={(f) => { setPayFrequency(f); setRevealed(false); }}
-              setNextPayday={(d) => { setNextPayday(d); setRevealed(false); }}
-              setCap={(c) => { setCap(c); setCapTouched(true); setRevealed(false); }} />
-          )}
-        </>
-      )}
-
-      {button && (
-        <div className="fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-white from-70% to-transparent pt-8" style={{ paddingBottom: "max(16px, env(safe-area-inset-bottom))" }}>
-          <div className="mx-auto flex max-w-[440px] flex-col gap-2 px-5">
-            {error && <p role="alert" className="m-0 text-center text-sm font-bold text-[#B4235A]">{error}</p>}
-            <PrimaryButton disabled={button.disabled} onClick={button.onClick}>{button.label}</PrimaryButton>
-            <span className="min-h-4 text-center text-xs font-semibold text-quiet">{note}</span>
+    <div className={`min-h-full transition-colors duration-300 ${screen === "purpose" ? "" : "ob-tinted"}`} style={{ background: page.bg }}>
+      <main className="mx-auto flex min-h-full max-w-[440px] flex-col gap-[22px] px-5 pb-40 pt-8">
+        <div className="flex flex-col gap-3.5">
+          <div className="flex items-center justify-between">
+            {index > 0 ? <TextButton quiet onClick={back}>← Back</TextButton> : <span />}
+            <span className="text-xs font-extrabold text-quiet">Step {index + 1} of {flow.length}</span>
+          </div>
+          <div className="flex gap-1.5" aria-hidden="true">
+            {flow.map((st, i) => <span key={st} className="h-[5px] flex-1 rounded-[3px] transition-colors duration-300" style={{ background: i <= index ? PAGE[st].strong : "rgba(30,27,46,.1)" }} />)}
           </div>
         </div>
+
+        <div key={screen} className={`flex flex-col gap-[22px] ${dir === "fwd" ? "ob-slide-fwd" : "ob-slide-back"}`}>
+          {screen === "purpose" && <Purpose name={name} value={purpose} onChange={setPurpose} />}
+          {side && (
+            <HabitHome copy={copy} habits={habitsOf(side)} popped={popped} strong={page.strong}
+              onOpen={(i) => openHabit(side, i)} onStart={(n) => openHabit(side, null, n)} />
+          )}
+          {screen === "rewards" && (
+            <>
+              <Eyebrow colour={page.strong}>Household habits · Rewards</Eyebrow>
+              <Rewards value={rewards} onChange={setRewards} />
+              {rewards === "money" && (
+                <Payday {...{ payFrequency, nextPayday, goal, cap, prices, today, revealed, chores }}
+                  setGoal={(g) => { setGoal(g); if (!capTouched) setCap(String(Math.round(toCents(g) * 1.5 / 100))); setRevealed(false); }}
+                  setPayFrequency={(f) => { setPayFrequency(f); setRevealed(false); }}
+                  setNextPayday={(d) => { setNextPayday(d); setRevealed(false); }}
+                  setCap={(c) => { setCap(c); setCapTouched(true); setRevealed(false); }} />
+              )}
+            </>
+          )}
+        </div>
+
+        {button && !open && (
+          <div className="fixed inset-x-0 bottom-0 z-20 pt-8" style={{ paddingBottom: "max(16px, env(safe-area-inset-bottom))", background: `linear-gradient(to top, ${page.bg} 70%, transparent)` }}>
+            <div className="mx-auto flex max-w-[440px] flex-col gap-2 px-5">
+              {error && <p role="alert" className="m-0 text-center text-sm font-bold text-[#B4235A]">{error}</p>}
+              <PrimaryButton disabled={button.disabled} onClick={button.onClick}>{button.label}</PrimaryButton>
+              <span className="min-h-4 text-center text-xs font-semibold text-quiet">{note}</span>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {open && (
+        <HabitSheet key={`${open.side}-${open.i ?? "new"}`} copy={open.side === "household" ? HOUSEHOLD_COPY : PERSONAL_COPY} open={open} closing={closing}
+          others={habitsOf(open.side).filter((_, j) => j !== open.i)}
+          onChange={(habit) => setOpen({ ...open, habit })}
+          onSave={() => closeHabit(true)} onCancel={() => closeHabit(false)} onRemove={removeHabit} />
       )}
-    </main>
+    </div>
   );
 }
 
-/** Colours that tell personal and household apart all through setup */
-const SIDE = {
-  personal: { tint: "#E7E2FF", strong: "#7B68D9", title: "Personal habits", sub: "Earns points", pill: [1, "laundry"] as [Level, ColourKey] },
-  household: { tint: "#FFE4D2", strong: "#E98A57", title: "Household habits", sub: "Your jobs at home", pill: [2, "cooking"] as [Level, ColourKey] },
-};
-
-function SideBanner({ side }: { side: "personal" | "household" }) {
-  const c = SIDE[side];
-  return (
-    <div className="-mt-1 flex items-center gap-3 rounded-[20px] px-4 py-3" style={{ background: c.tint }}>
-      <Pill level={c.pill[0]} colour={c.pill[1]} width={44} />
-      <span className="flex flex-col whitespace-nowrap">
-        <span className="text-[11px] font-extrabold uppercase tracking-[0.08em]" style={{ color: c.strong }}>Setting up</span>
-        <span className="text-[15px] font-extrabold">{c.title}</span>
-      </span>
-      <span className="ml-auto whitespace-nowrap text-right text-xs font-bold text-ink/60">{c.sub}</span>
-    </div>
-  );
+function Eyebrow({ colour, children }: { colour: string; children: ReactNode }) {
+  return <span className="-mb-3 text-xs font-extrabold uppercase tracking-[0.08em]" style={{ color: colour }}>{children}</span>;
 }
 
 // ---------- 1. What do you want to track?
@@ -301,8 +344,6 @@ function FrequencyPicker({ value, onChange, day, onDay }: { value: Frequency; on
 
 // ---------- 2 and 3. The habit builder, used for personal and household habits
 
-type Mode = { kind: "pick" } | { kind: "edit"; i: number } | { kind: "list" };
-
 interface SideCopy {
   side: "personal" | "household";
   pickTitle: string;
@@ -361,37 +402,11 @@ function habitColour(side: "personal" | "household", name: string, used: ColourK
   if (side === "household") {
     const cat = CHORE_CATEGORIES.find((c) => c.toLowerCase() === name.toLowerCase());
     if (cat) return CATEGORY_COLOUR[cat];
+    // Areas of the house get household colours, the next one not already used
+    const home: ColourKey[] = ["cooking", "garden", "cleaning", "laundry", "pets", "organising"];
+    return home.find((c) => !used.includes(c)) ?? home[used.length % home.length];
   }
   return colourFor(name, used);
-}
-
-/** Name a habit: type one or tap a starter, then go straight to its tasks */
-function PickHabit({ copy, habits, onPick }: { copy: SideCopy; habits: ThemeDraft[]; onPick: (name: string) => void }) {
-  const [text, setText] = useState("");
-  const taken = (n: string) => habits.some((h) => h.name.toLowerCase() === n.toLowerCase());
-  const pick = (raw: string) => {
-    const name = tidy(raw, 40);
-    if (!name || taken(name)) return;
-    onPick(name.charAt(0).toUpperCase() + name.slice(1));
-  };
-  return (
-    <>
-      <Heading title={habits.length ? (copy.side === "personal" ? "Add another habit" : "Add another area") : copy.pickTitle} sub={copy.pickSub} />
-      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); pick(text); }}>
-        <input autoFocus className={`${FIELD} min-w-0 flex-1`} value={text} onChange={(e) => setText(e.target.value)} placeholder={copy.pickExample}
-          aria-label={copy.side === "personal" ? "A habit to build" : "An area of the house"} maxLength={40} />
-        <button type="submit" disabled={!text.trim() || taken(tidy(text, 40))} className="rounded-2xl border-0 bg-ink px-4 text-sm font-extrabold text-white disabled:opacity-30">Next</button>
-      </form>
-      <Card>
-        <span className="text-[13px] font-extrabold text-quiet">{copy.side === "personal" ? "Or one of these, if it rings true" : "Or start with one of these"}</span>
-        <div className="flex flex-wrap gap-2">
-          {copy.starters.filter((s) => !taken(s)).map((s) => (
-            <Chip key={s} colour={habitColour(copy.side, s, [])} onClick={() => pick(s)}>{s}</Chip>
-          ))}
-        </div>
-      </Card>
-    </>
-  );
 }
 
 /** Add one task: a plain text box that grows difficulty, frequency and Add buttons once you start */
@@ -433,107 +448,175 @@ function TaskComposer({ copy, habit, taken, onAdd }: { copy: SideCopy; habit: Th
   );
 }
 
-/** Fill one habit with small tasks */
-function EditHabit({ copy, habit, onChange }: { copy: SideCopy; habit: ThemeDraft; onChange: (h: ThemeDraft) => void }) {
-  const [open, setOpen] = useState<number | null>(null);
-  const ideas = ideasForSide(copy.side, habit.name).slice(0, 6).sort((a, b) => a.level - b.level);
-  const has = (n: string) => habit.steps.some((s) => s.name.toLowerCase() === n.toLowerCase());
-  const set = (i: number, patch: Partial<StepInput>) => onChange({ ...habit, steps: habit.steps.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
-  const remove = (i: number) => { onChange({ ...habit, steps: habit.steps.filter((_, j) => j !== i) }); setOpen(null); };
+/** The one page for each side: every habit as a card, and a way to add another */
+function HabitHome({ copy, habits, popped, strong, onOpen, onStart }: {
+  copy: SideCopy; habits: ThemeDraft[]; popped: string | null; strong: string; onOpen: (i: number | null) => void; onStart: (name: string) => void;
+}) {
+  const taken = (n: string) => habits.some((h) => h.name.toLowerCase() === n.toLowerCase());
   return (
     <>
-      <div className="flex flex-col gap-2">
-        <span className="inline-flex items-center gap-2 self-start rounded-full px-3 py-1 text-xs font-extrabold" style={{ background: COLOUR[habit.colour][0] }}>
-          <Dot colour={habit.colour} />{habit.name}
-        </span>
-        <Heading title={copy.tasksTitle} sub={copy.tasksSub(habit.name)} />
-      </div>
-
-      {habit.steps.length > 0 && (
-        <section className="flex flex-col gap-2" aria-label={`Tasks for ${habit.name}`}>
-          {habit.steps.map((s, i) => (
-            <div key={s.name} className={`flex flex-col gap-3 rounded-2xl bg-card p-3 [animation:fade-in_.25s_ease] ${open === i ? "ring-[1.5px] ring-ink" : ""}`}>
-              <button type="button" onClick={() => setOpen(open === i ? null : i)} aria-expanded={open === i}
-                className="flex items-center gap-2.5 border-0 bg-transparent p-0 text-left text-ink">
-                <Pill level={s.level} colour={habit.colour} width={52} />
-                <span className="flex flex-1 flex-col gap-0.5">
-                  <span className="text-[15px] font-extrabold">{s.name}</span>
-                  <span className="text-xs font-semibold text-quiet">{LEVELS[s.level]} · {FREQ_LABEL[s.frequency]}{s.preferredDay !== null ? ` · ${DAYS[s.preferredDay]}` : ""}</span>
-                </span>
-                <span className="text-xs font-extrabold text-quiet">{open === i ? "Close" : "Edit"}</span>
-              </button>
-              {open === i && (
-                <div className="flex flex-col gap-2.5">
-                  <span className="text-[13px] font-extrabold">How hard is it?{copy.side === "household" ? " Harder jobs earn more." : " Easy for rough days, harder for your best."}</span>
-                  <LevelPicker value={s.level} onChange={(l) => set(i, { level: l })} colour={habit.colour} />
-                  <span className="text-[13px] font-extrabold">How often?</span>
-                  <FrequencyPicker value={s.frequency} day={s.preferredDay}
-                    onChange={(f) => set(i, { frequency: f, preferredDay: f === "daily" || f === "adhoc" ? null : s.preferredDay })}
-                    onDay={(d) => set(i, { preferredDay: d })} />
-                  <div className="flex items-center justify-between">
-                    <TextButton quiet onClick={() => remove(i)}>Remove</TextButton>
-                    <button type="button" onClick={() => setOpen(null)} className="rounded-full border-0 bg-ink px-4 py-2 text-[13px] font-extrabold text-white">Done</button>
-                  </div>
-                </div>
-              )}
-            </div>
-          ))}
-        </section>
-      )}
-
-      <TaskComposer copy={copy} habit={habit} taken={has} onAdd={(st) => { onChange({ ...habit, steps: [...habit.steps, st] }); setOpen(null); }} />
-
-      {ideas.length > 0 && (
-        <aside className="flex flex-col gap-2 rounded-[20px] border-[1.5px] border-dashed border-line px-4 py-3.5">
-          <span className="text-[13px] font-extrabold">Need some inspiration?</span>
-          <span className="text-xs font-semibold leading-relaxed text-quiet">Things like these, from a rough day to a great one. Think about what would actually fit your life, and make it your own.</span>
-          <ul className="m-0 flex list-none flex-col gap-1 p-0">
-            {ideas.map((b) => (
-              <li key={b.name} className="flex items-center gap-2 text-[13px] font-semibold text-quiet">
-                <Pill level={b.level} colour={habit.colour} width={26} />
-                <span className="italic">“{b.name}”</span>
-                {copy.side === "personal" && <span className="ml-auto whitespace-nowrap text-[11px] font-bold not-italic text-quiet/80">{DAY_KIND[b.level]}</span>}
-              </li>
-            ))}
-          </ul>
-        </aside>
-      )}
-    </>
-  );
-}
-
-/** Every habit made so far, with a way to add another */
-function HabitList({ copy, habits, onEdit, onAdd, onRemove }: { copy: SideCopy; habits: ThemeDraft[]; onEdit: (i: number) => void; onAdd: () => void; onRemove: (i: number) => void }) {
-  return (
-    <>
-      <Heading title={copy.listTitle} sub={copy.listSub} />
+      <Eyebrow colour={strong}>{copy.side === "personal" ? "Personal habits · Earns points" : "Household habits · Your jobs at home"}</Eyebrow>
+      <Heading title={habits.length ? copy.listTitle : copy.pickTitle} sub={habits.length ? copy.listSub : copy.pickSub} />
       <div className="flex flex-col gap-3">
         {habits.map((h, i) => (
-          <Card key={h.name}>
-            <div className="flex items-center gap-2.5">
-              <Dot colour={h.colour} />
-              <h2 className="m-0 flex-1 text-[17px] font-extrabold">{h.name}</h2>
-              <TextButton quiet onClick={() => onRemove(i)}>Remove</TextButton>
-              <TextButton onClick={() => onEdit(i)}>Edit</TextButton>
-            </div>
-            <div className="flex flex-wrap gap-x-3 gap-y-2">
-              {h.steps.map((s) => (
-                <span key={s.name} className="inline-flex items-center gap-1.5 text-[13px] font-bold">
-                  <Pill level={s.level} colour={h.colour} width={30} />{s.name}
+          <button key={h.name} type="button" onClick={() => onOpen(i)}
+            className={`flex flex-col gap-2.5 rounded-[22px] border-0 bg-white p-4 text-left text-ink ${popped === h.name ? "added-pop" : ""}`}>
+            <span className="flex items-center gap-2.5">
+              <span className="h-4 w-4 flex-none rounded-full" style={{ background: COLOUR[h.colour][1] }} />
+              <span className="flex-1 text-[17px] font-extrabold">{h.name}</span>
+              <span className="text-xs font-extrabold text-quiet">Edit</span>
+            </span>
+            <span className="flex flex-wrap gap-x-3 gap-y-2">
+              {h.steps.map((st) => (
+                <span key={st.name} className="inline-flex items-center gap-1.5 text-[13px] font-bold">
+                  <Pill level={st.level} colour={h.colour} width={30} />{st.name}
                 </span>
               ))}
-            </div>
-          </Card>
+            </span>
+          </button>
         ))}
-        <button type="button" onClick={onAdd}
-          className="rounded-[22px] border-2 border-dashed border-[#D0CCDB] bg-transparent px-4 py-4 text-[15px] font-extrabold text-ink">
-          + {copy.another}
+        <button type="button" onClick={() => onOpen(null)}
+          className="flex items-center justify-center gap-2 rounded-[22px] border-2 border-dashed bg-white/50 px-4 py-5 text-[15px] font-extrabold text-ink"
+          style={{ borderColor: strong }}>
+          <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-full text-lg text-white" style={{ background: strong }}>+</span>
+          {habits.length ? copy.another : copy.side === "personal" ? "Add your first habit" : "Add your first area"}
         </button>
       </div>
+      {!habits.length && (
+        <div className="flex flex-col gap-2.5">
+          <span className="text-[13px] font-extrabold text-quiet">{copy.side === "personal" ? "Or start with one of these, if it rings true" : "Or start with one of these"}</span>
+          <div className="flex flex-wrap gap-2">
+            {copy.starters.filter((st) => !taken(st)).map((st) => <Chip key={st} onClick={() => onStart(st)}>{st}</Chip>)}
+          </div>
+        </div>
+      )}
     </>
   );
 }
 
+/** The pop-up for one habit: name it, then add and tune its tasks. Saving shrinks it back into the list */
+function HabitSheet({ copy, open, closing, others, onChange, onSave, onCancel, onRemove }: {
+  copy: SideCopy; open: OpenHabit; closing: boolean; others: ThemeDraft[];
+  onChange: (h: ThemeDraft) => void; onSave: () => void; onCancel: () => void; onRemove: () => void;
+}) {
+  const habit = open.habit;
+  const [editingTask, setEditingTask] = useState<number | null>(null);
+  const isNew = open.i === null;
+  const name = tidy(habit.name, 40);
+  const clash = !!name && others.some((h) => h.name.toLowerCase() === name.toLowerCase());
+  const named = !!name && !clash;
+  const [bg, deep] = COLOUR[habit.colour];
+  const setName = (raw: string) => {
+    const n = raw.slice(0, 40);
+    onChange({ ...habit, name: n.charAt(0).toUpperCase() + n.slice(1), colour: habitColour(copy.side, n, others.map((h) => h.colour)) });
+  };
+  const ideas = named ? ideasForSide(copy.side, name).slice(0, 6).sort((a, b) => a.level - b.level) : [];
+  const has = (n: string) => habit.steps.some((st) => st.name.toLowerCase() === n.toLowerCase());
+  const set = (i: number, patch: Partial<StepInput>) => onChange({ ...habit, steps: habit.steps.map((st, j) => (j === i ? { ...st, ...patch } : st)) });
+  const n = habit.steps.length;
+  const easy = habit.steps.some((st) => st.level === 0), big = habit.steps.some((st) => st.level >= 2);
+  const note = !named ? (clash ? "You already have one with that name" : `Give your ${copy.side === "personal" ? "habit" : "area"} a name first`)
+    : n === 0 ? "Add at least one task"
+    : copy.side === "personal" && !easy ? "Add something easy for your rough days"
+    : copy.side === "personal" && !big ? "Add something bigger for your best days"
+    : n < ENOUGH ? `${n} task${n === 1 ? "" : "s"}. ${ENOUGH} or more gives you options on different days`
+    : `${n} tasks, from rough days to good ones. Nice`;
+  return (
+    <div className="fixed inset-0 z-40" role="dialog" aria-modal="true" aria-label={isNew ? `New ${copy.side} habit` : habit.name}>
+      <div className={`absolute inset-0 bg-ink/35 ${closing ? "ob-fade-out" : "fade-in"}`} />
+      <div className={`absolute inset-x-0 bottom-0 mx-auto flex max-w-[480px] flex-col overflow-hidden rounded-t-[30px] bg-white ${closing ? "ob-sheet-out" : "ob-sheet-in"}`}
+        style={{ top: "max(20px, env(safe-area-inset-top))" }}>
+        <div className="flex-1 overflow-y-auto">
+          <div className="flex flex-col gap-2 px-5 pb-9 pt-4 transition-colors duration-300" style={{ background: bg }}>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-extrabold uppercase tracking-[0.08em]" style={{ color: "rgba(30,27,46,.6)" }}>
+                {isNew ? `New ${copy.side} ${copy.side === "personal" ? "habit" : "area"}` : `Your ${copy.side} ${copy.side === "personal" ? "habit" : "area"}`}
+              </span>
+              <button type="button" aria-label="Close" onClick={onSave} className="flex h-9 w-9 items-center justify-center rounded-full border-0 bg-white/60 text-lg font-extrabold text-ink">×</button>
+            </div>
+            <input autoFocus={isNew && !habit.name} value={habit.name} onChange={(e) => setName(e.target.value)} placeholder={copy.pickExample.replace(/^e\.g\. /, "")}
+              aria-label={copy.side === "personal" ? "Habit name" : "Area name"} maxLength={40}
+              className="w-full border-0 border-b-2 bg-transparent pb-1 text-[30px] font-extrabold tracking-[-0.02em] text-ink outline-none placeholder:text-ink/30"
+              style={{ borderColor: deep }} />
+            {isNew && !name && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {copy.starters.filter((st) => !others.some((h) => h.name === st)).map((st) => (
+                  <button key={st} type="button" onClick={() => setName(st)} className="rounded-full border-0 bg-white/70 px-3 py-1.5 text-[13px] font-extrabold text-ink">{st}</button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="-mt-5 flex flex-col gap-4 rounded-t-[24px] bg-white px-5 pb-6 pt-5">
+            {!named ? (
+              <span className="text-sm font-semibold leading-relaxed text-quiet">{copy.pickSub}</span>
+            ) : (
+              <>
+                <Heading title={copy.tasksTitle} sub={copy.tasksSub(name)} />
+                {n > 0 && (
+                  <section className="flex flex-col gap-2" aria-label={`Tasks for ${name}`}>
+                    {habit.steps.map((st, i) => (
+                      <div key={st.name} className={`fade-in flex flex-col gap-3 rounded-2xl bg-card p-3 ${editingTask === i ? "ring-[1.5px] ring-ink" : ""}`}>
+                        <button type="button" onClick={() => setEditingTask(editingTask === i ? null : i)} aria-expanded={editingTask === i}
+                          className="flex items-center gap-2.5 border-0 bg-transparent p-0 text-left text-ink">
+                          <Pill level={st.level} colour={habit.colour} width={52} />
+                          <span className="flex flex-1 flex-col gap-0.5">
+                            <span className="text-[15px] font-extrabold">{st.name}</span>
+                            <span className="text-xs font-semibold text-quiet">{LEVELS[st.level]} · {FREQ_LABEL[st.frequency]}{st.preferredDay !== null ? ` · ${DAYS[st.preferredDay]}` : ""}</span>
+                          </span>
+                          <span className="text-xs font-extrabold text-quiet">{editingTask === i ? "Close" : "Edit"}</span>
+                        </button>
+                        {editingTask === i && (
+                          <div className="flex flex-col gap-2.5">
+                            <span className="text-[13px] font-extrabold">How hard is it?{copy.side === "household" ? " Harder jobs earn more." : " Easy for rough days, harder for your best."}</span>
+                            <LevelPicker value={st.level} onChange={(l) => set(i, { level: l })} colour={habit.colour} />
+                            <span className="text-[13px] font-extrabold">How often?</span>
+                            <FrequencyPicker value={st.frequency} day={st.preferredDay}
+                              onChange={(f) => set(i, { frequency: f, preferredDay: f === "daily" || f === "adhoc" ? null : st.preferredDay })}
+                              onDay={(d) => set(i, { preferredDay: d })} />
+                            <div className="flex items-center justify-between">
+                              <TextButton quiet onClick={() => { onChange({ ...habit, steps: habit.steps.filter((_, j) => j !== i) }); setEditingTask(null); }}>Remove</TextButton>
+                              <button type="button" onClick={() => setEditingTask(null)} className="rounded-full border-0 bg-ink px-4 py-2 text-[13px] font-extrabold text-white">Done</button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </section>
+                )}
+                <TaskComposer copy={copy} habit={{ ...habit, name }} taken={has} onAdd={(st) => { onChange({ ...habit, steps: [...habit.steps, st] }); setEditingTask(null); }} />
+                {ideas.length > 0 && (
+                  <aside className="flex flex-col gap-2 rounded-[20px] border-[1.5px] border-dashed border-line px-4 py-3.5">
+                    <span className="text-[13px] font-extrabold">Need some inspiration?</span>
+                    <span className="text-xs font-semibold leading-relaxed text-quiet">
+                      {copy.side === "personal" ? "Things like these, from a rough day to a great one. Think about what would actually fit your life, and make it your own." : "Jobs like these. Add the ones you actually do, in your own words."}
+                    </span>
+                    <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                      {ideas.map((b) => (
+                        <li key={b.name} className="flex items-center gap-2 text-[13px] font-semibold text-quiet">
+                          <Pill level={b.level} colour={habit.colour} width={26} />
+                          <span className="italic">“{b.name}”</span>
+                          {copy.side === "personal" && <span className="ml-auto whitespace-nowrap text-[11px] font-bold not-italic text-quiet/80">{DAY_KIND[b.level]}</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  </aside>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+        <div className="flex flex-col gap-2 border-t border-line bg-white px-5 pt-3" style={{ paddingBottom: "max(14px, env(safe-area-inset-bottom))" }}>
+          <PrimaryButton disabled={!named || n === 0} onClick={onSave}>{isNew ? `Add ${name || (copy.side === "personal" ? "habit" : "area")}` : `Save ${name || "changes"}`}</PrimaryButton>
+          <div className="flex items-center justify-between">
+            <TextButton quiet onClick={isNew ? onCancel : onRemove}>{isNew ? "Cancel" : `Remove ${copy.side === "personal" ? "habit" : "area"}`}</TextButton>
+            <span className="text-right text-xs font-semibold text-quiet">{note}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 // ---------- 4. How household habits are rewarded
 

@@ -50,6 +50,6 @@ function Screens() {
       </main>
     );
   if (!state.me.settings.onboarded)
-    return <Onboarding name={state.me.user.name} timeZone={state.me.settings.timeZone} onDone={load} />;
+    return <Onboarding userId={state.me.user.id} name={state.me.user.name} timeZone={state.me.settings.timeZone} onDone={load} />;
   return <Shell me={state.me} onSignedOut={() => { forgetMe(); setState({ kind: "signedOut" }); }} onSettingsChanged={load} />;
 }
