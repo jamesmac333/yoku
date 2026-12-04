@@ -7,7 +7,7 @@ const MAIN: (Frequency | "times")[] = ["daily", "times", "weekly", "fortnightly"
 const TIMES: Frequency[] = ["x2", "x3", "x4", "x5", "x6"];
 const isTimes = (f: Frequency) => f.startsWith("x");
 
-/** How often a task happens: daily, a few times a week (pick how many), weekly, fortnightly, monthly, or random */
+/** How often a task happens: daily, multi-day (2–6 days a week), weekly, fortnightly, monthly, or random */
 export function FrequencyPicker({ value, onChange, day, onDay, small = true }: {
   value: Frequency; onChange: (f: Frequency) => void; day: Weekday | null; onDay: (d: Weekday | null) => void; small?: boolean;
 }) {
@@ -15,12 +15,12 @@ export function FrequencyPicker({ value, onChange, day, onDay, small = true }: {
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-1.5">
         {MAIN.map((f) => f === "times"
-          ? <Chip key={f} small={small} on={isTimes(value)} onClick={() => !isTimes(value) && onChange("x3")}>Times a week</Chip>
+          ? <Chip key={f} small={small} on={isTimes(value)} onClick={() => !isTimes(value) && onChange("x3")}>Multi-day</Chip>
           : <Chip key={f} small={small} on={value === f} onClick={() => onChange(f)}>{frequencyLabel(f)}</Chip>)}
       </div>
       {isTimes(value) && (
-        <div className="flex items-center gap-2" role="radiogroup" aria-label="Times a week">
-          <span className="text-xs font-bold text-quiet">How many?</span>
+        <div className="flex items-center gap-2" role="radiogroup" aria-label="Days a week">
+          <span className="text-xs font-bold text-quiet">How many days a week?</span>
           {TIMES.map((t) => (
             <button key={t} type="button" role="radio" aria-checked={value === t} onClick={() => onChange(t)}
               className={`h-9 w-9 rounded-full border-[1.5px] text-sm font-extrabold ${value === t ? "border-ink bg-ink text-white" : "border-line bg-white text-ink"}`}>{t.slice(1)}</button>
