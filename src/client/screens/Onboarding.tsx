@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CATEGORY_COLOUR, CHORE_BANK, CHORE_CATEGORIES, colourFor, ideasFor, STARTER_HABITS, type BankTask } from "../../shared/bank.ts";
 import { LEVELS, type ChoreRewards, type ColourKey, type Frequency, type Level, type PayFrequency, type Weekday } from "../../shared/model.ts";
 import { addDays, appDate, likelyEarnings, pricesForGoal } from "../../shared/rules.ts";
@@ -17,20 +17,42 @@ const dollars = (cents: number) => "$" + (cents / 100).toFixed(2).replace(/\.00$
 const DEFAULT_BONUS = 100;
 const toCents = (v: string) => Math.round(parseFloat(v.replace(/[^0-9.]/g, "") || "0") * 100);
 
-export function Onboarding({ name, timeZone, onDone }: { name: string; timeZone: string; onDone: () => void }) {
-  const [purpose, setPurpose] = useState<"personal" | "household" | "both" | null>(null);
-  const [screen, setScreen] = useState<Screen>("purpose");
-  const [personalHabits, setPersonalHabits] = useState<ThemeDraft[]>([]);
-  const [householdHabits, setHouseholdHabits] = useState<ThemeDraft[]>([]);
-  const [modes, setModes] = useState<{ personal: Mode; household: Mode }>({ personal: { kind: "pick" }, household: { kind: "pick" } });
+/** Setup so far, kept on this device so leaving the site part-way through loses nothing */
+interface Draft {
+  purpose: "personal" | "household" | "both" | null; screen: Screen; personalHabits: ThemeDraft[]; householdHabits: ThemeDraft[];
+  modes: { personal: Mode; household: Mode }; payFrequency: PayFrequency; nextPayday: string; rewards: ChoreRewards; goal: string; cap: string; capTouched: boolean;
+}
+const draftKey = (uid: string) => `yoku:setup:${uid}`;
+function readDraft(uid: string): Partial<Draft> {
+  try { return JSON.parse(localStorage.getItem(draftKey(uid)) || "{}") as Partial<Draft>; } catch { return {}; }
+}
+const writeDraft = (uid: string, d: Draft | null) => {
+  try { if (d) localStorage.setItem(draftKey(uid), JSON.stringify(d)); else localStorage.removeItem(draftKey(uid)); } catch { /* storage unavailable */ }
+};
+
+export function Onboarding({ userId, name, timeZone, onDone }: { userId: string; name: string; timeZone: string; onDone: () => void }) {
   const today = appDate(new Date(), timeZone, 3);
-  const [payFrequency, setPayFrequency] = useState<PayFrequency>("fortnightly");
-  const [nextPayday, setNextPayday] = useState(addDays(today, 14));
-  const [rewards, setRewards] = useState<ChoreRewards>("money");
-  const [goal, setGoal] = useState("40");
-  const [cap, setCap] = useState("60");
+  const [draft] = useState(() => readDraft(userId));
+  const [purpose, setPurpose] = useState<"personal" | "household" | "both" | null>(draft.purpose ?? null);
+  const [screen, setScreen] = useState<Screen>(draft.screen ?? "purpose");
+  const [personalHabits, setPersonalHabits] = useState<ThemeDraft[]>(draft.personalHabits ?? []);
+  const [householdHabits, setHouseholdHabits] = useState<ThemeDraft[]>(draft.householdHabits ?? []);
+  const [modes, setModes] = useState<{ personal: Mode; household: Mode }>(() => {
+    // A saved step pointing at a habit that isn't there any more falls back to the list, or to picking one
+    const fix = (m: Mode | undefined, list: ThemeDraft[] | undefined): Mode =>
+      !m ? { kind: "pick" } : m.kind === "edit" && !list?.[m.i] ? (list?.length ? { kind: "list" } : { kind: "pick" }) : m;
+    return { personal: fix(draft.modes?.personal, draft.personalHabits), household: fix(draft.modes?.household, draft.householdHabits) };
+  });
+  const [payFrequency, setPayFrequency] = useState<PayFrequency>(draft.payFrequency ?? "fortnightly");
+  const [nextPayday, setNextPayday] = useState(draft.nextPayday && draft.nextPayday > today ? draft.nextPayday : addDays(today, 14));
+  const [rewards, setRewards] = useState<ChoreRewards>(draft.rewards ?? "money");
+  const [goal, setGoal] = useState(draft.goal ?? "40");
+  const [cap, setCap] = useState(draft.cap ?? "60");
   // The cap follows the goal (1.5×) until it's changed by hand
-  const [capTouched, setCapTouched] = useState(false);
+  const [capTouched, setCapTouched] = useState(draft.capTouched ?? false);
+  useEffect(() => {
+    writeDraft(userId, { purpose, screen, personalHabits, householdHabits, modes, payFrequency, nextPayday, rewards, goal, cap, capTouched });
+  }, [userId, purpose, screen, personalHabits, householdHabits, modes, payFrequency, nextPayday, rewards, goal, cap, capTouched]);
   // Prices are shown with a little reveal once pay is filled in; changing pay hides them again
   const [revealed, setRevealed] = useState(false);
   const capCents = toCents(cap);
@@ -88,6 +110,23 @@ export function Onboarding({ name, timeZone, onDone }: { name: string; timeZone:
     goScreen(-1);
   };
 
+  // The phone's back button (or gesture) steps back through setup instead of leaving the site
+  const backRef = useRef<() => boolean>(() => false);
+  backRef.current = () => {
+    if (index <= 0 && !(side && mode && (mode.kind === "edit" || (mode.kind === "pick" && habits.length)))) return false;
+    back();
+    return true;
+  };
+  useEffect(() => {
+    history.pushState({ yokuSetup: true }, "");
+    const onPop = () => {
+      if (backRef.current()) history.pushState({ yokuSetup: true }, "");
+      else history.back();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
   async function finish() {
     setSaving(true);
     setError("");
@@ -100,6 +139,7 @@ export function Onboarding({ name, timeZone, onDone }: { name: string; timeZone:
         chores: household ? chores : [],
         money: household && rewards === "money" ? { payFrequency, nextPayday, payCapCents: capCents, earnGoalCents: goalCents, goalBonusCents: DEFAULT_BONUS, pricesCents: prices } : {},
       });
+      writeDraft(userId, null);
       onDone();
     } catch (e) {
       setError((e as Error).message);
