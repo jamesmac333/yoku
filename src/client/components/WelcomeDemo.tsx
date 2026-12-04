@@ -10,7 +10,7 @@ const CELLS: { name: string; level: Level; colour: ColourKey; reward: string }[]
   { name: "Dishes", level: 1, colour: "cooking", reward: "+$3" },
   { name: "Gym", level: 2, colour: "fitness", reward: "+35 pts" },
 ];
-const CAPTIONS = ["Pick a habit", "Add tasks for good days and bad", "Pop them through the day", "Finish the pack"];
+const CAPTIONS = ["Pick a habit", "Break it into small tasks", "Pop them through the day", "Finish the pack"];
 // When each caption starts, and when the loop restarts (ms)
 const STARTS = [0, 1700, 3700, 6000];
 const LOOP = 9000;
@@ -49,7 +49,7 @@ export function WelcomeDemo() {
   const finger = POP_AT.findIndex((at) => t >= at - 450 && t < at + 150);
 
   return (
-    <button type="button" onClick={skip} aria-label="How Yoku works: pick a habit, add tasks for good days and bad, pop them through the day, and finish the pack"
+    <button type="button" onClick={skip} aria-label="How Yoku works: pick a habit, break it into small tasks, pop them through the day, and finish the pack"
       className="flex w-full flex-col items-center gap-3 rounded-[24px] border-0 bg-card px-4 pb-4 pt-5 text-ink">
       <div className="flex h-7 items-center">
         <span className={`rounded-full bg-[#A8DCE6] px-3 py-1 text-xs font-extrabold transition-all duration-500 ${chip && !flipped ? "translate-y-0 opacity-100" : "-translate-y-2 opacity-0"}`}>Get fitter</span>
