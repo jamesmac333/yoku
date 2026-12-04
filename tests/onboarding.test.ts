@@ -4,16 +4,32 @@ import { test } from "node:test";
 import express from "express";
 import { createApi } from "../server/api.ts";
 import { MemoryStore } from "../server/store.ts";
-import { CHORE_BANK, colourFor, ideasFor, matchTheme, PERSONAL_BANK } from "../src/shared/bank.ts";
+import { CHORE_BANK, colourFor, ideasFor, matchTheme, PERSONAL_BANK, STARTER_HABITS } from "../src/shared/bank.ts";
 
 test("the task bank matches the sheet", () => {
-  assert.equal(PERSONAL_BANK.length + CHORE_BANK.length, 96);
+  assert.equal(PERSONAL_BANK.length + CHORE_BANK.length, 106);
   assert.equal(matchTheme("Rock climbing"), "Fitness");
   assert.equal(matchTheme("painting more"), "Creative");
   assert.equal(matchTheme("Sleeping better"), "Health");
   assert.equal(colourFor("Reading"), "hobby");
   assert.ok(ideasFor("Fitness").every((t) => t.category === "Fitness"));
-  assert.equal(ideasFor("Beekeeping").length, 3); // general ideas for a theme the app doesn't know
+  assert.equal(ideasFor("Beekeeping").length, 5); // general ideas for a habit the app doesn't know
+  assert.deepEqual([...new Set(ideasFor("Beekeeping").map((t) => t.level))], [0, 1, 2, 3]);
+});
+
+test("typed habits pick up the nearest starter habit's ideas", () => {
+  const names = (h: string) => ideasFor(h).map((t) => t.name);
+  const starter = (n: string) => STARTER_HABITS.find((h) => h.name === n)!.ideas.map((i) => i[0]);
+  assert.deepEqual(names("Go to the gym"), starter("Get fitter"));
+  assert.deepEqual(names("stop doomscrolling"), starter("Spend less time on my phone"));
+  assert.deepEqual(names("learn guitar"), starter("Learn an instrument"));
+  assert.notDeepEqual(names("underwater basket weaving"), starter("Eat better"));
+  // every starter, and the start of every category list, runs from rough days to best days
+  for (const h of STARTER_HABITS) assert.ok(h.ideas.some((i) => i[1] === 0) && h.ideas.some((i) => i[1] >= 2), h.name);
+  for (const c of ["Fitness", "Creative", "Health", "Hobby", "Learning", "Social"]) {
+    const levels = ideasFor(c).slice(0, 6).map((t) => t.level);
+    assert.ok(levels.includes(0) && levels.some((l) => l >= 2), c);
+  }
 });
 
 test("setup saves themes, steps, chores and money in one go, once", async () => {

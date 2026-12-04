@@ -63,7 +63,7 @@ export function Profile({ me, nav, onSettings }: { me: Me; nav: ReactNode; onSet
             </div>
             {paysMoney(s) && (
               <div className="flex items-center justify-between rounded-[20px] bg-card p-4">
-                <span className="text-sm font-bold text-quiet">Lifetime Chores money</span>
+                <span className="text-sm font-bold text-quiet">Lifetime household money</span>
                 <span className="text-[22px] font-extrabold">{formatCents(p.lifetimeCents)}</span>
               </div>
             )}

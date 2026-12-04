@@ -90,7 +90,7 @@ export function PaydayFlow({ me, payday, onDone }: { me: Me; payday: string; onD
       )}
       <section className="flex flex-col gap-2.5 rounded-[22px] bg-card p-5">
         <span className="text-lg font-extrabold">Pay yourself {formatCents(p.payoutCents)}</span>
-        <span className="text-[13px] font-medium leading-relaxed text-quiet">Move it to wherever you keep your fun money, then tick it off. It'll be added to your Chores money total.</span>
+        <span className="text-[13px] font-medium leading-relaxed text-quiet">Move it to wherever you keep your fun money, then tick it off. It'll be added to your household money total.</span>
         <PrimaryButton onClick={paid}>I've paid myself</PrimaryButton>
         <span className="text-center text-xs font-bold text-quiet">Not yet? It'll wait on the Bank tab.</span>
       </section>

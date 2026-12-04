@@ -50,7 +50,7 @@ export function settingsPatch(body: unknown): Partial<Settings> {
         out[k] = v;
         break;
       case "choreRewards":
-        if (v !== "money" && v !== "points") throw new BadInput("Chores earn money or points.");
+        if (v !== "money" && v !== "points") throw new BadInput("Household habits earn money or points.");
         out.choreRewards = v;
         break;
       case "timeZone":
@@ -105,11 +105,11 @@ export function onboarding(body: unknown) {
   if (!isObject(body)) throw new BadInput("Expected an object.");
   const personalOn = body.personalOn === true;
   const householdOn = body.householdOn === true;
-  if (!personalOn && !householdOn) throw new BadInput("Pick personal habits, chores, or both.");
+  if (!personalOn && !householdOn) throw new BadInput("Pick personal habits, household habits, or both.");
   const themes = Array.isArray(body.themes) ? body.themes : [];
   const chores = Array.isArray(body.chores) ? body.chores : [];
-  if (themes.length > 20) throw new BadInput("That's a lot of themes. Start with up to 20.");
-  if (chores.length > 150) throw new BadInput("That's a lot of chores. Start with up to 150.");
+  if (themes.length > 20) throw new BadInput("That's a lot of habits. Start with up to 20.");
+  if (chores.length > 150) throw new BadInput("That's a lot of household tasks. Start with up to 150.");
   const money = settingsPatch(isObject(body.money) ? body.money : {});
   for (const k of Object.keys(money)) {
     if (!["payFrequency", "nextPayday", "payCapCents", "goalBonusCents", "pricesCents"].includes(k)) throw new BadInput(`Unexpected setting: ${k}`);
@@ -121,13 +121,13 @@ export function onboarding(body: unknown) {
     householdOn,
     choreRewards,
     themes: themes.map((t) => {
-      if (!isObject(t)) throw new BadInput("A theme is missing.");
+      if (!isObject(t)) throw new BadInput("A habit is missing.");
       const steps = Array.isArray(t.steps) ? t.steps : [];
-      if (steps.length > 40) throw new BadInput("Too many steps in one theme.");
-      return { name: text(t.name, "Theme", 40), colour: colour(t.colour), steps: steps.map(taskInput) };
+      if (steps.length > 40) throw new BadInput("Too many tasks in one habit.");
+      return { name: text(t.name, "Habit", 40), colour: colour(t.colour), steps: steps.map(taskInput) };
     }),
     chores: chores.map((c) => {
-      if (!isObject(c)) throw new BadInput("A chore is missing.");
+      if (!isObject(c)) throw new BadInput("A household task is missing.");
       return { ...taskInput(c), category: text(c.category, "Category", 40), colour: colour(c.colour) };
     }),
     money,

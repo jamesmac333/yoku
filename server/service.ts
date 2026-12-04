@@ -57,10 +57,10 @@ export class Yoku {
   async saveSettings(patch: Partial<Settings>): Promise<Settings> {
     const current = await this.settings();
     const next = { ...current, ...patch };
-    if (("personalOn" in patch || "householdOn" in patch) && !next.personalOn && !next.householdOn) throw new Conflict("Keep personal habits or chores switched on.");
+    if (("personalOn" in patch || "householdOn" in patch) && !next.personalOn && !next.householdOn) throw new Conflict("Keep personal or household habits switched on.");
     // Earning money needs a payday; switching from points to money starts a fresh pay period today
     const startsPaying = paysMoney(next) && !paysMoney(current);
-    if (startsPaying && (!next.nextPayday || next.nextPayday <= this.today(next))) throw new Conflict("Pick your next payday to earn money for chores.");
+    if (startsPaying && (!next.nextPayday || next.nextPayday <= this.today(next))) throw new Conflict("Pick your next payday to earn money for household habits.");
     if (startsPaying) next.periodStart = this.today(next);
     // The first payday set starts the first pay period today. It gets the full cap.
     if (next.nextPayday && !next.periodStart) next.periodStart = this.today(next);
@@ -507,7 +507,7 @@ export class Yoku {
       if (c.cents <= 0) continue;
       const g = c.taskId ? groups.get(tasks.get(c.taskId)?.groupId ?? "") : undefined;
       const key = g?.id ?? "other";
-      const row = by.get(key) ?? { groupId: g?.id ?? null, name: g?.name ?? "Other chores", colour: g?.colour ?? "organising", cents: 0 };
+      const row = by.get(key) ?? { groupId: g?.id ?? null, name: g?.name ?? "Other household", colour: g?.colour ?? "organising", cents: 0 };
       row.cents += c.cents;
       by.set(key, row);
     }

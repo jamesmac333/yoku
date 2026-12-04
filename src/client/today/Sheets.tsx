@@ -89,7 +89,7 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
               {sides.map(([side, label]) => (
                 <TopOptions key={side} title={label} recs={open.filter((r) => r.task.side === side).slice(0, 5 + added.length)} groups={groups} settings={settings} onPick={pickRec} added={addedKeys} />
               ))}
-              {open.length > 0 && <TextButton onClick={() => setShowAll(true)}>See all, by theme</TextButton>}
+              {open.length > 0 && <TextButton onClick={() => setShowAll(true)}>See all, by habit</TextButton>}
             </>
           )}
         </>
@@ -137,7 +137,7 @@ export function NewTaskForm({ groups, settings, onCreate, busy, groupId: presetG
   const [day, setDay] = useState<Weekday | null>(null);
   const [error, setError] = useState("");
   const group = usable.find((g) => g.id === groupId);
-  if (!usable.length) return <span className="text-sm font-semibold text-quiet">Add a theme in the Library first.</span>;
+  if (!usable.length) return <span className="text-sm font-semibold text-quiet">Add a habit in the Library first.</span>;
   const submit = async () => {
     if (!group || !name.trim()) return;
     setError("");
@@ -155,7 +155,7 @@ export function NewTaskForm({ groups, settings, onCreate, busy, groupId: presetG
       </label>
       {!presetGroup && (
         <>
-          <span className="text-lg font-extrabold">Theme</span>
+          <span className="text-lg font-extrabold">Habit</span>
           <div className="flex flex-wrap gap-2">{usable.map((g) => <Chip key={g.id} on={g.id === groupId} colour={g.colour} onClick={() => setGroupId(g.id)}>{g.name}</Chip>)}</div>
         </>
       )}
@@ -209,7 +209,7 @@ export function EditTaskSheet({ task, groups, onSaved, onClose }: { task: Task; 
       <LevelGrid value={level} onChange={setLevel} colour={colour} />
       <span className="text-lg font-extrabold">How often</span>
       <FrequencyRow value={frequency} onChange={setFrequency} day={day} onDay={setDay} />
-      <span className="text-lg font-extrabold">Theme</span>
+      <span className="text-lg font-extrabold">Habit</span>
       <div className="flex flex-wrap gap-2">{sameSide.map((g) => <Chip key={g.id} on={g.id === groupId} colour={g.colour} onClick={() => setGroupId(g.id)}>{g.name}</Chip>)}</div>
       <label className="flex items-center justify-between gap-3 rounded-2xl bg-card px-4 py-3.5">
         <span className="flex flex-col"><span className="text-[15px] font-extrabold">Repeatable</span><span className="text-xs font-medium text-quiet">Pops straight back up, to do more than once a day</span></span>

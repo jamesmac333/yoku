@@ -353,7 +353,7 @@ export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
           onPick={add} onClose={() => setSheet(null)} onTaskCreated={(t) => setTasks([...tasks, t])} />
       )}
       {sheet?.kind === "swap" && (
-        <PickerSheet title={`Swap ${sheet.item.name}`} subtitle="Same theme first, then everything else." recs={recs.filter((r) => r.task.id !== sheet.item.taskId)}
+        <PickerSheet title={`Swap ${sheet.item.name}`} subtitle="Same habit first, then everything else." recs={recs.filter((r) => r.task.id !== sheet.item.taskId)}
           groups={groups} settings={settings} today={today.date} multiple={false} preferGroup={sheet.item.groupId}
           onPick={async (item) => { const t = await api.swap(sheet.item.id, item); setToday(t); refreshRecs(); }}
           onClose={() => setSheet(null)} onTaskCreated={(t) => setTasks([...tasks, t])} />
@@ -443,7 +443,7 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
         lists.map(({ label, list }) => <TopOptions key={label} title={`Recommended · ${label}`} recs={list} groups={groups} settings={s} onPick={tap} />)
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {!showAll && free.length > lists.reduce((n, l) => n + l.list.length, 0) ? <TextButton onClick={() => setShowAll(true)}>See all, by theme</TextButton>
+        {!showAll && free.length > lists.reduce((n, l) => n + l.list.length, 0) ? <TextButton onClick={() => setShowAll(true)}>See all, by habit</TextButton>
           : showAll ? <TextButton quiet onClick={() => setShowAll(false)}>Show fewer</TextButton> : <span />}
         <div className="flex gap-3"><TextButton onClick={() => setSheet("oneoff")}>+ One-off</TextButton><TextButton onClick={() => setSheet("new")}>+ New task</TextButton></div>
       </div>

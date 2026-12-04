@@ -104,12 +104,12 @@ function NewGroupSheet({ side, used, onClose, onCreated }: { side: Side; used: C
   const create = async () => {
     try { onCreated(await api.createGroup({ side, name: name.trim(), colour })); } catch (e) { setError((e as Error).message); }
   };
-  const word = "theme";
+  const word = "habit";
   return (
     <Sheet title={`New ${word}`} onClose={onClose}>
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (name.trim()) create(); }}>
-        <label className="flex flex-col gap-2"><span className="text-lg font-extrabold">{side === "personal" ? "What habit are you building?" : "Name the theme"}</span>
-          <input className={FIELD} value={name} onChange={(e) => setName(e.target.value)} placeholder={side === "personal" ? "e.g. sleeping better" : "e.g. pool"} maxLength={40} /></label>
+        <label className="flex flex-col gap-2"><span className="text-lg font-extrabold">{side === "personal" ? "What habit are you building?" : "Name the household habit"}</span>
+          <input className={FIELD} value={name} onChange={(e) => setName(e.target.value)} placeholder={side === "personal" ? "e.g. sleeping better" : "e.g. pool, or the car"} maxLength={40} /></label>
         <span className="text-lg font-extrabold">Colour</span>
         <div className="flex flex-wrap gap-2">{palette.map((c) => <Chip key={c} on={colour === c} colour={c} onClick={() => setColour(c)}>{c[0].toUpperCase() + c.slice(1)}</Chip>)}</div>
         {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
@@ -203,7 +203,7 @@ function GroupDetail({ me, group, groups, tasks, stats, onBack, onChanged, nav }
       )}
 
       <div className="pt-4">
-        <TextButton quiet onClick={() => run(() => api.updateGroup(group.id, { archived: true })).then(onBack)}>Archive this theme</TextButton>
+        <TextButton quiet onClick={() => run(() => api.updateGroup(group.id, { archived: true })).then(onBack)}>Archive this habit</TextButton>
       </div>
 
       {editing && <EditTaskSheet task={editing} groups={groups} onClose={() => setEditing(null)} onSaved={() => onChanged()} />}
