@@ -62,13 +62,13 @@ export function Bank({ me, nav, onOpenPayday, onSettingsChanged }: { me: Me; nav
             <span className="text-sm font-bold text-quiet">Earned so far this {periodWord(s.payFrequency)}</span>
             <span className="text-[52px] font-extrabold leading-none tracking-[-0.03em]">{formatCents(bank.earnedThisPeriodCents)}</span>
             <span className="text-[13px] font-bold text-quiet">
-              {bank.choresThisPeriod === 0 ? "Pop a chore and it'll land here" : `${bank.choresThisPeriod} chore${bank.choresThisPeriod === 1 ? "" : "s"} popped`}
+              {bank.choresThisPeriod === 0 ? "Pop a household task and it'll land here" : `${bank.choresThisPeriod} household task${bank.choresThisPeriod === 1 ? "" : "s"} popped`}
               {bank.goalDaysThisPeriod > 0 ? ` · ${bank.goalDaysThisPeriod} daily goal${bank.goalDaysThisPeriod === 1 ? "" : "s"} reached` : ""}
             </span>
           </section>
           <div className="grid grid-cols-2 gap-2.5">
             <div className="flex flex-col gap-0.5 rounded-[20px] bg-card p-4"><span className="text-xs font-bold text-quiet">Next payday</span><span className="text-[22px] font-extrabold">{bank.nextPayday ? shortDate(bank.nextPayday) : "Not set"}</span></div>
-            <div className="flex flex-col gap-0.5 rounded-[20px] bg-card p-4"><span className="text-xs font-bold text-quiet">Lifetime Chores money</span><span className="text-[22px] font-extrabold">{formatCents(bank.lifetimeCents)}</span></div>
+            <div className="flex flex-col gap-0.5 rounded-[20px] bg-card p-4"><span className="text-xs font-bold text-quiet">Lifetime household money</span><span className="text-[22px] font-extrabold">{formatCents(bank.lifetimeCents)}</span></div>
           </div>
           </>
       )}
@@ -117,8 +117,8 @@ function TurnOnChores({ me, onDone }: { me: Me; onDone: () => void }) {
     <section className="flex flex-col gap-4">
       <div className="flex flex-col items-center gap-3 pt-6 text-center">
         <Pill level={2} colour="cleaning" width={96} />
-        <h2 className="m-0 text-[22px] font-extrabold">Chores are switched off</h2>
-        <p className="m-0 max-w-[320px] text-sm font-medium leading-relaxed text-quiet">Turn on household chores to earn pocket money for jobs around the house, paid on your payday.</p>
+        <h2 className="m-0 text-[22px] font-extrabold">Household habits are switched off</h2>
+        <p className="m-0 max-w-[320px] text-sm font-medium leading-relaxed text-quiet">Turn on household habits to earn pocket money for jobs around the house, paid on your payday.</p>
       </div>
       <div className="flex flex-col gap-3 rounded-[22px] bg-card p-[18px]">
         <span className="text-[15px] font-extrabold">How often are you paid?</span>
@@ -129,8 +129,8 @@ function TurnOnChores({ me, onDone }: { me: Me; onDone: () => void }) {
           <span className="flex items-center gap-1 font-extrabold">$<input inputMode="decimal" value={cap} onChange={(e) => setCap(e.target.value)} className="w-24 rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-right font-extrabold" aria-label="Pay cap in dollars" /></span></label>
       </div>
       {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
-      <PrimaryButton onClick={turnOn}>Turn on chores</PrimaryButton>
-      <span className="text-center text-xs font-semibold text-quiet">Then add chores from the bank in the Library.</span>
+      <PrimaryButton onClick={turnOn}>Turn on household habits</PrimaryButton>
+      <span className="text-center text-xs font-semibold text-quiet">Then add household tasks in the Library.</span>
     </section>
   );
 }

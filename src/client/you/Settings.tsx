@@ -105,14 +105,14 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
         <Row label="Personal habits" sub="Small tasks that build your habits, for points">
           <Switch label="Personal habits" on={s.personalOn} onChange={(v) => save({ personalOn: v })} />
         </Row>
-        <Row label="Household chores" sub={s.choreRewards === "points" ? "Jobs around the house, for points" : "Jobs around the house, for pocket money"}>
-          <Switch label="Household chores" on={s.householdOn} onChange={(v) => save(v ? { householdOn: true, ...payday(s.choreRewards) } : { householdOn: false })} />
+        <Row label="Household habits" sub={s.choreRewards === "points" ? "Jobs around the house, for points" : "Jobs around the house, for pocket money"}>
+          <Switch label="Household habits" on={s.householdOn} onChange={(v) => save(v ? { householdOn: true, ...payday(s.choreRewards) } : { householdOn: false })} />
         </Row>
         {s.householdOn && (
           <div className="flex flex-col gap-2.5 py-3">
-            <span className="flex flex-col"><span className="text-[15px] font-extrabold">Chores earn</span>
+            <span className="flex flex-col"><span className="text-[15px] font-extrabold">Household habits earn</span>
               <span className="text-xs font-semibold text-quiet">Pocket money you pay yourself on payday, or points like your habits</span></span>
-            <span className="flex gap-1.5" role="radiogroup" aria-label="Chores earn">
+            <span className="flex gap-1.5" role="radiogroup" aria-label="Household habits earn">
               <Chip on={s.choreRewards === "money"} onClick={() => s.choreRewards !== "money" && save({ choreRewards: "money", ...payday("money") })}>Pocket money</Chip>
               <Chip on={s.choreRewards === "points"} onClick={() => s.choreRewards !== "points" && save({ choreRewards: "points" })}>Points</Chip>
             </span>
@@ -156,8 +156,8 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
             <Money label="Pay cap" cents={s.payCapCents} onSave={(c) => save({ payCapCents: c })} />
           </Row>
           {LEVELS.map((l, i) => (
-            <Row key={l} label={`${l} chore`} sub={i === 0 ? "What each level pays, unless a chore has its own price" : undefined}>
-              <Money label={`${l} chore price`} cents={s.pricesCents[i]} onSave={(c) => { const p = [...s.pricesCents] as S["pricesCents"]; p[i] = c; save({ pricesCents: p }); }} />
+            <Row key={l} label={`${l} task`} sub={i === 0 ? "What each level pays, unless a task has its own price" : undefined}>
+              <Money label={`${l} task price`} cents={s.pricesCents[i]} onSave={(c) => { const p = [...s.pricesCents] as S["pricesCents"]; p[i] = c; save({ pricesCents: p }); }} />
             </Row>
           ))}
         </Section>
