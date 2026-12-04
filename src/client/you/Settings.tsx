@@ -262,7 +262,7 @@ function StartOverSheet({ onClose, onDone }: { onClose: () => void; onDone: () =
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (ok && !busy) go(); }}>
         <h2 className="m-0 text-[22px] font-extrabold">Start over?</h2>
         <p className="m-0 text-sm font-medium leading-relaxed text-quiet">
-          This deletes your themes, chores, every pop, your pay history and your settings, then takes you back through setup. You'll stay signed in. It can't be undone.
+          This deletes your habits and their tasks, every pop, your pay history and your settings, then takes you back through setup. You'll stay signed in. It can't be undone.
         </p>
         <label className="flex flex-col gap-2"><span className="text-[15px] font-extrabold">Type "start over" to confirm</span>
           <input autoFocus className={FIELD} value={text} onChange={(e) => setText(e.target.value)} autoCapitalize="none" autoComplete="off" /></label>
@@ -288,7 +288,7 @@ function DeleteAccountSheet({ onClose, onDone }: { onClose: () => void; onDone: 
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (ok && !busy) go(); }}>
         <h2 className="m-0 text-[22px] font-extrabold">Delete your account?</h2>
         <p className="m-0 text-sm font-medium leading-relaxed text-quiet">
-          This permanently deletes your account: your name and email, every theme and task, every pop, your pay history and your settings.
+          This permanently deletes your account: your name and email, every habit and task, every pop, your pay history and your settings.
           You'll be signed out. It can't be undone. Backups are cleared within 14 days.
         </p>
         <p className="m-0 text-sm font-medium leading-relaxed text-quiet">Want a copy first? Use Download my data before you delete.</p>

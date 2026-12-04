@@ -3,6 +3,7 @@ import { CATEGORY_COLOUR, CHORE_BANK, CHORE_CATEGORIES, colourFor, ideasFor, STA
 import { LEVELS, type ChoreRewards, type ColourKey, type Frequency, type Level, type PayFrequency, type Weekday } from "../../shared/model.ts";
 import { addDays, appDate, likelyEarnings, pricesForGoal } from "../../shared/rules.ts";
 import { PriceReveal } from "../components/PriceReveal.tsx";
+import { revealOnFocus, useLockedPage, useVisibleArea } from "../components/viewport.ts";
 import { api, type StepInput } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
 import { Card, Chip, Dot, FIELD, Heading, PrimaryButton, TextButton } from "../components/ui.tsx";
@@ -494,34 +495,6 @@ function HabitHome({ copy, habits, popped, strong, onOpen, onStart }: {
   );
 }
 
-/** The part of the screen the on-screen keyboard leaves free. iPhones don't shrink the page for the keyboard, so the pop-up sizes itself to this */
-function useVisibleArea() {
-  const read = () => {
-    const v = window.visualViewport;
-    return v ? { top: v.offsetTop, height: v.height } : { top: 0, height: window.innerHeight };
-  };
-  const [area, setArea] = useState(read);
-  useEffect(() => {
-    const v = window.visualViewport;
-    if (!v) return;
-    const update = () => setArea(read());
-    v.addEventListener("resize", update);
-    v.addEventListener("scroll", update);
-    return () => { v.removeEventListener("resize", update); v.removeEventListener("scroll", update); };
-  }, []);
-  return area;
-}
-
-/** Stop the page behind a pop-up from scrolling while it's open */
-function useLockedPage() {
-  useEffect(() => {
-    const html = document.documentElement, body = document.body;
-    const before = [html.style.overflow, body.style.overflow];
-    html.style.overflow = "hidden"; body.style.overflow = "hidden";
-    return () => { html.style.overflow = before[0]; body.style.overflow = before[1]; };
-  }, []);
-}
-
 /** The pop-up for one habit: name it, then add and tune its tasks. Saving shrinks it back into the list */
 function HabitSheet({ copy, open, closing, others, onChange, onSave, onCancel, onRemove }: {
   copy: SideCopy; open: OpenHabit; closing: boolean; others: ThemeDraft[];
@@ -529,12 +502,8 @@ function HabitSheet({ copy, open, closing, others, onChange, onSave, onCancel, o
 }) {
   const habit = open.habit;
   const area = useVisibleArea();
+  const keyboard = area.keyboard;
   useLockedPage();
-  // The keyboard is up when the visible area is well short of the tallest it's been.
-  // (iPhones keep the page height and shrink the visible area; Android shrinks both)
-  const tallest = useRef(Math.max(window.innerHeight, area.height));
-  tallest.current = Math.max(tallest.current, area.height);
-  const keyboard = area.height < tallest.current * 0.8;
   const [editingTask, setEditingTask] = useState<number | null>(null);
   const isNew = open.i === null;
   const name = tidy(habit.name, 40);
@@ -562,11 +531,7 @@ function HabitSheet({ copy, open, closing, others, onChange, onSave, onCancel, o
       <div className={`absolute inset-x-0 bottom-0 mx-auto flex max-w-[480px] flex-col overflow-hidden rounded-t-[30px] bg-white ${closing ? "ob-sheet-out" : "ob-sheet-in"}`}
         style={{ top: keyboard ? 6 : "max(20px, env(safe-area-inset-top))" }}>
         <div className="flex-1 overflow-y-auto overscroll-contain"
-          onFocus={(e) => {
-            const el = e.target as HTMLElement;
-            const box = el.closest("form") ?? el;
-            window.setTimeout(() => box.scrollIntoView({ block: box === el ? "nearest" : "start", behavior: "smooth" }), 320);
-          }}>
+          onFocus={revealOnFocus}>
           <div className="flex flex-col gap-2 px-5 pb-9 pt-4 transition-colors duration-300" style={{ background: bg }}>
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold uppercase tracking-[0.08em]" style={{ color: "rgba(30,27,46,.6)" }}>

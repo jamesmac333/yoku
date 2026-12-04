@@ -23,7 +23,7 @@ export function Privacy({ onBack }: { onBack: () => void }) {
       <span className="text-[13px] font-semibold text-quiet">Last updated {UPDATED}</span>
 
       <P>
-        Yoku is a personal habits and chores tracker, made in Christchurch, New Zealand. This page explains what it keeps about you, why,
+        Yoku is a tracker for personal and household habits, made in Christchurch, New Zealand. This page explains what it keeps about you, why,
         and what you can do about it. The short version: only what the app needs to work, never sold, never used for ads.
       </P>
 
