@@ -14,9 +14,9 @@ const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(p
 
 const STEPS = [
   { colour: "#7B68D9", text: "Pick a few healthy habits you want to start or keep track of." },
-  { colour: "#3FA9BD", text: "Break each one into small, achievable tasks you can repeat daily, weekly or monthly." },
-  { colour: "#E0A126", text: "Each morning, check in with how you're feeling and set a goal for what you can manage today." },
-  { colour: "#E98A57", text: "Get rewarded through the day as you pop each task." },
+  { colour: "#3FA9BD", text: "Break each one into small tasks you can repeat daily, weekly or monthly. Keep some easy for rough days, and some bigger for good ones." },
+  { colour: "#E0A126", text: "Each morning, say how you're feeling. Yoku suggests tasks to match, and you set a goal for what you can manage." },
+  { colour: "#E98A57", text: "Pop each task as you do it. Earn points, or pocket money for jobs at home that adds up to payday." },
 ];
 
 const tag = (name: string, colour: ColourKey) => (
@@ -43,18 +43,18 @@ function Scene({ step, p, ease }: { step: number; p: number; ease: Ease }) {
     );
   }
   if (step === 1) {
-    const rows: [string, Level, string][] = [["10 push-ups", 0, "Daily"], ["20-minute walk", 1, "Weekly"], ["Long hike", 3, "Monthly"]];
+    const rows: [string, Level, string, string][] = [["10 push-ups", 0, "Easy", "Daily"], ["20-minute walk", 1, "Medium", "Weekly"], ["Long hike", 2, "Hard", "Monthly"]];
     const head = e(0, 0.3);
     return (
       <div className="flex w-full max-w-[290px] flex-col gap-2">
         <span className="self-start" style={{ opacity: clamp(head), transform: `scale(${0.6 + head * 0.4})`, transformOrigin: "left center" }}>{tag("Get fitter", "fitness")}</span>
-        {rows.map(([name, l, f], i) => {
+        {rows.map(([name, l, hard, f], i) => {
           const t = e(0.2 + i * 0.17, 0.55 + i * 0.17);
           return (
             <span key={name} className="flex items-center gap-2.5 rounded-2xl bg-white px-3 py-2"
               style={{ opacity: clamp(t * 1.5), transform: `translate(${(1 - t) * -40}px, ${(1 - t) * -46 * (i + 1)}px) scale(${0.7 + t * 0.3})` }}>
-              <Pill level={l} colour="fitness" width={l === 3 ? 30 : 40} />
-              <span className="flex-1 text-[13px] font-extrabold">{name}</span>
+              <Pill level={l} colour="fitness" width={44} />
+              <span className="flex flex-1 flex-col"><span className="text-[13px] font-extrabold">{name}</span><span className="text-[11px] font-bold text-quiet">{hard}{l === 0 ? " · for rough days" : l === 2 ? " · for good days" : ""}</span></span>
               <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-extrabold text-quiet">{f}</span>
             </span>
           );
@@ -81,7 +81,8 @@ function Scene({ step, p, ease }: { step: number; p: number; ease: Ease }) {
           </svg>
           <span className="text-[13px] font-extrabold">Today's goal · {Math.round(clamp(goal) * 50)} pts</span>
         </span>
-        <div className="flex h-12 items-end gap-2">
+        <span className="text-[11px] font-bold text-quiet" style={{ opacity: clamp(e(0.45, 0.6)) }}>Suggested for a steady day</span>
+        <div className="-mt-1 flex h-12 items-end gap-2">
           {pills.map(([l, c], i) => {
             const t = e(0.5 + i * 0.12, 0.8 + i * 0.12);
             return <span key={i} style={{ opacity: clamp(t * 2), transform: `translateY(${(1 - t) * -90}px) rotate(${(1 - t) * (i - 1) * 40}deg)` }}><Pill level={l} colour={c} width={l ? 76 : 52} /></span>;
@@ -117,6 +118,10 @@ function Scene({ step, p, ease }: { step: number; p: number; ease: Ease }) {
         style={{ opacity: done, transform: `translateY(${(1 - ease(done)) * 24}px) scale(${0.85 + ease(done) * 0.15})` }}>
         <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="#1E1B2E" /><path d="M5.5 10.5 8.5 13.5 14.5 7" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         <span className="text-[13px] font-extrabold">Daily goal reached · 30 pts · $3</span>
+      </span>
+      <span className="flex items-center gap-1.5 rounded-full border-[1.5px] border-[#FFA982] bg-[#FFE4D2] px-3 py-1 text-xs font-extrabold"
+        style={{ opacity: sub(p, 0.9, 1), transform: `translateY(${(1 - sub(p, 0.9, 1)) * 14}px)` }}>
+        $3 added to your payday total
       </span>
     </div>
   );
@@ -165,10 +170,30 @@ function ScrubStep({ i }: { i: number }) {
   );
 }
 
+/** The last word: nothing is lost on a bad day */
+function FreshPack() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [p, setP] = useState(reduced() ? 1 : 0);
+  const [read] = useState(() => () => {
+    const el = ref.current; if (!el) return;
+    const r = el.getBoundingClientRect(), vh = window.innerHeight;
+    setP(clamp((vh * 0.95 - r.top) / (vh * 0.3)));
+  });
+  useOnScroll(read);
+  return (
+    <div ref={ref} className="flex flex-col items-center gap-1 rounded-[24px] border-2 border-dashed border-line px-5 py-5 text-center"
+      style={{ opacity: p, transform: `scale(${0.92 + easeOut(p) * 0.08})` }}>
+      <span className="text-[17px] font-extrabold">Miss a day? Nothing's lost.</span>
+      <span className="text-sm font-semibold text-quiet">Tomorrow's a fresh pack.</span>
+    </div>
+  );
+}
+
 export function WelcomeStory() {
   return (
     <div className="flex flex-col gap-7" aria-label="How Yoku works">
       {STEPS.map((_, i) => <ScrubStep key={i} i={i} />)}
+      <FreshPack />
     </div>
   );
 }
