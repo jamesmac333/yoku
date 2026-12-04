@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BankView, ColourKey, Group, Me, PackItem, Recommendation, Task, TodayView, PopResult } from "../../shared/model.ts";
 import { LEVELS } from "../../shared/model.ts";
-import { ENERGY_COUNT, formatCents, paysMoney, rewardFor } from "../../shared/rules.ts";
+import { formatCents, paysMoney, rewardFor } from "../../shared/rules.ts";
 import { Pill } from "../components/Pill.tsx";
 import { api, type AddItem } from "../api.ts";
 import { Sheet } from "../components/Sheet.tsx";
@@ -12,6 +12,7 @@ import { Pack } from "./Pack.tsx";
 import { HomeScreenHint } from "../components/HomeScreenHint.tsx";
 import { flush, isOffline, queued, queuePop, saveToday, savedToday, unqueue, withQueued } from "../offline.ts";
 import { HabitBrowser, TopOptions } from "./Options.tsx";
+import { EnergyPicker, suggestFor, useEnergy } from "./Energy.tsx";
 import { EditTaskSheet, PickerSheet } from "./Sheets.tsx";
 
 type SheetState =
@@ -399,16 +400,15 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
   today: TodayView; recs: Recommendation[]; groups: Group[]; me: Me; colourOf: (i: PackItem) => ColourKey;
   onAdd: (i: AddItem) => Promise<void>; onRemove: (i: PackItem) => void; onConfirm: () => void; onTaskCreated: (t: Task) => void;
 }) {
-  const [energy, setEnergy] = useState<keyof typeof ENERGY_COUNT>("steady");
+  const [energy, setEnergy] = useEnergy(today.date);
   const [sheet, setSheet] = useState<null | "oneoff" | "new">(null);
   const [error, setError] = useState("");
   const packRef = useRef<HTMLDivElement>(null);
   const { weekday } = dateParts(today.date);
   const s = me.settings;
   const free = recs.filter((r) => !r.inPack);
-  const count = ENERGY_COUNT[energy];
   // Personal and household together, best first
-  const suggested = [...free].sort((a, b) => b.rank - a.rank).slice(0, count);
+  const suggested = suggestFor(free, energy);
   const tap = async (r: Recommendation) => { setError(""); try { await onAdd({ taskId: r.task.id }); } catch (e) { setError((e as Error).message); } };
 
   return (
@@ -417,15 +417,7 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
         <div className="flex flex-col gap-0.5"><span className="text-sm font-medium text-quiet">{weekday}</span><h1 className="m-0 text-[34px] font-extrabold leading-none tracking-[-0.02em]">Good morning</h1></div>
         <TextButton quiet onClick={onConfirm}>Skip for now</TextButton>
       </header>
-      <div className="flex flex-col gap-2">
-        <span className="text-sm font-extrabold">How are you feeling?</span>
-        <div role="radiogroup" aria-label="Energy" className="flex rounded-[14px] bg-chip p-1">
-          {([["low", "Low"], ["steady", "Steady"], ["bright", "Bright"]] as const).map(([k, t]) => (
-            <button key={k} type="button" role="radio" aria-checked={energy === k} onClick={() => setEnergy(k)}
-              className={`flex-1 rounded-[11px] border-0 p-2.5 text-sm ${energy === k ? "bg-white font-extrabold shadow-[0_1px_3px_rgba(30,27,46,0.12)]" : "bg-transparent font-bold text-quiet"}`}>{t}</button>
-          ))}
-        </div>
-      </div>
+      <EnergyPicker value={energy} onChange={setEnergy} />
 
       <PickedBar items={today.pack.items} recs={recs} settings={s} colourOf={colourOf} onRemove={onRemove} watch={packRef} />
       {today.pack.items.length > 0 ? (
