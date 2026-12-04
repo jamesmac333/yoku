@@ -35,7 +35,7 @@ const PILL_SHADOW: Record<Level, ReactNode> = {
   2: <rect x="15" y="16" width="90" height="40" rx="20" />,
   3: <circle cx="60" cy="36" r="28.5" />,
 };
-function Pocket({ level, colour }: { level: Level; colour: ColourKey | "goal" }) {
+export function Pocket({ level, colour }: { level: Level; colour: ColourKey | "goal" }) {
   const d = DOME[level];
   return (
     <svg width="96" height="58" viewBox="0 0 120 72" overflow="visible" aria-hidden="true" className="pocket">
@@ -61,7 +61,7 @@ function Pocket({ level, colour }: { level: Level; colour: ColourKey | "goal" })
 }
 
 /** A crushed, empty blister. Each shape has three arrangements; the pocket's id picks one, so it always looks the same */
-function Popped({ level, seed }: { level: Level; seed: string }) {
+export function Popped({ level, seed }: { level: Level; seed: string }) {
   const options = (POPPED as Record<string, string[]>)[LEVELS[level]];
   let h = 0;
   for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;

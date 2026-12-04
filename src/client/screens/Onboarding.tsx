@@ -3,6 +3,7 @@ import { CATEGORY_COLOUR, CHORE_BANK, CHORE_CATEGORIES, colourFor, ideasFor, STA
 import { LEVELS, type ChoreRewards, type ColourKey, type Frequency, type Level, type PayFrequency, type Weekday } from "../../shared/model.ts";
 import { addDays, appDate, likelyEarnings, pricesForGoal } from "../../shared/rules.ts";
 import { PriceReveal } from "../components/PriceReveal.tsx";
+import { WelcomeDemo } from "../components/WelcomeDemo.tsx";
 import { revealOnFocus, useLockedPage, useVisibleArea } from "../components/viewport.ts";
 import { api, type StepInput } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
@@ -264,25 +265,10 @@ function Purpose({ name, value, onChange }: { name: string; value: string | null
     { key: "household", title: "Household habits", sub: "Your jobs around the house, like dishes or the lawns. Earns pocket money or points.", pills: [[2, "cleaning"]] },
     { key: "both", title: "Both", sub: "One pack with both mixed together.", pills: [[0, "creative"], [1, "garden"]] },
   ];
-  const how: [string, string, Level, ColourKey][] = [
-    ["Pick a habit", "Like “Get fitter” or “Keep the kitchen tidy”", 3, "fitness"],
-    ["Add small tasks to it", "Like “10 push-ups” or “Wipe the benches”", 0, "cleaning"],
-    ["Pop them each day", "Every task is a pill in your daily pack", 1, "creative"],
-  ];
   return (
     <>
       <Heading title={`Kia ora ${name}`} sub="Yoku turns the things you want to do into a pack of pills you pop through the day." />
-      <ol className="m-0 flex list-none flex-col gap-2.5 rounded-[22px] bg-card p-4" aria-label="How Yoku works">
-        {how.map(([t, s, l, c], i) => (
-          <li key={t} className="flex items-center gap-3">
-            <span className="flex w-12 flex-none justify-center"><Pill level={l} colour={c} width={l === 3 ? 34 : 44} /></span>
-            <span className="flex flex-col">
-              <span className="text-[14px] font-extrabold">{i + 1}. {t}</span>
-              <span className="text-xs font-semibold text-quiet">{s}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
+      <WelcomeDemo />
       <h2 className="m-0 -mb-2 text-xl font-extrabold">What do you want to track?</h2>
       <div className="flex flex-col gap-3" role="radiogroup" aria-label="What do you want to track?">
         {options.map((o) => {

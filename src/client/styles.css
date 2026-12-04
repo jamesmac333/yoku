@@ -135,3 +135,12 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .ob-slide-fwd, .ob-slide-back, .ob-sheet-in, .ob-sheet-out { animation: fade-in .15s ease-out both; }
 }
+
+/* Setup: the how-it-works demo */
+.demo-drop { display: inline-block; animation: demo-drop .55s cubic-bezier(.3,1.5,.5,1) both; }
+@keyframes demo-drop { from { opacity: 0; transform: translateY(-30px) scale(.8); } to { opacity: 1; transform: none; } }
+.demo-pop { display: inline-block; animation: bp-pop .35s ease-out both; }
+.demo-finger { animation: demo-tap .6s ease-in-out both; }
+@keyframes demo-tap { 0% { opacity: 0; transform: translateY(14px) scale(1.3); } 50% { opacity: 1; transform: none; } 75% { transform: scale(.82); } 100% { opacity: .6; transform: none; } }
+.demo-reward { animation: demo-reward 1.1s ease-out both; }
+@keyframes demo-reward { 0% { opacity: 0; transform: translate(-50%, 6px); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -26px); } }
