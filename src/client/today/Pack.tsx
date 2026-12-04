@@ -9,7 +9,11 @@ import POPPED from "../components/popped.json";
 
 const CELL_H = 124;
 const PAD = 6;
-const PERF = "1.5px dashed #FFFFFF";
+/** Perforation lines between pockets: white dashes drawn as gradients, since Safari drops dashed borders on some sides */
+const PERF_W = 1.5;
+const PERF_COL = "#FFFFFF";
+const perfV = { position: "absolute", top: 0, bottom: 0, right: -PERF_W / 2, width: PERF_W, backgroundImage: `repeating-linear-gradient(to bottom, ${PERF_COL} 0 5px, transparent 5px 9px)`, pointerEvents: "none", zIndex: 1 } as const;
+const perfH = { position: "absolute", left: 0, right: 0, bottom: -PERF_W / 2, height: PERF_W, backgroundImage: `repeating-linear-gradient(to right, ${PERF_COL} 0 5px, transparent 5px 9px)`, pointerEvents: "none", zIndex: 1 } as const;
 const LONG_PRESS_MS = 450;
 const EDGE = "1px solid #A9ACB7";
 /** Foil edges as separate sides, so React never mixes a border shorthand with one side */
@@ -188,7 +192,9 @@ export function Pack({ items, colourOf, justPopped, highlight, onPop, onHold, on
       const right = col < gridCols - 1;
       const bottom = row < rows - 1 || (bottomUnder && row === rows - 1 && col < rem);
       return (
-        <div key={j} style={{ height: CELL_H, borderRight: right ? PERF : undefined, borderBottom: bottom ? PERF : undefined, boxSizing: "border-box", position: "relative" }}>
+        <div key={j} style={{ height: CELL_H, boxSizing: "border-box", position: "relative" }}>
+          {right && <span aria-hidden style={perfV} />}
+          {bottom && <span aria-hidden style={perfH} />}
           {c}
         </div>
       );
