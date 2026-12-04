@@ -560,6 +560,10 @@ function HabitSheet({ copy, open, closing, others, onChange, onSave, onCancel, o
             ) : (
               <>
                 <Heading title={copy.tasksTitle} sub={copy.tasksSub(name)} />
+                <span className="-mt-1 flex gap-2 rounded-xl bg-card px-3 py-2.5 text-xs font-semibold leading-relaxed text-quiet">
+                  <span aria-hidden="true" className="font-extrabold text-ink">↻</span>
+                  <span>Add things you'll do again and again. Each day you pick which ones go in your pack. One-off jobs, like calling the plumber, can be added on the day instead.</span>
+                </span>
                 {n > 0 && (
                   <section className="flex flex-col gap-2" aria-label={`Tasks for ${name}`}>
                     {habit.steps.map((st, i) => (

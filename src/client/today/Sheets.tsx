@@ -153,6 +153,10 @@ export function NewTaskForm({ groups, settings, onCreate, busy, groupId: presetG
         <span className="text-lg font-extrabold">What's one small task?</span>
         <input className={FIELD} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. 5-minute hang" maxLength={80} />
       </label>
+        <span className="flex gap-2 rounded-xl bg-card px-3 py-2.5 text-xs font-semibold leading-relaxed text-quiet">
+          <span aria-hidden="true" className="font-extrabold text-ink">↻</span>
+          <span>Tasks stay in your habit, ready to add again any day. For something you'll only do once, use <b className="text-ink">+ One-off</b> on Today instead.</span>
+        </span>
       {!presetGroup && (
         <>
           <span className="text-lg font-extrabold">Habit</span>
