@@ -425,10 +425,10 @@ function TaskComposer({ copy, habit, taken, onAdd }: { copy: SideCopy; habit: Th
   };
   const open = active || !!text;
   return (
-    <form onSubmit={(e) => { e.preventDefault(); submit(); }}
+    <form style={{ scrollMarginTop: 12 }} onSubmit={(e) => { e.preventDefault(); submit(); }}
       className={`flex flex-col gap-3 rounded-[20px] border-[1.5px] bg-white transition-[padding,border-color] duration-200 ${open ? "border-ink p-3.5" : "border-line p-0"}`}>
       <input value={text} onChange={(e) => setText(e.target.value)} onFocus={() => setActive(true)} placeholder={`Add a task, ${copy.taskExample}`}
-        aria-label={`A small task for ${habit.name}`} maxLength={80} name="yoku-task" autoComplete="off" autoCapitalize="sentences"
+        aria-label={`A small task for ${habit.name}`} maxLength={80} autoComplete="off" autoCorrect="on" spellCheck autoCapitalize="sentences"
         className={`border-0 bg-transparent text-base font-extrabold text-ink outline-none placeholder:font-semibold placeholder:text-[#A19DB0] ${open ? "p-0" : "px-4 py-3.5"}`} />
       {open && (
         <div className="flex flex-col gap-3 [animation:fade-in_.2s_ease]">
@@ -530,8 +530,11 @@ function HabitSheet({ copy, open, closing, others, onChange, onSave, onCancel, o
   const habit = open.habit;
   const area = useVisibleArea();
   useLockedPage();
-  // The keyboard is up when it has taken a good chunk of the screen
-  const keyboard = area.height < window.innerHeight * 0.8;
+  // The keyboard is up when the visible area is well short of the tallest it's been.
+  // (iPhones keep the page height and shrink the visible area; Android shrinks both)
+  const tallest = useRef(Math.max(window.innerHeight, area.height));
+  tallest.current = Math.max(tallest.current, area.height);
+  const keyboard = area.height < tallest.current * 0.8;
   const [editingTask, setEditingTask] = useState<number | null>(null);
   const isNew = open.i === null;
   const name = tidy(habit.name, 40);
@@ -559,7 +562,11 @@ function HabitSheet({ copy, open, closing, others, onChange, onSave, onCancel, o
       <div className={`absolute inset-x-0 bottom-0 mx-auto flex max-w-[480px] flex-col overflow-hidden rounded-t-[30px] bg-white ${closing ? "ob-sheet-out" : "ob-sheet-in"}`}
         style={{ top: keyboard ? 6 : "max(20px, env(safe-area-inset-top))" }}>
         <div className="flex-1 overflow-y-auto overscroll-contain"
-          onFocus={(e) => { const el = e.target as HTMLElement; window.setTimeout(() => el.scrollIntoView({ block: "nearest", behavior: "smooth" }), 320); }}>
+          onFocus={(e) => {
+            const el = e.target as HTMLElement;
+            const box = el.closest("form") ?? el;
+            window.setTimeout(() => box.scrollIntoView({ block: box === el ? "nearest" : "start", behavior: "smooth" }), 320);
+          }}>
           <div className="flex flex-col gap-2 px-5 pb-9 pt-4 transition-colors duration-300" style={{ background: bg }}>
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold uppercase tracking-[0.08em]" style={{ color: "rgba(30,27,46,.6)" }}>
@@ -569,7 +576,7 @@ function HabitSheet({ copy, open, closing, others, onChange, onSave, onCancel, o
             </div>
             <input value={habit.name} onChange={(e) => setName(e.target.value)} placeholder={copy.pickExample.replace(/^e\.g\. /, "")}
               aria-label={copy.side === "personal" ? "Habit" : "Area of the house"} maxLength={40}
-              name={`yoku-${copy.side}-title`} autoComplete="off" autoCapitalize="sentences" enterKeyHint="done"
+              autoComplete="off" autoCorrect="on" spellCheck autoCapitalize="sentences" enterKeyHint="done"
               onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
               className="w-full border-0 border-b-2 bg-transparent pb-1 text-[30px] font-extrabold tracking-[-0.02em] text-ink outline-none placeholder:text-ink/30"
               style={{ borderColor: deep }} />
@@ -641,13 +648,13 @@ function HabitSheet({ copy, open, closing, others, onChange, onSave, onCancel, o
             )}
           </div>
         </div>
-        <div className="flex flex-col gap-2 border-t border-line bg-white px-5 pt-3" style={{ paddingBottom: "max(14px, env(safe-area-inset-bottom))" }}>
+        {!keyboard && <div className="flex flex-col gap-2 border-t border-line bg-white px-5 pt-3" style={{ paddingBottom: "max(14px, env(safe-area-inset-bottom))" }}>
           <PrimaryButton disabled={!named || n === 0} onClick={onSave}>{isNew ? `Add ${name || (copy.side === "personal" ? "habit" : "area")}` : `Save ${name || "changes"}`}</PrimaryButton>
           <div className="flex items-center justify-between">
             <TextButton quiet onClick={isNew ? onCancel : onRemove}>{isNew ? "Cancel" : `Remove ${copy.side === "personal" ? "habit" : "area"}`}</TextButton>
             <span className="text-right text-xs font-semibold text-quiet">{note}</span>
           </div>
-        </div>
+        </div>}
       </div>
     </div>
   );
