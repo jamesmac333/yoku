@@ -112,6 +112,12 @@ html[data-section="you"] main { --color-quiet: #625a7d; }
 .added-pop { animation: added-pop .28s cubic-bezier(.3,1.4,.5,1) both; }
 @media (prefers-reduced-motion: reduce) { .added-pop { animation: none; } }
 
+/* A one-off just added: a soft lilac glow that breathes a few times, then settles to a ring */
+@keyframes pack-fresh { 0%, 100% { box-shadow: 0 0 0 3px #bfa9ee, 0 0 14px 4px rgba(191,169,238,.55); } 50% { box-shadow: 0 0 0 3px #bfa9ee, 0 0 26px 10px rgba(191,169,238,.85); } }
+.pack-fresh { border-radius: 18px; background: rgba(255,255,255,.7); animation: pack-fresh 1.6s ease-in-out 4; box-shadow: 0 0 0 3px #bfa9ee; }
+.pack-fresh-tag { animation: added-pop .35s cubic-bezier(.3,1.4,.5,1) both; }
+@media (prefers-reduced-motion: reduce) { .pack-fresh, .pack-fresh-tag { animation: none; } }
+
 /* Pull-to-refresh spinner */
 @keyframes ptr-spin { to { transform: rotate(360deg); } }
 .ptr-spin { animation: ptr-spin .8s linear infinite; }

@@ -46,10 +46,12 @@ type Staged = { key: string; name: string; item: AddItem; colour: ColourKey };
  * When adding several, picks collect in a strip at the top (tap × to take one back out) and nothing is
  * added until you confirm at the bottom. Swapping still replaces straight away.
  */
-export function PickerSheet({ title, subtitle, recs, groups, settings, today, preferGroup, multiple, onPick, onClose, onTaskCreated, startTab = "suggestions" }: {
+export function PickerSheet({ title, subtitle, recs, groups, settings, today, preferGroup, multiple, onPick, onClose, onTaskCreated, onOneOff, startTab = "suggestions" }: {
   title: string; subtitle?: string; recs: Recommendation[]; groups: Group[]; settings: Settings; today: string;
   preferGroup?: string | null; multiple: boolean; onPick: (item: AddItem) => Promise<void>; onClose: () => void;
   onTaskCreated: (t: Task) => void; startTab?: "suggestions" | "new" | "oneoff";
+  /** A one-off was added (date null) or scheduled: the sheet closes and the screen shows it */
+  onOneOff?: (r: { name: string; date: string | null }) => void;
 }) {
   const [tab, setTab] = useState(startTab);
   const [energy, setEnergy] = useEnergy(today);
@@ -131,18 +133,19 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
       }} />}
       {tab === "oneoff" && (
         <OneOffForm today={today} busy={busy} onAdd={async (name, level, date) => {
-          if (!date) {
-            await pick({ key: `one-off:${Date.now()}:${name}`, name, item: { oneOff: { name, level } }, colour: "social" });
-            if (multiple) setNote(`Picked “${name}”`);
-            return;
-          }
+          // A one-off goes straight in (with anything already picked) and closes: no second confirm
           setBusy(true); setError("");
-          try { await api.scheduleOneOff(name, level, date); } catch (e) { setError((e as Error).message); }
-          setBusy(false);
+          try {
+            for (const x of staged) await onPick(x.item);
+            if (date) await api.scheduleOneOff(name, level, date);
+            else await onPick({ oneOff: { name, level } });
+            onOneOff?.({ name, date });
+            onClose();
+          } catch (e) { setError((e as Error).message); setBusy(false); }
         }} />
       )}
 
-      {multiple && (
+      {multiple && tab !== "oneoff" && (
         <div className="sticky -bottom-8 z-20 -mx-5 mt-auto border-t border-line bg-white px-5 pb-8 pt-3">
           <PrimaryButton disabled={!staged.length || busy} onClick={confirm}>
             {busy ? "Adding…" : staged.length ? `Add ${staged.length} to today` : "Pick something to add"}
@@ -153,32 +156,29 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
   );
 }
 
-const dayLabel = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString("en-NZ", { weekday: "short", day: "numeric", month: "short" });
+export const dayLabel = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString("en-NZ", { weekday: "short", day: "numeric", month: "short" });
 
 /** A one-off: just for today, or scheduled for a later day so it's in that morning's pack */
 function OneOffForm({ today, onAdd, busy }: { today: string; onAdd: (name: string, level: Level, date: string | null) => Promise<void>; busy: boolean }) {
   const [name, setName] = useState("");
-  const [level, setLevel] = useState<Level>(0);
+  const level: Level = 0;
   const tomorrow = addDays(today, 1);
   const [when, setWhen] = useState<"today" | "tomorrow" | "pick">("today");
   const [picked, setPicked] = useState(addDays(today, 2));
   const [coming, setComing] = useState<ScheduledOneOff[] | null>(null);
-  const [note, setNote] = useState("");
   useEffect(() => { api.scheduled().then(setComing).catch(() => setComing([])); }, []);
   const date = when === "today" ? null : when === "tomorrow" ? tomorrow : picked;
   const submit = async () => {
     const n = name.trim();
     if (!n || (date !== null && !(date > today))) return;
     await onAdd(n, level, date);
-    setName("");
-    if (date) { setNote(`“${n}” will be in your pack on ${dayLabel(date)}.`); api.scheduled().then(setComing).catch(() => {}); }
   };
   return (
     <div className="flex flex-col gap-4">
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <label className="flex flex-col gap-2">
           <span className="text-lg font-extrabold">A one-off</span>
-          <input className={FIELD} value={name} onChange={(e) => { setName(e.target.value); setNote(""); }} placeholder="e.g. buy cat treats" maxLength={80} />
+          <input className={FIELD} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. buy cat treats" maxLength={80} />
           <span className="text-xs font-semibold text-quiet">One-offs don't repeat and always earn points, even for jobs around the house.</span>
         </label>
         <span className="text-lg font-extrabold">When?</span>
@@ -191,12 +191,9 @@ function OneOffForm({ today, onAdd, busy }: { today: string; onAdd: (name: strin
               className="rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-base font-extrabold text-ink" />
           )}
         </div>
-        <span className="text-lg font-extrabold">Difficulty</span>
-        <LevelGrid value={level} onChange={setLevel} colour="social" />
         <PrimaryButton type="submit" disabled={!name.trim() || busy || (date !== null && !(date > today))}>
-          {date ? `Schedule for ${dayLabel(date)}` : "Add to my pack"}
+          {busy ? "Adding…" : date ? `Schedule for ${dayLabel(date)}` : "Add to today"}
         </PrimaryButton>
-        {note && <span role="status" className="added-pop rounded-xl bg-ink px-3 py-2.5 text-[13px] font-bold text-white">{note}</span>}
       </form>
       {coming && coming.length > 0 && (
         <section className="flex flex-col gap-2" aria-label="Coming up">
