@@ -56,7 +56,7 @@ export function Profile({ me, nav, onSettings }: { me: Me; nav: ReactNode; onSet
                 [String(p.activeDays), p.activeDays === 1 ? "day with a pop" : "days with a pop"],
                 [String(p.bestDayPoints), "points on your best day"],
               ] as const).map(([a, b]) => (
-                <div key={b} className="flex flex-col gap-0.5 rounded-[20px] bg-card p-4">
+                <div key={b} className="flex flex-col gap-0.5 rounded-[20px] bg-hero p-4">
                   <span className="text-[26px] font-extrabold leading-none tracking-[-0.02em]">{a}</span>
                   <span className="text-xs font-bold text-quiet">{b}</span>
                 </div>
@@ -79,7 +79,7 @@ export function Profile({ me, nav, onSettings }: { me: Me; nav: ReactNode; onSet
                 {p.week.map((d, i) => {
                   const v = val(d);
                   const today = i === 6;
-                  const [c, deep] = byMoney ? COLOUR.garden : COLOUR.fitness;
+                  const [c, deep] = byMoney ? COLOUR.garden : COLOUR.goal;
                   return (
                     <div key={d.date} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
                       <span className="text-[11px] font-extrabold text-quiet">{v ? (byMoney ? formatCents(v) : v) : ""}</span>

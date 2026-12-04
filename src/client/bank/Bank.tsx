@@ -58,7 +58,7 @@ export function Bank({ me, nav, onOpenPayday, onSettingsChanged }: { me: Me; nav
       ))}
       {bank && (
         <>
-          <section className="flex flex-col gap-1.5 rounded-[24px] bg-card p-[22px]">
+          <section className="flex flex-col gap-1.5 rounded-[24px] bg-hero p-[22px]">
             <span className="text-sm font-bold text-quiet">Earned so far this {periodWord(s.payFrequency)}</span>
             <span className="text-[52px] font-extrabold leading-none tracking-[-0.03em]">{formatCents(bank.earnedThisPeriodCents)}</span>
             <span className="text-[13px] font-bold text-quiet">
@@ -143,7 +143,7 @@ function EarnGoal({ earned, goal, cap }: { earned: number; goal: number; cap: nu
   return (
     <div className="mt-2.5 flex flex-col gap-2" aria-label="Earnings goal">
       <div className="h-3 overflow-hidden rounded-full bg-white" role="progressbar" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={Math.min(earned, goal)}>
-        <div className="h-full rounded-full transition-[width] duration-700 ease-out" style={{ width: `${Math.max(pct, earned > 0 ? 4 : 0)}%`, background: done ? "#FFBC52" : "#FFA982" }} />
+        <div className="h-full rounded-full transition-[width] duration-700 ease-out" style={{ width: `${Math.max(pct, earned > 0 ? 4 : 0)}%`, background: "var(--color-accent)" }} />
       </div>
       <span className="flex items-baseline justify-between gap-2 text-[13px] font-bold">
         {done ? <span>Goal reached. Nice work</span> : <span>{formatCents(earned)} of your {formatCents(goal)} goal</span>}

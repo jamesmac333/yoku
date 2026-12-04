@@ -260,6 +260,15 @@ export function createApi(o: ApiOptions) {
     res.json(await yoku(req).add(inputs));
   }));
   api.delete("/today/items/:itemId", wrap(async (req, res) => res.json(await yoku(req).remove(itemId(req)))));
+
+  // One-offs scheduled for a later day
+  api.get("/scheduled", wrap(async (req, res) => res.json(await yoku(req).scheduledOneOffs())));
+  api.post("/scheduled", wrap(async (req, res) => {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    if (!v.isDate(b.date)) throw new v.BadInput("Pick a day for it.");
+    res.status(201).json(await yoku(req).scheduleOneOff(v.text(b.name, "One-off"), v.level(b.level), b.date as string));
+  }));
+  api.delete("/scheduled/:id", wrap(async (req, res) => res.json(await yoku(req).cancelScheduled(String(req.params.id)))));
   api.post("/today/items/:itemId/swap", wrap(async (req, res) => res.json(await yoku(req).swap(itemId(req), addInput(req.body)))));
   api.post("/today/items/:itemId/pop", wrap(async (req, res) => {
     const at = req.body?.at;

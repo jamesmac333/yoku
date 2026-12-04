@@ -1,10 +1,11 @@
 import crypto from "crypto";
 import {
   DEFAULT_SETTINGS, type BankView, type Completion, type DayPack, type Level, type PackItem, type PayPeriod,
-  type PopResult, type Recommendation, type Settings, type Task, type TodayView, type User,
+  type PopResult, type Recommendation, type ScheduledOneOff, type Settings, type Task, type TodayView, type User,
 } from "../src/shared/model.ts";
 import { addDays, appDate, calibrateGoal, daysBetween, dueScore, goalReview, isDue, nextPaydayAfter, paysMoney, payout, pricesForGoal, recommendRank, rewardFor } from "../src/shared/rules.ts";
 import type { Store } from "./store.ts";
+import { BadInput } from "./validate.ts";
 import type { DayTotals, MonthTotals } from "../src/shared/model.ts";
 
 // Yoku's behaviour on the server: the day's pack, pops, undo, pay periods and the bank.
@@ -31,6 +32,7 @@ const P = {
   group: (u: string, id: string) => `users/${u}/groups/${id}`,
   days: (u: string) => `users/${u}/days`,
   day: (u: string, date: string) => `users/${u}/days/${date}`,
+  scheduled: (u: string) => `users/${u}/meta/scheduled`,
   completions: (u: string) => `users/${u}/completions`,
   completion: (u: string, id: string) => `users/${u}/completions/${id}`,
   months: (u: string) => `users/${u}/months`,
@@ -247,6 +249,49 @@ export class Yoku {
       return { ...pack, items: [...pack.items, ...fresh] };
     });
     return this.todayView();
+  }
+
+  // ---------- one-offs scheduled for a later day
+
+  /**
+   * Put a one-off into a later day's pack, so it's there when that morning comes.
+   * A small list keeps track of what's coming up, for showing and cancelling.
+   */
+  async scheduleOneOff(name: string, level: Level, date: string): Promise<ScheduledOneOff[]> {
+    const today = this.today(await this.settings());
+    if (date <= today) throw new BadInput("Pick a day after today, or add it to today's pack.");
+    if (daysBetween(today, date) > 366) throw new BadInput("Pick a day within the next year.");
+    const item: PackItem = { id: newId(), taskId: null, name, side: "personal", groupId: null, level, oneOff: true, completionId: null, round: 1, scheduled: true };
+    await this.store.update<DayPack>(P.day(this.uid, date), (cur) => {
+      const pack = cur || emptyPack(date);
+      if (pack.items.length + 1 > MAX_POCKETS) throw new Conflict("That day's pack is already full.");
+      return { ...pack, items: [...pack.items, item] };
+    });
+    await this.store.update<{ items: ScheduledOneOff[] }>(P.scheduled(this.uid), (cur) => ({
+      items: [...(cur?.items || []), { id: newId(), itemId: item.id, name, level, date }],
+    }));
+    return this.scheduledOneOffs();
+  }
+
+  /** One-offs still to come, soonest first */
+  async scheduledOneOffs(): Promise<ScheduledOneOff[]> {
+    const today = this.today(await this.settings());
+    const all = (await this.store.get<{ items: ScheduledOneOff[] }>(P.scheduled(this.uid)))?.items || [];
+    return all.filter((x) => x.date > today).sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+  }
+
+  /** Cancel a scheduled one-off before its day */
+  async cancelScheduled(id: string): Promise<ScheduledOneOff[]> {
+    const today = this.today(await this.settings());
+    const all = (await this.store.get<{ items: ScheduledOneOff[] }>(P.scheduled(this.uid)))?.items || [];
+    const x = all.find((s) => s.id === id);
+    if (!x) throw new NotFound("That scheduled one-off isn't there any more.");
+    if (x.date > today) {
+      await this.store.update<DayPack>(P.day(this.uid, x.date), (cur) => (cur ? { ...cur, items: cur.items.filter((i) => i.id !== x.itemId) } : emptyPack(x.date)));
+    }
+    // Drop it, and anything whose day has passed
+    await this.store.set(P.scheduled(this.uid), { items: all.filter((s) => s.id !== id && s.date > today) });
+    return this.scheduledOneOffs();
   }
 
   /** Take an unpopped pocket off today. Nothing is recorded. */

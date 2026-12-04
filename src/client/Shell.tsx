@@ -41,12 +41,12 @@ function TabBar({ tab, onTab, name, bank }: { tab: Tab; onTab: (t: Tab) => void;
   const tabs = ([["today", "Today"], ["library", "Library"], ["bank", "Bank"], ["you", "You"]] as [Tab, string][]).filter(([t]) => t !== "bank" || bank);
   return (
     <nav aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white/95 pb-[max(env(safe-area-inset-bottom),12px)] backdrop-blur lg:inset-y-0 lg:right-auto lg:w-60 lg:border-r lg:border-t-0 lg:bg-white lg:pb-0">
+      className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-page/95 pb-[max(env(safe-area-inset-bottom),12px)] backdrop-blur lg:inset-y-0 lg:right-auto lg:w-60 lg:border-r lg:border-t-0 lg:bg-page lg:pb-0">
       <div className="hidden px-7 pb-8 pt-9 lg:block"><Wordmark size={40} /></div>
       <div className="mx-auto flex max-w-[560px] px-4 pt-2.5 lg:max-w-none lg:flex-col lg:gap-1 lg:px-3 lg:pt-0">
         {tabs.map(([t, label]) => (
           <button key={t} type="button" onClick={() => onTab(t)} aria-current={tab === t ? "page" : undefined}
-            className={`flex flex-1 flex-col items-center gap-0.5 rounded-2xl border-0 bg-transparent p-0 lg:flex-none lg:flex-row lg:gap-3.5 lg:px-4 lg:py-3 ${tab === t ? "lg:bg-card" : "lg:hover:bg-[#F8F7FA]"}`}>
+            className={`flex flex-1 flex-col items-center gap-0.5 rounded-2xl border-0 bg-transparent p-0 lg:flex-none lg:flex-row lg:gap-3.5 lg:px-4 lg:py-3 ${tab === t ? "lg:bg-hero" : "lg:hover:bg-black/[0.03]"}`}>
             <TabIcon tab={t} on={tab === t} name={name} />
             <span className={`text-[11px] font-extrabold lg:text-[15px] ${tab === t ? "text-ink" : "text-[#A19DB0] lg:text-quiet"}`}>{label}</span>
           </button>
@@ -64,6 +64,13 @@ export function Shell({ me, onSignedOut, onSettingsChanged }: { me: Me; onSigned
   const go = (t: Tab) => { setTab(t); setSettings(false); window.scrollTo(0, 0); };
   // No Bank when chores earn points instead of money (payday still opens from Today if a payout is waiting)
   const bank = !(me.settings.householdOn && me.settings.choreRewards === "points");
+  // Bank and You have their own colours; keep the phone's status bar matching
+  useEffect(() => {
+    const section = payday ? "bank" : tab;
+    document.documentElement.dataset.section = section;
+    const page = section === "bank" ? "#FFF6E2" : section === "you" ? "#F2EEFC" : "#FFFFFF";
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", page);
+  }, [tab, payday]);
   const nav: ReactNode = <TabBar tab={tab} onTab={go} name={me.user.name} bank={bank} />;
 
   // Changing household tasks can re-balance prices on the server: refresh, and say so if they moved
