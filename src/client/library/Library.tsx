@@ -235,7 +235,7 @@ function HabitPopup({ settings, group, newSide, groups, tasks, stats, onCreated,
                       onSave={(patch) => run(() => api.updateTask(t.id, patch))} onRemove={() => remove(t)} />
                   </Swipeable>
                 ))}
-                <TaskComposer copy={copy} habit={{ name: group.name, colour, steps: [] }} taken={(n) => active.some((t) => t.name.toLowerCase() === n.toLowerCase())}
+                <TaskComposer button={COLOUR[colour][1]} copy={copy} habit={{ name: group.name, colour, steps: [] }} taken={(n) => active.some((t) => t.name.toLowerCase() === n.toLowerCase())}
                   onAdd={(st) => run(() => api.createTask({ side, groupId: group.id, name: st.name, level: st.level, frequency: st.frequency, preferredDay: st.preferredDay }))} />
                 {ideas.length > 0 && (
                   <aside className="flex flex-col gap-2 rounded-[20px] border-[1.5px] border-dashed border-line px-4 py-3.5">
@@ -317,7 +317,7 @@ function Swipeable({ disabled, onRemove, children }: { disabled: boolean; onRemo
     <div className="relative overflow-hidden rounded-2xl">
       {x < 0 && (
         <button type="button" tabIndex={x === OPEN ? 0 : -1} aria-hidden={x !== OPEN} onClick={() => { setX(0); onRemove(); }}
-          className="absolute inset-y-0 right-0 flex w-24 items-center justify-center border-0 bg-[#E5484D] text-sm font-extrabold text-white">Remove</button>
+          className="absolute inset-0 flex items-center justify-end rounded-2xl border-0 bg-[#E5484D] p-0 text-sm font-extrabold text-white"><span className="flex w-24 justify-center">Remove</span></button>
       )}
       <div className="relative touch-pan-y" style={{ transform: `translateX(${x}px)`, transition: dragging ? "none" : "transform .22s ease-out" }}
         onPointerDown={(e) => { if (disabled) return; swiped.current = false; start.current = { x: e.clientX, y: e.clientY, base: x, horizontal: null }; }}

@@ -161,7 +161,7 @@ export const dayLabel = (date: string) => new Date(`${date}T12:00:00`).toLocaleD
 /** A one-off: just for today, or scheduled for a later day so it's in that morning's pack */
 function OneOffForm({ today, onAdd, busy }: { today: string; onAdd: (name: string, level: Level, date: string | null) => Promise<void>; busy: boolean }) {
   const [name, setName] = useState("");
-  const level: Level = 0;
+  const [level, setLevel] = useState<Level>(0);
   const tomorrow = addDays(today, 1);
   const [when, setWhen] = useState<"today" | "tomorrow" | "pick">("today");
   const [picked, setPicked] = useState(addDays(today, 2));
@@ -191,6 +191,8 @@ function OneOffForm({ today, onAdd, busy }: { today: string; onAdd: (name: strin
               className="rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-base font-extrabold text-ink" />
           )}
         </div>
+        <span className="text-lg font-extrabold">How hard is it?</span>
+        <LevelGrid value={level} onChange={setLevel} colour="social" />
         <PrimaryButton type="submit" disabled={!name.trim() || busy || (date !== null && !(date > today))}>
           {busy ? "Adding…" : date ? `Schedule for ${dayLabel(date)}` : "Add to today"}
         </PrimaryButton>
