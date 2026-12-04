@@ -3,7 +3,7 @@ import { LEVELS, type Group, type GroupStats, type Level, type Me, type Settings
 import { formatCents, paysMoney } from "../../shared/rules.ts";
 import { api } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
-import { Chip, PrimaryButton, TextButton } from "../components/ui.tsx";
+import { Chip, PrimaryButton, TextButton, CloseIcon } from "../components/ui.tsx";
 import { revealOnFocus, useLockedPage, useVisibleArea } from "../components/viewport.ts";
 import {
   DAY_KIND, DAYS, FREQ_LABEL, FrequencyPicker, habitColour, HOUSEHOLD_COPY, ideasForSide, LevelPicker, PERSONAL_COPY, TaskComposer, tidy,
@@ -159,7 +159,7 @@ function HabitPopup({ settings, group, newSide, groups, tasks, stats, onCreated,
           <div className="flex flex-col gap-2 px-5 pb-9 pt-4 transition-colors duration-300" style={{ background: bg }}>
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold uppercase tracking-[0.08em] text-ink/60">{group ? `Your ${side} ${word(side)}` : `New ${side} ${word(side)}`}</span>
-              <button type="button" aria-label="Close" onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-full border-0 bg-white/60 text-lg font-extrabold text-ink">×</button>
+              <button type="button" aria-label="Close" onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-full border-0 bg-white/60 text-lg font-extrabold text-ink"><CloseIcon /></button>
             </div>
             <input value={name} onChange={(e) => setName(e.target.value.slice(0, 40))} onBlur={group ? rename : undefined}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (group) (e.target as HTMLInputElement).blur(); else create(); } }}

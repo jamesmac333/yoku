@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CloseIcon } from "./ui.tsx";
 import { isHomeScreenApp } from "./PullToRefresh.tsx";
 
 const DISMISSED_KEY = "yoku.homeScreenHint.dismissed";
@@ -32,7 +33,7 @@ export function HomeScreenHint() {
           below, then <b className="text-ink">Add to Home Screen</b>. It opens full screen, like an app.
         </p>
       </div>
-      <button type="button" onClick={dismiss} aria-label="Don't show this again" className="flex h-10 w-10 flex-none items-center justify-center border-0 bg-transparent text-xl font-bold text-quiet">×</button>
+      <button type="button" onClick={dismiss} aria-label="Don't show this again" className="flex h-10 w-10 flex-none items-center justify-center border-0 bg-transparent text-xl font-bold text-quiet"><CloseIcon /></button>
     </aside>
   );
 }

@@ -55,3 +55,12 @@ export function Dot({ colour, size = 12 }: { colour: ColourKey; size?: number })
 }
 
 export const FIELD = "rounded-2xl border-[1.5px] border-ink bg-white p-4 text-base font-bold text-ink outline-none placeholder:font-semibold placeholder:text-[#A19DB0]";
+
+/** A close cross drawn as a shape, so it sits dead centre in its button on every phone (a text × doesn't) */
+export function CloseIcon({ size = 14 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 14 14" aria-hidden="true" className="block">
+      <path d="M2 2 12 12M12 2 2 12" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+    </svg>
+  );
+}
