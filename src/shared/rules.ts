@@ -145,3 +145,23 @@ export function formatCents(cents: number): string {
 export function recommendRank(frequency: Frequency, score: number | null, popsLast30Days: number): number {
   return Math.min(score ?? 0.3, 3) + (frequency === "daily" ? 0.5 : 0) + Math.min(popsLast30Days, 10) * 0.1;
 }
+
+// ---------- Earnings goal
+
+const STARTING_PRICES: [number, number, number, number] = [150, 300, 450, 750];
+
+/** Prices that earn about the goal each pay period if every household task is done as often as planned */
+export function pricesForGoal(tasks: Pick<Task, "level" | "frequency">[], goalCents: number, payFrequency: PayFrequency): [number, number, number, number] {
+  const units = tasks.reduce((sum, t) => sum + LEVEL_WEIGHT[t.level] * TIMES_PER_WEEK[t.frequency] * WEEKS_PER_PERIOD[payFrequency], 0);
+  if (!units || goalCents <= 0) return STARTING_PRICES;
+  return ([0, 1, 2, 3] as Level[]).map((l) => Math.max(50, roundToFiftyCents((goalCents / units) * LEVEL_WEIGHT[l]))) as [number, number, number, number];
+}
+
+/** Roughly what doing every household task as often as planned earns in a pay period, at these prices (a task's own price wins) */
+export function likelyEarnings(tasks: (Pick<Task, "level" | "frequency"> & { priceCents?: number | null })[], prices: readonly number[], payFrequency: PayFrequency): number {
+  const weeks = WEEKS_PER_PERIOD[payFrequency];
+  return Math.round(tasks.reduce((sum, t) => sum + (t.priceCents ?? prices[t.level]) * TIMES_PER_WEEK[t.frequency] * weeks, 0) / 50) * 50;
+}
+
+/** A starting goal for accounts that don't have one: about two-thirds of the cap, to the dollar */
+export const suggestedGoal = (payCapCents: number) => Math.max(500, Math.round((payCapCents * 2) / 3 / 100) * 100);
