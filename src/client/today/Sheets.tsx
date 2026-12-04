@@ -2,7 +2,7 @@ import { useState } from "react";
 import { LEVELS, type Frequency, type Group, type Level, type Recommendation, type Settings, type Side, type Task, type Weekday } from "../../shared/model.ts";
 import { api, type AddItem } from "../api.ts";
 import { Pill } from "../components/Pill.tsx";
-import { GroupedOptions, TopOptions } from "./Options.tsx";
+import { HabitBrowser, TopOptions } from "./Options.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { Chip, FIELD, PrimaryButton, TextButton } from "../components/ui.tsx";
 import { FrequencyPicker } from "../components/FrequencyPicker.tsx";
@@ -46,7 +46,6 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
   const [tab, setTab] = useState(startTab);
   // Everything added while this sheet is open, in order, so each pick visibly lands
   const [added, setAdded] = useState<{ key: string; name: string }[]>([]);
-  const [showAll, setShowAll] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const addedKeys = new Set(added.map((a) => a.key));
@@ -63,8 +62,6 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
 
   // Tasks already in today's pack don't show; ones added from this sheet stay, ticked
   const open = recs.filter((r) => !r.inPack || addedKeys.has(r.task.id));
-  const sides = ([["personal", "Recommended · personal"], ["household", "Recommended · household"]] as [Side, string][])
-    .filter(([side]) => (side === "personal" ? settings.personalOn : settings.householdOn));
   const pickRec = (r: Recommendation) => { if (!addedKeys.has(r.task.id) && !busy) pick({ taskId: r.task.id }, r.task.name, r.task.id); };
   const lastAdded = added[added.length - 1];
 
@@ -77,22 +74,31 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
         ) : <TextButton quiet onClick={onClose}>Done</TextButton>}
       </div>
       <span className="sr-only" aria-live="polite">{lastAdded ? `${lastAdded.name} added to today` : ""}</span>
+      {added.length > 0 && (
+        <div className="sticky -top-3 z-20 -mx-5 -mt-1 border-b border-line bg-white px-5 py-2.5">
+          <div className="flex items-center gap-2 overflow-x-auto">
+            <span className="flex-none text-xs font-extrabold text-quiet">Added today</span>
+            {added.map((a) => (
+              <span key={a.key} className="added-pop flex flex-none items-center gap-1 rounded-full bg-ink py-1 pl-2 pr-2.5 text-xs font-extrabold text-white">
+                <svg width="11" height="11" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.5 5.5 10.5 11.5 3.5" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                {a.name}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
       <Segmented label="Add from" value={tab} onChange={setTab} options={[["suggestions", "Suggestions"], ["new", "New task"], ["oneoff", "One-off"]]} />
       {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
 
       {tab === "suggestions" && (
         <>
           {recs.length === 0 && <span className="text-sm font-semibold text-quiet">No tasks yet. Add one under New task.</span>}
-          {preferGroup || showAll ? (
-            <GroupedOptions recs={open} groups={groups} settings={settings} preferGroup={preferGroup} onPick={pickRec} added={addedKeys} />
-          ) : (
-            <>
-              {sides.map(([side, label]) => (
-                <TopOptions key={side} title={label} recs={open.filter((r) => r.task.side === side).slice(0, 5 + added.length)} groups={groups} settings={settings} onPick={pickRec} added={addedKeys} />
-              ))}
-              {open.length > 0 && <TextButton onClick={() => setShowAll(true)}>See all, by habit</TextButton>}
-            </>
+          {open.length > 0 && !preferGroup && (
+            <TopOptions title="Suggested now" recs={[...open].sort((a, b) => b.rank - a.rank).slice(0, 3)}
+              groups={groups} settings={settings} onPick={pickRec} added={addedKeys} />
           )}
+          {open.length > 0 && <span className="-mb-1 mt-1 text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">All your tasks</span>}
+          <HabitBrowser recs={open} groups={groups} settings={settings} preferGroup={preferGroup} onPick={pickRec} added={addedKeys} pinSearch={false} />
         </>
       )}
       {tab !== "suggestions" && lastAdded && (

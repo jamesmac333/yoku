@@ -8,7 +8,7 @@ import { WelcomeStory } from "../components/WelcomeStory.tsx";
 import { revealOnFocus, useLockedPage, useVisibleArea } from "../components/viewport.ts";
 import { api, type StepInput } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
-import { Card, Chip, Dot, FIELD, Heading, PrimaryButton, TextButton, CloseIcon, PlusIcon, CheckIcon } from "../components/ui.tsx";
+import { Card, Chip, Dot, FIELD, Heading, PrimaryButton, TextButton, CloseIcon, PlusIcon, CheckIcon, MinusIcon } from "../components/ui.tsx";
 
 type Screen = "purpose" | "personal" | "household" | "rewards";
 export interface ThemeDraft { name: string; colour: ColourKey; steps: StepInput[] }
@@ -26,7 +26,7 @@ interface OpenHabit { side: "personal" | "household"; i: number | null; habit: T
 /** Setup so far, kept on this device so leaving the site part-way through loses nothing */
 interface Draft {
   purpose: "personal" | "household" | "both" | null; screen: Screen; personalHabits: ThemeDraft[]; householdHabits: ThemeDraft[];
-  open: OpenHabit | null; payFrequency: PayFrequency; nextPayday: string; rewards: ChoreRewards; goal: string; cap: string; capTouched: boolean;
+  open: OpenHabit | null; payFrequency: PayFrequency; nextPayday: string; rewards: ChoreRewards; goal: string; cap: string; capTouched: boolean; perDay: number;
 }
 const draftKey = (uid: string) => `yoku:setup:${uid}`;
 function readDraft(uid: string): Partial<Draft> {
@@ -66,9 +66,10 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
   const [cap, setCap] = useState(draft.cap ?? "60");
   // The cap follows the goal (1.5×) until it's changed by hand
   const [capTouched, setCapTouched] = useState(draft.capTouched ?? false);
+  const [perDay, setPerDay] = useState(draft.perDay ?? 3);
   useEffect(() => {
-    writeDraft(userId, { purpose, screen, personalHabits, householdHabits, open, payFrequency, nextPayday, rewards, goal, cap, capTouched });
-  }, [userId, purpose, screen, personalHabits, householdHabits, open, payFrequency, nextPayday, rewards, goal, cap, capTouched]);
+    writeDraft(userId, { purpose, screen, personalHabits, householdHabits, open, payFrequency, nextPayday, rewards, goal, cap, capTouched, perDay });
+  }, [userId, purpose, screen, personalHabits, householdHabits, open, payFrequency, nextPayday, rewards, goal, cap, capTouched, perDay]);
   // Prices are shown with a little reveal once pay is filled in; changing pay hides them again
   const [revealed, setRevealed] = useState(false);
   const capCents = toCents(cap);
@@ -87,7 +88,7 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
     () => householdHabits.flatMap((h) => h.steps.map((s) => ({ ...s, category: h.name, colour: h.colour }))),
     [householdHabits],
   );
-  const prices = useMemo(() => pricesForGoal(chores, goalCents, payFrequency), [chores, payFrequency, goalCents]);
+  const prices = useMemo(() => pricesForGoal(chores, goalCents, payFrequency, perDay), [chores, payFrequency, goalCents, perDay]);
 
   const side = screen === "personal" || screen === "household" ? screen : null;
   const copy = side === "household" ? HOUSEHOLD_COPY : PERSONAL_COPY;
@@ -166,7 +167,7 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
         choreRewards: rewards,
         themes: personal ? personalHabits : [],
         chores: household ? chores : [],
-        money: household && rewards === "money" ? { payFrequency, nextPayday, payCapCents: capCents, earnGoalCents: goalCents, goalBonusCents: DEFAULT_BONUS, pricesCents: prices } : {},
+        money: household && rewards === "money" ? { payFrequency, nextPayday, payCapCents: capCents, earnGoalCents: goalCents, choresPerDay: perDay, goalBonusCents: DEFAULT_BONUS, pricesCents: prices } : {},
       });
       writeDraft(userId, null);
       onDone();
@@ -223,7 +224,8 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
               <Eyebrow colour={page.strong}>Household habits · Rewards</Eyebrow>
               <Rewards value={rewards} onChange={setRewards} />
               {rewards === "money" && (
-                <Payday {...{ payFrequency, nextPayday, goal, cap, prices, today, revealed, chores }}
+                <Payday {...{ payFrequency, nextPayday, goal, cap, prices, today, revealed, chores, perDay }}
+                  setPerDay={(n) => { setPerDay(n); setRevealed(false); }}
                   setGoal={(g) => { setGoal(g); if (!capTouched) setCap(String(Math.round(toCents(g) * 1.5 / 100))); setRevealed(false); }}
                   setPayFrequency={(f) => { setPayFrequency(f); setRevealed(false); }}
                   setNextPayday={(d) => { setNextPayday(d); setRevealed(false); }}
@@ -638,7 +640,7 @@ type ChoreItem = StepInput & { category: string; colour: ColourKey };
 
 function Payday(p: {
   payFrequency: PayFrequency; setPayFrequency: (f: PayFrequency) => void; nextPayday: string; setNextPayday: (d: string) => void;
-  goal: string; setGoal: (g: string) => void; cap: string; setCap: (c: string) => void; prices: number[]; today: string; revealed: boolean; chores: ChoreItem[];
+  goal: string; setGoal: (g: string) => void; perDay: number; setPerDay: (n: number) => void; cap: string; setCap: (c: string) => void; prices: number[]; today: string; revealed: boolean; chores: ChoreItem[];
 }) {
   const period = p.payFrequency === "monthly" ? "month" : p.payFrequency === "weekly" ? "week" : "fortnight";
   const row = "flex items-center justify-between gap-3 border-b border-line py-3.5";
@@ -661,6 +663,15 @@ function Payday(p: {
             ))}
           </div>
         </div>
+        <div className={row}>
+          <span className="flex flex-col gap-0.5"><span className="text-[15px] font-extrabold">Household jobs on a typical day</span>
+            <span className="text-xs font-medium text-quiet">Roughly how many you'll do. Prices assume this many</span></span>
+          <span className="flex items-center gap-2">
+            <button type="button" aria-label="Fewer a day" onClick={() => p.setPerDay(Math.max(1, p.perDay - 1))} className="flex h-9 w-9 items-center justify-center rounded-full border-[1.5px] border-line bg-white text-ink"><MinusIcon /></button>
+            <span className="min-w-[20px] text-center text-lg font-extrabold">{p.perDay}</span>
+            <button type="button" aria-label="More a day" onClick={() => p.setPerDay(Math.min(20, p.perDay + 1))} className="flex h-9 w-9 items-center justify-center rounded-full border-[1.5px] border-line bg-white text-ink"><PlusIcon /></button>
+          </span>
+        </div>
         <label className={row}>
           <span className="flex flex-col gap-0.5"><span className="text-[15px] font-extrabold">What would you like to earn?</span>
             <span className="text-xs font-medium text-quiet">Your goal each {period}. Prices are set so you'd reach it</span></span>
@@ -678,7 +689,7 @@ function Payday(p: {
           </span>
         </label>
       </div>
-      {p.revealed && <PriceReveal prices={p.prices} likelyCents={likelyEarnings(p.chores, p.prices, p.payFrequency)} capCents={toCents(p.cap)} payFrequency={p.payFrequency} />}
+      {p.revealed && <PriceReveal prices={p.prices} likelyCents={likelyEarnings(p.chores, p.prices, p.payFrequency, p.perDay)} capCents={toCents(p.cap)} payFrequency={p.payFrequency} />}
       {p.revealed && <span className="-mt-2 text-xs font-semibold text-quiet">You can fine-tune any price, your goal and your cap in Settings.</span>}
     </>
   );

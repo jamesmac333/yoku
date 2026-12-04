@@ -84,3 +84,32 @@ test("adding, changing and removing household tasks re-balances prices toward th
     close();
   }
 });
+
+test("lots of tasks kept as options don't drag prices down: prices assume your usual number a day", async () => {
+  const { call, close } = await signedIn();
+  try {
+    await call("POST", "/onboarding", {
+      personalOn: false, householdOn: true, choreRewards: "money", themes: [],
+      chores: [chore("Dishes", 0, "daily"), chore("Cook dinner", 1, "daily")],
+      money: { payFrequency: "fortnightly", nextPayday: "2026-12-17", payCapCents: 9000, earnGoalCents: 6000, choresPerDay: 3, goalBonusCents: 100, pricesCents: [150, 300, 450, 750] },
+    });
+    const prices = async () => (await call("GET", "/me")).body.settings.pricesCents as number[];
+    const tasks = async () => (await call("GET", "/tasks")).body.filter((t: { archived: boolean }) => !t.archived);
+    const gid = (await call("GET", "/groups")).body[0].id;
+    await call("POST", "/tasks", { side: "household", groupId: gid, name: "Wipe benches", level: 0, frequency: "daily", preferredDay: null });
+    const withThree = await prices();
+    // Twelve more little daily options
+    for (let i = 0; i < 12; i++) await call("POST", "/tasks", { side: "household", groupId: gid, name: `Little job ${i}`, level: 0, frequency: "daily", preferredDay: null });
+    const withFifteen = await prices();
+    // Prices don't fall (a typical day is now mostly easy jobs, so easy pays a little more); 3 a day still lands near the goal
+    assert.ok(withFifteen.every((c, i) => c >= withThree[i]), `${withThree} → ${withFifteen}`);
+    const s = (await call("GET", "/me")).body.settings;
+    assert.ok(Math.abs(likelyEarnings(await tasks(), withFifteen, "fortnightly", s.choresPerDay) - 6000) <= 600);
+    // Doing more a day means each pays a bit less, to keep the same goal
+    const more = (await call("PUT", "/settings", { choresPerDay: 6 })).body;
+    assert.ok(more.pricesCents[0] < withFifteen[0]);
+    assert.equal((await call("PUT", "/settings", { choresPerDay: 0 })).status, 400);
+  } finally {
+    close();
+  }
+});

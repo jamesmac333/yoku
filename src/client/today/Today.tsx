@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BankView, ColourKey, Group, Me, PackItem, Recommendation, Task, TodayView, PopResult } from "../../shared/model.ts";
 import { LEVELS } from "../../shared/model.ts";
-import { ENERGY_COUNT, formatCents, paysMoney } from "../../shared/rules.ts";
+import { ENERGY_COUNT, formatCents, paysMoney, rewardFor } from "../../shared/rules.ts";
+import { Pill } from "../components/Pill.tsx";
 import { api, type AddItem } from "../api.ts";
 import { Sheet } from "../components/Sheet.tsx";
 import { PrimaryButton, TextButton, PlusIcon, MinusIcon } from "../components/ui.tsx";
@@ -10,7 +11,7 @@ import { FlipPack } from "./AllPopped.tsx";
 import { Pack } from "./Pack.tsx";
 import { HomeScreenHint } from "../components/HomeScreenHint.tsx";
 import { flush, isOffline, queued, queuePop, saveToday, savedToday, unqueue, withQueued } from "../offline.ts";
-import { GroupedOptions, TopOptions } from "./Options.tsx";
+import { HabitBrowser, TopOptions } from "./Options.tsx";
 import { EditTaskSheet, PickerSheet } from "./Sheets.tsx";
 
 type SheetState =
@@ -399,16 +400,15 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
   onAdd: (i: AddItem) => Promise<void>; onRemove: (i: PackItem) => void; onConfirm: () => void; onTaskCreated: (t: Task) => void;
 }) {
   const [energy, setEnergy] = useState<keyof typeof ENERGY_COUNT>("steady");
-  const [showAll, setShowAll] = useState(false);
   const [sheet, setSheet] = useState<null | "oneoff" | "new">(null);
   const [error, setError] = useState("");
+  const packRef = useRef<HTMLDivElement>(null);
   const { weekday } = dateParts(today.date);
   const s = me.settings;
   const free = recs.filter((r) => !r.inPack);
-  const count = showAll ? 999 : ENERGY_COUNT[energy];
-  const lists = ([["personal", "Personal"], ["household", "Household"]] as const)
-    .filter(([side]) => (side === "personal" ? s.personalOn : s.householdOn))
-    .map(([side, label]) => ({ label, list: free.filter((r) => r.task.side === side).slice(0, count) }));
+  const count = ENERGY_COUNT[energy];
+  // Personal and household together, best first
+  const suggested = [...free].sort((a, b) => b.rank - a.rank).slice(0, count);
   const tap = async (r: Recommendation) => { setError(""); try { await onAdd({ taskId: r.task.id }); } catch (e) { setError((e as Error).message); } };
 
   return (
@@ -421,15 +421,16 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
         <span className="text-sm font-extrabold">How are you feeling?</span>
         <div role="radiogroup" aria-label="Energy" className="flex rounded-[14px] bg-chip p-1">
           {([["low", "Low"], ["steady", "Steady"], ["bright", "Bright"]] as const).map(([k, t]) => (
-            <button key={k} type="button" role="radio" aria-checked={energy === k} onClick={() => { setEnergy(k); setShowAll(false); }}
+            <button key={k} type="button" role="radio" aria-checked={energy === k} onClick={() => setEnergy(k)}
               className={`flex-1 rounded-[11px] border-0 p-2.5 text-sm ${energy === k ? "bg-white font-extrabold shadow-[0_1px_3px_rgba(30,27,46,0.12)]" : "bg-transparent font-bold text-quiet"}`}>{t}</button>
           ))}
         </div>
       </div>
 
+      <PickedBar items={today.pack.items} recs={recs} settings={s} colourOf={colourOf} onRemove={onRemove} watch={packRef} />
       {today.pack.items.length > 0 ? (
         <>
-          <Pack items={today.pack.items} colourOf={colourOf} justPopped={null} onPop={onRemove} onHold={onRemove} tapLabel={(i) => `Let go of ${i.name}`} />
+          <div ref={packRef}><Pack items={today.pack.items} colourOf={colourOf} justPopped={null} onPop={onRemove} onHold={onRemove} tapLabel={(i) => `Let go of ${i.name}`} /></div>
           <span className="-mt-2 text-xs font-semibold text-quiet">{today.pack.items.length} in your pack. Tap a pill to let it go.</span>
         </>
       ) : (
@@ -437,14 +438,14 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
       )}
 
       {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
-      {showAll ? (
-        <GroupedOptions recs={free} groups={groups} settings={s} onPick={tap} />
-      ) : (
-        lists.map(({ label, list }) => <TopOptions key={label} title={`Recommended · ${label}`} recs={list} groups={groups} settings={s} onPick={tap} />)
+      <TopOptions title={`Suggested for a ${energy} day`} recs={suggested} groups={groups} settings={s} onPick={tap} />
+      {free.length > 0 && (
+        <>
+          <span className="-mb-2 mt-1 text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">All your tasks</span>
+          <HabitBrowser recs={free} groups={groups} settings={s} onPick={tap} />
+        </>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {!showAll && free.length > lists.reduce((n, l) => n + l.list.length, 0) ? <TextButton onClick={() => setShowAll(true)}>See all, by habit</TextButton>
-          : showAll ? <TextButton quiet onClick={() => setShowAll(false)}>Show fewer</TextButton> : <span />}
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <div className="flex gap-3"><TextButton onClick={() => setSheet("oneoff")}>+ One-off</TextButton><TextButton onClick={() => setSheet("new")}>+ New task</TextButton></div>
       </div>
       <div className="mt-auto"><PrimaryButton onClick={onConfirm}>Confirm my day</PrimaryButton></div>
@@ -453,5 +454,55 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
           onPick={onAdd} onClose={() => setSheet(null)} onTaskCreated={onTaskCreated} />
       )}
     </main>
+  );
+}
+
+/** What today's picks are worth, from each task's level and price */
+function pickedValue(items: PackItem[], recs: Recommendation[], settings: Me["settings"]) {
+  let points = 0, cents = 0;
+  for (const i of items) {
+    const price = recs.find((r) => r.task.id === i.taskId)?.task.priceCents ?? null;
+    const v = rewardFor(i, settings, price);
+    points += v.points; cents += v.cents;
+  }
+  return { points, cents };
+}
+
+/**
+ * Once the pack has scrolled out of view on the morning screen, a slim bar pinned to the top keeps your picks
+ * in sight: mini pills (tap to let one go), how many, and what they're worth. Tapping the bar goes back up.
+ */
+function PickedBar({ items, recs, settings, colourOf, onRemove, watch }: {
+  items: PackItem[]; recs: Recommendation[]; settings: Me["settings"]; colourOf: (i: PackItem) => ColourKey;
+  onRemove: (i: PackItem) => void; watch: React.RefObject<HTMLDivElement | null>;
+}) {
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    const el = watch.current;
+    if (!el) { setHidden(false); return; }
+    const io = new IntersectionObserver(([e]) => setHidden(!e.isIntersecting), { rootMargin: "-40px 0px 0px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [watch, items.length > 0]);
+  if (!hidden || !items.length) return null;
+  const { points, cents } = pickedValue(items, recs, settings);
+  const worth = [points ? `${points} pts` : "", cents ? formatCents(cents).replace(/\.00$/, "") : ""].filter(Boolean).join(" · ");
+  return (
+    <div className="fixed inset-x-0 top-0 z-30 flex justify-center px-3" style={{ paddingTop: "max(8px, env(safe-area-inset-top))" }}>
+      <div className="fade-in flex w-full max-w-[540px] items-center gap-3 rounded-[20px] bg-ink px-3.5 py-2.5 text-white shadow-[0_10px_24px_rgba(30,27,46,0.25)]">
+        <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="flex flex-none flex-col border-0 bg-transparent p-0 text-left text-white">
+          <span className="text-[13px] font-extrabold">{items.length} picked</span>
+          {worth && <span className="text-[11px] font-bold text-white/70">{worth}</span>}
+        </button>
+        <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-0.5">
+          {items.map((i) => (
+            <button key={i.id} type="button" onClick={() => onRemove(i)} aria-label={`Let go of ${i.name}`} title={i.name}
+              className="flex flex-none items-center rounded-full border-0 bg-white/15 p-1">
+              <Pill level={i.level} colour={colourOf(i)} width={30} />
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }
