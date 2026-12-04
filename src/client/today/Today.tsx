@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BankView, ColourKey, Group, Me, PackItem, Recommendation, Task, TodayView, PopResult } from "../../shared/model.ts";
 import { LEVELS } from "../../shared/model.ts";
 import { formatCents, paysMoney, rewardFor } from "../../shared/rules.ts";
-import { Pill } from "../components/Pill.tsx";
+import { COLOUR, Pill } from "../components/Pill.tsx";
 import { api, type AddItem } from "../api.ts";
 import { Sheet } from "../components/Sheet.tsx";
-import { PrimaryButton, TextButton, PlusIcon, MinusIcon } from "../components/ui.tsx";
+import { CloseIcon, DashedAdd, EditIcon, PrimaryButton, SwapIcon, TextButton, PlusIcon, MinusIcon } from "../components/ui.tsx";
 import { popFeel, prefersCalm } from "./feel.ts";
 import { FlipPack } from "./AllPopped.tsx";
 import { Pack } from "./Pack.tsx";
@@ -339,22 +339,34 @@ export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
         )}
       </div>
 
-      {sheet?.kind === "hold" && (
-        <Sheet title={sheet.item.name} onClose={() => setSheet(null)}>
-          <h2 className="m-0 text-lg font-extrabold">{sheet.item.name}</h2>
-          {[
-            ...(holdTask ? [{ icon: "✎", t: "Edit", d: "Name, difficulty, how often", act: () => setSheet({ kind: "edit", task: holdTask }) }] : []),
-            { icon: "⇄", t: "Swap", d: "Pick something else for this spot", act: () => setSheet({ kind: "swap", item: sheet.item }) },
-            { icon: "−", t: "Remove", d: "Take it off today. Nothing is recorded.", act: async () => { setSheet(null); const t = await run(() => api.removeFromToday(sheet.item.id)); if (t) { setToday(t); refreshRecs(); } } },
-          ].map((o) => (
-            <button key={o.t} type="button" onClick={o.act} className="flex items-center gap-3.5 rounded-[18px] border-0 bg-card p-4 text-left">
-              <span aria-hidden="true" className="w-6 text-center text-lg">{o.icon}</span>
-              <span className="flex flex-col gap-0.5"><span className="text-[15px] font-extrabold">{o.t}</span><span className="text-xs font-semibold text-quiet">{o.d}</span></span>
-            </button>
-          ))}
-          <TextButton quiet onClick={() => setSheet(null)}>Cancel</TextButton>
-        </Sheet>
-      )}
+      {sheet?.kind === "hold" && (() => {
+        const item = sheet.item, c = colourOf(item), [light, deep] = COLOUR[c];
+        const habit = item.oneOff ? "One-off" : groupById.get(item.groupId ?? "")?.name;
+        return (
+          <Sheet title={item.name} onClose={() => setSheet(null)}>
+            <div className="flex items-center gap-3.5 rounded-[22px] p-4" style={{ background: light }}>
+              <span className="flex h-14 w-14 flex-none items-center justify-center rounded-2xl bg-white/70"><Pill level={item.level} colour={c} width={40} /></span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-xs font-extrabold uppercase tracking-[0.06em] text-ink/60">{habit}</span>
+                <span className="text-lg font-extrabold leading-tight">{item.name}</span>
+                <span className="text-xs font-bold text-ink/60">{LEVELS[item.level]}</span>
+              </span>
+              <button type="button" aria-label="Close" onClick={() => setSheet(null)} className="flex h-9 w-9 flex-none items-center justify-center self-start rounded-full border-0 bg-white/70 text-ink"><CloseIcon /></button>
+            </div>
+            {[
+              ...(holdTask ? [{ icon: <EditIcon size={16} />, t: "Edit", d: "Name, difficulty, how often", act: () => setSheet({ kind: "edit", task: holdTask }) }] : []),
+              { icon: <SwapIcon size={16} />, t: "Swap", d: "Pick something else for this spot", act: () => setSheet({ kind: "swap", item }) },
+              { icon: <MinusIcon size={16} />, t: "Remove from today", d: "Nothing is recorded. It stays in your Library.", danger: true, act: async () => { setSheet(null); const t = await run(() => api.removeFromToday(item.id)); if (t) { setToday(t); refreshRecs(); } } },
+            ].map((o) => (
+              <button key={o.t} type="button" onClick={o.act} className="flex items-center gap-3.5 rounded-[18px] border-0 bg-card p-3.5 text-left">
+                <span aria-hidden="true" className="flex h-10 w-10 flex-none items-center justify-center rounded-full"
+                  style={"danger" in o ? { background: "#FDE4E4", color: "#C4363B" } : { background: light, color: "#1E1B2E", boxShadow: `inset 0 0 0 1.5px ${deep}` }}>{o.icon}</span>
+                <span className="flex flex-col gap-0.5"><span className="text-[15px] font-extrabold" style={"danger" in o ? { color: "#C4363B" } : undefined}>{o.t}</span><span className="text-xs font-semibold text-quiet">{o.d}</span></span>
+              </button>
+            ))}
+          </Sheet>
+        );
+      })()}
       {sheet?.kind === "add" && (
         <PickerSheet title="Add to today" recs={recs} groups={groups} settings={settings} today={today.date} multiple startTab={sheet.tab}
           onPick={add} onClose={() => setSheet(null)} onTaskCreated={(t) => setTasks([...tasks, t])} onAddedOne={oneOffDone} />
@@ -450,10 +462,11 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
           <HabitBrowser recs={free} groups={groups} settings={s} onPick={tap} />
         </>
       )}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <div className="flex gap-3"><TextButton onClick={() => setSheet("oneoff")}>+ One-off</TextButton><TextButton onClick={() => setSheet("new")}>+ New task</TextButton></div>
+      <div className="flex gap-2.5"><DashedAdd small onClick={() => setSheet("new")}>New task</DashedAdd><DashedAdd small onClick={() => setSheet("oneoff")}>One-off</DashedAdd></div>
+      {/* The one main button, pinned to the bottom like the pop-ups */}
+      <div className="sticky bottom-0 z-10 -mx-5 -mb-10 mt-auto border-t border-line bg-white/95 px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-3 backdrop-blur">
+        <PrimaryButton onClick={onConfirm}>Confirm my day{today.pack.items.length ? ` · ${today.pack.items.length} in your pack` : ""}</PrimaryButton>
       </div>
-      <div className="mt-auto"><PrimaryButton onClick={onConfirm}>Confirm my day</PrimaryButton></div>
       {sheet && (
         <PickerSheet title="Add to today" recs={recs} groups={groups} settings={s} today={today.date} multiple startTab={sheet === "oneoff" ? "oneoff" : "new"}
           onPick={onAdd} onClose={() => setSheet(null)} onTaskCreated={onTaskCreated}

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { isHomeScreenApp } from "../components/PullToRefresh.tsx";
+import { Wordmark } from "../components/Logo.tsx";
+import { Pocket, Popped } from "../today/Pack.tsx";
 
 declare global {
   interface Window {
@@ -91,11 +93,11 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
 
       <div className="flex flex-1 flex-col justify-between px-6 pb-8 pt-8 sm:px-10 lg:justify-center lg:px-16 lg:py-16">
         <div className="flex flex-col gap-3">
-          <h1 className="m-0 text-[88px] font-extrabold leading-[0.9] tracking-[-0.05em] text-ink sm:text-[112px] lg:text-[148px]">Yoku</h1>
+          <h1 className="m-0 -ml-1 leading-none"><span className="sm:hidden"><Wordmark size={84} /></span><span className="hidden sm:inline lg:hidden"><Wordmark size={108} /></span><span className="hidden lg:inline"><Wordmark size={140} /></span></h1>
           <p className="m-0 pl-1 text-[17px] font-semibold text-[#46425A] lg:text-lg">Pop a little progress every day.</p>
           <p className="m-0 mt-3 max-w-[400px] pl-1 text-sm font-medium leading-relaxed text-quiet">
-            Your day as a blister pack: each habit or chore is a pill you pop when it's done. Habits earn points toward an optional
-            daily goal, and chores earn pocket money you pay yourself on payday. No streaks, no guilt.
+            Your day as a blister pack: each small task is a pill you pop when it's done. Personal habits earn points, and household
+            habits earn pocket money you pay yourself on payday. Miss a day? No worries.
           </p>
         </div>
 
@@ -118,30 +120,18 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   );
 }
 
-/** A flat pill pocket for the collage: white pocket, pastel pill with a darker edge */
-function MiniPocket({ shape, fill, edge }: { shape: "capsule" | "round"; fill: string; edge: string }) {
-  return (
-    <svg viewBox="0 0 120 72" className="h-auto w-full" aria-hidden="true">
-      <rect x="6" y="6" width="108" height="60" rx="30" fill="#FFFFFF" />
-      {shape === "capsule"
-        ? <rect x="20" y="17" width="80" height="38" rx="19" fill={fill} stroke={edge} strokeWidth="2.5" />
-        : <circle cx="60" cy="36" r="20" fill={fill} stroke={edge} strokeWidth="2.5" />}
-    </svg>
-  );
-}
-
 /** Rounded blocks in the app's colours, laid out like a bento grid that runs off the page */
 function Collage() {
   const block = "absolute rounded-[22px] lg:rounded-[30px]";
   return (
     <div className="absolute inset-0">
       {/* pill card */}
-      <div className={`${block} left-[4%] top-[-8%] h-[52%] w-[46%] bg-[#BEC2CB] p-[3%]`}>
-        <div className="grid h-full grid-cols-2 content-end gap-x-[6%] gap-y-[8%] pb-[6%]">
-          <MiniPocket shape="capsule" fill="#CFE5C3" edge="#A3CF8F" />
-          <MiniPocket shape="capsule" fill="#FFB3C8" edge="#FF7FA3" />
-          <MiniPocket shape="round" fill="#A8DCE6" edge="#6BBCCB" />
-          <MiniPocket shape="capsule" fill="#FFDB94" edge="#FFBC52" />
+      <div className={`${block} bp-foil left-[4%] top-[-8%] h-[52%] w-[46%] p-[4%] shadow-[0_8px_20px_rgba(30,27,46,0.12)]`}>
+        <div className="grid h-full grid-cols-2 content-end gap-y-[10%] pb-[4%] [&_svg]:h-auto [&_svg]:w-full">
+          <span className="px-[6%]"><Pocket level={1} colour="garden" /></span>
+          <span className="px-[6%]"><Pocket level={2} colour="creative" /></span>
+          <span className="px-[6%]"><Popped level={0} seed="signin" /></span>
+          <span className="px-[6%]"><Pocket level={3} colour="hobby" /></span>
         </div>
       </div>
       {/* navy, top right */}
@@ -151,7 +141,7 @@ function Collage() {
       {/* blue, tall middle */}
       <div className={`${block} left-[54%] top-[38%] h-[72%] w-[22%] bg-[#A8DCE6]`} />
       {/* pink, right */}
-      <div className={`${block} left-[80%] top-[38%] h-[30%] w-[26%] bg-[#FFB3C8]`} />
+      <div className={`${block} left-[80%] top-[38%] h-[30%] w-[26%] bg-[#E4DAFA]`} />
       {/* green, bottom right */}
       <div className={`${block} left-[80%] top-[72%] h-[40%] w-[26%] bg-[#CFE5C3]`} />
     </div>
