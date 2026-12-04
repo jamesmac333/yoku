@@ -357,7 +357,7 @@ export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
       )}
       {sheet?.kind === "add" && (
         <PickerSheet title="Add to today" recs={recs} groups={groups} settings={settings} today={today.date} multiple startTab={sheet.tab}
-          onPick={add} onClose={() => setSheet(null)} onTaskCreated={(t) => setTasks([...tasks, t])} onOneOff={oneOffDone} />
+          onPick={add} onClose={() => setSheet(null)} onTaskCreated={(t) => setTasks([...tasks, t])} onAddedOne={oneOffDone} />
       )}
       {sheet?.kind === "swap" && (
         <PickerSheet title={`Swap ${sheet.item.name}`} subtitle="Same habit first, then everything else." recs={recs.filter((r) => r.task.id !== sheet.item.taskId)}
@@ -457,7 +457,7 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
       {sheet && (
         <PickerSheet title="Add to today" recs={recs} groups={groups} settings={s} today={today.date} multiple startTab={sheet === "oneoff" ? "oneoff" : "new"}
           onPick={onAdd} onClose={() => setSheet(null)} onTaskCreated={onTaskCreated}
-          onOneOff={({ name, date }) => { if (date) setNotice(`“${name}” is scheduled for ${dayLabel(date)}.`); else { setNotice(""); markFresh(name); } }} />
+          onAddedOne={({ name, date }) => { if (date) setNotice(`“${name}” is scheduled for ${dayLabel(date)}.`); else { setNotice(""); markFresh(name); } }} />
       )}
     </main>
   );

@@ -5,7 +5,7 @@ import { COLOUR, Pill } from "../components/Pill.tsx";
 import { HabitBrowser, TopOptions } from "./Options.tsx";
 import { EnergyPicker, suggestFor, useEnergy } from "./Energy.tsx";
 import { Sheet } from "../components/Sheet.tsx";
-import { CheckIcon, Chip, CloseIcon, FIELD, PrimaryButton, TextButton } from "../components/ui.tsx";
+import { Chip, CloseIcon, FIELD, PrimaryButton, TextButton } from "../components/ui.tsx";
 import { FrequencyPicker } from "../components/FrequencyPicker.tsx";
 import { addDays, takesDay } from "../../shared/rules.ts";
 
@@ -46,25 +46,24 @@ type Staged = { key: string; name: string; item: AddItem; colour: ColourKey };
  * When adding several, picks collect in a strip at the top (tap × to take one back out) and nothing is
  * added until you confirm at the bottom. Swapping still replaces straight away.
  */
-export function PickerSheet({ title, subtitle, recs, groups, settings, today, preferGroup, multiple, onPick, onClose, onTaskCreated, onOneOff, startTab = "suggestions" }: {
+export function PickerSheet({ title, subtitle, recs, groups, settings, today, preferGroup, multiple, onPick, onClose, onTaskCreated, onAddedOne, startTab = "suggestions" }: {
   title: string; subtitle?: string; recs: Recommendation[]; groups: Group[]; settings: Settings; today: string;
   preferGroup?: string | null; multiple: boolean; onPick: (item: AddItem) => Promise<void>; onClose: () => void;
   onTaskCreated: (t: Task) => void; startTab?: "suggestions" | "new" | "oneoff";
-  /** A one-off was added (date null) or scheduled: the sheet closes and the screen shows it */
-  onOneOff?: (r: { name: string; date: string | null }) => void;
+  /** A new task or one-off was added (date null) or a one-off scheduled: the sheet closes and the screen shows it */
+  onAddedOne?: (r: { name: string; date: string | null }) => void;
 }) {
   const [tab, setTab] = useState(startTab);
   const [energy, setEnergy] = useEnergy(today);
   const [staged, setStaged] = useState<Staged[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState("");
   const stagedKeys = new Set(staged.map((a) => a.key));
   const colourOf = (groupId: string | null | undefined): ColourKey => groups.find((g) => g.id === groupId)?.colour ?? "social";
 
   // Swapping replaces straight away; adding collects picks until you confirm
   const pick = async (entry: Staged) => {
-    setError(""); setNote("");
+    setError("");
     if (!multiple) {
       setBusy(true);
       try { await onPick(entry.item); onClose(); } catch (e) { setError((e as Error).message); }
@@ -105,7 +104,7 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
           </div>
         </div>
       )}
-      <Segmented label="Add from" value={tab} onChange={(t) => { setTab(t); setNote(""); }} options={[["suggestions", "Suggestions"], ["new", "New task"], ["oneoff", "One-off"]]} />
+      <Segmented label="Add from" value={tab} onChange={setTab} options={[["suggestions", "Suggestions"], ["new", "New task"], ["oneoff", "One-off"]]} />
       {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
 
       {tab === "suggestions" && (
@@ -120,16 +119,17 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
           <HabitBrowser recs={open} groups={groups} settings={settings} preferGroup={preferGroup} onPick={pickRec} added={stagedKeys} selectable={multiple} pinSearch={false} startFolded />
         </>
       )}
-      {tab !== "suggestions" && note && (
-        <div key={note} className="added-pop flex items-center gap-2.5 rounded-2xl border-[1.5px] border-ink bg-white px-3.5 py-3">
-          <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-ink text-white"><CheckIcon size={12} /></span>
-          <span className="text-sm font-extrabold">{note}</span>
-        </div>
-      )}
-      {tab === "new" && <NewTaskForm groups={groups} settings={settings} busy={busy} submitLabel={multiple ? "Create and pick it" : "Add to my pack"} onCreate={async (t) => {
+      {tab === "new" && <NewTaskForm groups={groups} settings={settings} busy={busy} submitLabel={multiple ? "Add to today" : "Swap it in"} onCreate={async (t) => {
         onTaskCreated(t);
-        await pick({ key: t.id, name: t.name, item: { taskId: t.id }, colour: colourOf(t.groupId) });
-        if (multiple) setNote(`Created “${t.name}” and picked it`);
+        if (!multiple) { await pick({ key: t.id, name: t.name, item: { taskId: t.id }, colour: colourOf(t.groupId) }); return; }
+        // A last-minute task goes straight in (with anything already picked) and closes: no second confirm
+        setBusy(true); setError("");
+        try {
+          for (const x of staged) await onPick(x.item);
+          await onPick({ taskId: t.id });
+          onAddedOne?.({ name: t.name, date: null });
+          onClose();
+        } catch (e) { setError((e as Error).message); setBusy(false); }
       }} />}
       {tab === "oneoff" && (
         <OneOffForm today={today} busy={busy} onAdd={async (name, level, date) => {
@@ -139,13 +139,13 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
             for (const x of staged) await onPick(x.item);
             if (date) await api.scheduleOneOff(name, level, date);
             else await onPick({ oneOff: { name, level } });
-            onOneOff?.({ name, date });
+            onAddedOne?.({ name, date });
             onClose();
           } catch (e) { setError((e as Error).message); setBusy(false); }
         }} />
       )}
 
-      {multiple && tab !== "oneoff" && (
+      {multiple && tab === "suggestions" && (
         <div className="sticky -bottom-8 z-20 -mx-5 mt-auto border-t border-line bg-white px-5 pb-8 pt-3">
           <PrimaryButton disabled={!staged.length || busy} onClick={confirm}>
             {busy ? "Adding…" : staged.length ? `Add ${staged.length} to today` : "Pick something to add"}
@@ -239,7 +239,7 @@ export function NewTaskForm({ groups, settings, onCreate, busy, groupId: presetG
     } catch (e) { setError((e as Error).message); }
   };
   return (
-    <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+    <form className="flex flex-1 flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <label className="flex flex-col gap-2">
         <span className="text-lg font-extrabold">What's one small task?</span>
         <input className={FIELD} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. 5-minute hang" maxLength={80} />
@@ -259,7 +259,10 @@ export function NewTaskForm({ groups, settings, onCreate, busy, groupId: presetG
       <span className="text-lg font-extrabold">How often</span>
       <FrequencyPicker small={false} value={frequency} onChange={setFrequency} day={day} onDay={setDay} />
       {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
-      <PrimaryButton type="submit" disabled={!name.trim() || busy}>{submitLabel}</PrimaryButton>
+      {/* One button, always at the bottom of the pop-up */}
+      <div className="sticky -bottom-8 z-20 -mx-5 mt-auto border-t border-line bg-white px-5 pb-8 pt-3">
+        <PrimaryButton type="submit" disabled={!name.trim() || busy}>{busy ? "Adding…" : submitLabel}</PrimaryButton>
+      </div>
     </form>
   );
 }
