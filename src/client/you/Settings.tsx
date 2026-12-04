@@ -5,16 +5,8 @@ import { PriceReveal } from "../components/PriceReveal.tsx";
 import { api } from "../api.ts";
 import { Sheet } from "../components/Sheet.tsx";
 import { canTapFeel } from "../today/feel.ts";
-import { Chip, FIELD, PrimaryButton, TextButton, PlusIcon, MinusIcon } from "../components/ui.tsx";
+import { Chip, FIELD, PrimaryButton, TextButton, PlusIcon, MinusIcon, Switch } from "../components/ui.tsx";
 
-function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}
-      className={`relative h-[30px] w-[52px] flex-none rounded-full border-0 p-0 transition-colors ${on ? "bg-ink" : "bg-[#D9D6E2]"}`}>
-      <span className={`absolute top-[3px] h-6 w-6 rounded-full bg-white shadow-[0_1px_3px_rgba(30,27,46,0.25)] transition-all ${on ? "left-[25px]" : "left-[3px]"}`} />
-    </button>
-  );
-}
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -139,7 +131,7 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
           <Row label="Points a day" sub={s.goalPoints ? "Change it whenever you like" : "Or set one now"}>
             <span className="flex items-center gap-2">
               <button type="button" aria-label="Lower goal" onClick={() => save({ goalPoints: Math.max(5, (s.goalPoints ?? 60) - 5) })} className="flex h-9 w-9 items-center justify-center rounded-full border-[1.5px] border-line bg-white text-ink"><MinusIcon /></button>
-              <span className="min-w-[44px] text-center text-[17px] font-extrabold">{s.goalPoints ?? "—"}</span>
+              <span className="min-w-[44px] text-center text-[17px] font-extrabold">{s.goalPoints ?? <span className="text-xs font-bold text-quiet">Not set</span>}</span>
               <button type="button" aria-label="Raise goal" onClick={() => save({ goalPoints: Math.min(2000, (s.goalPoints ?? 55) + 5) })} className="flex h-9 w-9 items-center justify-center rounded-full border-[1.5px] border-line bg-white text-ink"><PlusIcon /></button>
             </span>
           </Row>
@@ -193,7 +185,7 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
               </span>
             )}
             <button type="button" disabled={!chores.length} onClick={() => setRecalc({ prices: pricesForGoal(chores, goal, s.payFrequency, s.choresPerDay), goal })}
-              className="self-start rounded-full border-[1.5px] border-ink bg-white px-4 py-2.5 text-[13px] font-extrabold text-ink disabled:opacity-30">
+              className="self-start rounded-full border-0 bg-chip px-4 py-2 text-[13px] font-extrabold whitespace-nowrap py-2.5 text-ink disabled:opacity-30">
               Recalculate my prices from my goal
             </button>
           </div>
@@ -223,16 +215,16 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
 
       <Section title="Your data">
         <Row label="Download my data" sub="Everything Yoku stores, as a JSON file">
-          <a href="/api/export" download="yoku-data.json" className="rounded-xl bg-white px-3.5 py-2 text-[13px] font-extrabold text-ink no-underline">Download</a>
+          <a href="/api/export" download="yoku-data.json" className="rounded-full border-0 bg-chip px-4 py-2 text-[13px] font-extrabold whitespace-nowrap text-ink no-underline">Download</a>
         </Row>
       </Section>
 
       <Section title="Start over or leave">
         <Row label="Start over" sub="Delete everything and go through setup again">
-          <button type="button" onClick={() => setResetting(true)} className="rounded-xl border-0 bg-white px-3.5 py-2 text-[13px] font-extrabold text-[#B4235A]">Start over</button>
+          <button type="button" onClick={() => setResetting(true)} className="rounded-full border-0 bg-[#FDE4E4] px-4 py-2 text-[13px] font-extrabold whitespace-nowrap text-[#C4363B]">Start over</button>
         </Row>
         <Row label="Delete my account" sub="Remove your account and everything in it, for good">
-          <button type="button" onClick={() => setDeleting(true)} className="rounded-xl border-0 bg-white px-3.5 py-2 text-[13px] font-extrabold text-[#B4235A]">Delete</button>
+          <button type="button" onClick={() => setDeleting(true)} className="rounded-full border-0 bg-[#FDE4E4] px-4 py-2 text-[13px] font-extrabold whitespace-nowrap text-[#C4363B]">Delete</button>
         </Row>
       </Section>
       {recalc && (

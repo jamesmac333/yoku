@@ -5,7 +5,7 @@ import { COLOUR, Pill } from "../components/Pill.tsx";
 import { HabitBrowser, TopOptions } from "./Options.tsx";
 import { EnergyPicker, suggestFor, useEnergy } from "./Energy.tsx";
 import { Sheet } from "../components/Sheet.tsx";
-import { Chip, CloseIcon, FIELD, PrimaryButton, TextButton } from "../components/ui.tsx";
+import { BottomBar, Chip, CloseIcon, FIELD, PrimaryButton, SheetHeader, Switch, TextButton } from "../components/ui.tsx";
 import { FrequencyPicker } from "../components/FrequencyPicker.tsx";
 import { addDays, takesDay } from "../../shared/rules.ts";
 
@@ -278,29 +278,37 @@ export function EditTaskSheet({ task, groups, onSaved, onClose }: { task: Task; 
   const [repeatable, setRepeatable] = useState(task.repeatable);
   const [error, setError] = useState("");
   const sameSide = groups.filter((g) => g.side === task.side && !g.archived);
-  const colour = groups.find((g) => g.id === groupId)?.colour ?? "organising";
+  const habit = groups.find((g) => g.id === groupId);
+  const colour = habit?.colour ?? "organising";
   const save = async (patch: Partial<Task>) => {
     try { onSaved(await api.updateTask(task.id, patch)); onClose(); } catch (e) { setError((e as Error).message); }
   };
   return (
     <Sheet title="Edit task" onClose={onClose} tall>
-      <div className="flex items-center justify-between"><TextButton quiet onClick={onClose}>Cancel</TextButton><h2 className="m-0 text-[15px] font-extrabold">Edit task</h2>
-        <TextButton onClick={() => save({ name: name.trim(), level, frequency, preferredDay: !takesDay(frequency) ? null : day, groupId, repeatable })}>Save</TextButton></div>
-      <label className="flex flex-col gap-2"><span className="text-[13px] font-extrabold text-quiet">Task</span>
+      <SheetHeader title="Edit task" onClose={onClose}
+        eyebrow={habit && <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-[0.06em] text-quiet"><span className="h-2.5 w-2.5 rounded-full" style={{ background: COLOUR[habit.colour][1] }} />{habit.name}</span>} />
+      <label className="flex flex-col gap-2"><span className="text-lg font-extrabold">Task</span>
         <input className={FIELD} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></label>
       <span className="text-lg font-extrabold">Difficulty</span>
       <LevelGrid value={level} onChange={setLevel} colour={colour} />
       <span className="text-lg font-extrabold">How often</span>
       <FrequencyPicker small={false} value={frequency} onChange={setFrequency} day={day} onDay={setDay} />
-      <span className="text-lg font-extrabold">Habit</span>
-      <div className="flex flex-wrap gap-2">{sameSide.map((g) => <Chip key={g.id} on={g.id === groupId} colour={g.colour} onClick={() => setGroupId(g.id)}>{g.name}</Chip>)}</div>
-      <label className="flex items-center justify-between gap-3 rounded-2xl bg-card px-4 py-3.5">
+      {sameSide.length > 1 && (
+        <>
+          <span className="text-lg font-extrabold">Habit</span>
+          <div className="flex flex-wrap gap-2">{sameSide.map((g) => <Chip key={g.id} on={g.id === groupId} colour={g.colour} onClick={() => setGroupId(g.id)}>{g.name}</Chip>)}</div>
+        </>
+      )}
+      <div className="flex items-center justify-between gap-3 rounded-2xl bg-card px-4 py-3.5">
         <span className="flex flex-col"><span className="text-[15px] font-extrabold">Repeatable</span><span className="text-xs font-medium text-quiet">Pops straight back up, to do more than once a day</span></span>
-        <input type="checkbox" checked={repeatable} onChange={(e) => setRepeatable(e.target.checked)} className="h-6 w-6 accent-[#1E1B2E]" />
-      </label>
+        <Switch on={repeatable} onChange={setRepeatable} label="Repeatable" />
+      </div>
       <span className="text-xs font-semibold leading-relaxed text-quiet">Changes count from your next pop. Past pops keep what they earned.</span>
       {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
-      <TextButton quiet onClick={() => save({ archived: true })}>Archive task</TextButton>
+      <BottomBar>
+        <PrimaryButton disabled={!name.trim()} onClick={() => save({ name: name.trim(), level, frequency, preferredDay: !takesDay(frequency) ? null : day, groupId, repeatable })}>Save changes</PrimaryButton>
+        <button type="button" onClick={() => save({ archived: true })} className="border-0 bg-transparent p-2 text-[13px] font-extrabold text-[#C4363B]">Remove this task</button>
+      </BottomBar>
     </Sheet>
   );
 }

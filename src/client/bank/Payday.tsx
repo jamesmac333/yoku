@@ -4,7 +4,7 @@ import { formatCents } from "../../shared/rules.ts";
 import { api } from "../api.ts";
 import { AppIcon } from "../components/Logo.tsx";
 import { COLOUR } from "../components/Pill.tsx";
-import { PrimaryButton, TextButton } from "../components/ui.tsx";
+import { CloseIcon, PrimaryButton, TextButton } from "../components/ui.tsx";
 import { periodWord, shortDate } from "./Bank.tsx";
 
 type Step = "summary" | "paid" | "review";
@@ -49,7 +49,7 @@ export function PaydayFlow({ me, payday, onDone }: { me: Me; payday: string; onD
           <span className="text-[15px] font-bold text-quiet">Paid to yourself</span>
           <span className="text-[64px] font-extrabold leading-none tracking-[-0.03em]">{formatCents(p.payoutCents)}</span>
           <span className="max-w-[300px] text-[15px] font-semibold leading-relaxed text-quiet">
-            Nice work this {word}. Your lifetime Chores money is now <span className="font-extrabold text-ink">{formatCents(lifetime)}</span>.
+            Nice work this {word}. Your lifetime household money is now <span className="font-extrabold text-ink">{formatCents(lifetime)}</span>.
           </span>
         </div>
         <PrimaryButton onClick={() => (review ? setStep("review") : onDone())}>{review ? "Continue" : "Done"}</PrimaryButton>
@@ -63,9 +63,9 @@ export function PaydayFlow({ me, payday, onDone }: { me: Me; payday: string; onD
 
   return (
     <main className="mx-auto flex min-h-full max-w-[460px] flex-col gap-[22px] px-5 pb-10 pt-8">
-      <div className="flex items-center justify-between"><span className="text-sm font-medium text-quiet">{shortDate(p.payday)}</span><TextButton quiet onClick={onDone}>Close</TextButton></div>
+      <div className="flex items-center justify-between"><span className="text-sm font-medium text-quiet">{shortDate(p.payday)}</span><button type="button" aria-label="Close" onClick={onDone} className="flex h-9 w-9 items-center justify-center rounded-full border-0 bg-white text-ink"><CloseIcon /></button></div>
       <h1 className="-mt-3 m-0 text-[34px] font-extrabold leading-tight tracking-[-0.02em]">It's payday</h1>
-      <section className="flex flex-col gap-1.5 rounded-[26px] bg-card p-6">
+      <section className="flex flex-col gap-1.5 rounded-[26px] bg-hero p-6">
         <span className="text-sm font-bold">Your pay this {word}</span>
         <span className="text-[56px] font-extrabold leading-none tracking-[-0.03em]">{formatCents(p.payoutCents)}</span>
         <span className="text-[13px] font-bold text-quiet">
