@@ -3,7 +3,7 @@ import { CATEGORY_COLOUR, CHORE_BANK, CHORE_CATEGORIES, colourFor, ideasFor, STA
 import { LEVELS, type ChoreRewards, type ColourKey, type Frequency, type Level, type PayFrequency, type Weekday } from "../../shared/model.ts";
 import { addDays, appDate, likelyEarnings, pricesForGoal } from "../../shared/rules.ts";
 import { PriceReveal } from "../components/PriceReveal.tsx";
-import { WelcomeExplainer, type ExplainerKind } from "../components/WelcomeExplainer.tsx";
+import { WelcomeStory } from "../components/WelcomeStory.tsx";
 import { revealOnFocus, useLockedPage, useVisibleArea } from "../components/viewport.ts";
 import { api, type StepInput } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
@@ -270,11 +270,9 @@ function Purpose({ name, value, onChange }: { name: string; value: string | null
       <div className="flex flex-col gap-2">
         <h1 className="m-0 text-[32px] font-extrabold leading-[1.05] tracking-[-0.02em]">Kia ora {name}</h1>
         <p className="m-0 text-[17px] font-extrabold leading-snug">Building habits is hard. Yoku breaks them into small tasks.</p>
-        <p className="m-0 text-sm font-medium leading-relaxed text-quiet">
-          Each day, pick a few to drop into your pack as pills. Pop one when it's done to earn points, or pocket money for jobs around the house.
-        </p>
+        <p className="m-0 text-sm font-medium leading-relaxed text-quiet">Here's how it works.</p>
       </div>
-      <WelcomeExplainer kind={(new URLSearchParams(location.search).get("welcome") as ExplainerKind) || "steps"} />
+      <WelcomeStory />
       <h2 className="m-0 -mb-2 text-xl font-extrabold">What do you want to track?</h2>
       <div className="flex flex-col gap-3" role="radiogroup" aria-label="What do you want to track?">
         {options.map((o) => {
