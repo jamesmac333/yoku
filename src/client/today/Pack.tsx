@@ -17,26 +17,53 @@ const edges = (top: boolean, right: boolean, bottom: boolean, left: boolean): Re
   borderTop: top ? EDGE : "none", borderRight: right ? EDGE : "none", borderBottom: bottom ? EDGE : "none", borderLeft: left ? EDGE : "none",
 });
 
-/** The clear plastic pocket and the pill inside it */
+/** A clear plastic dome over the pill: smooth silver inside, with the foil's shine but not its texture, with a sheen on the top left, a glint on the plastic between pill and rim, and a small solid shadow under the pill */
+const DOME: Record<Level, { outline: ReactNode; glint: string }> = {
+  0: { outline: <circle cx="60" cy="36" r="30" />, glint: "M36.8 29.8 A24 24 0 0 1 51.8 13.4" },
+  1: { outline: <rect x="16" y="10" width="88" height="52" rx="26" />, glint: "M20 34 A22 22 0 0 1 42 14 L58 14" },
+  2: { outline: <rect x="8" y="10" width="104" height="52" rx="26" />, glint: "M11.5 34 A22.5 22.5 0 0 1 34 13.5 L54 13.5" },
+  3: { outline: <circle cx="60" cy="36" r="38" />, glint: "M27.5 30.3 A33 33 0 0 1 48.7 5" },
+};
+/** The pill's outline, for a small solid drop shadow under it */
+const PILL_SHADOW: Record<Level, ReactNode> = {
+  0: <circle cx="60" cy="36" r="19" />,
+  1: <rect x="23" y="17" width="74" height="38" rx="19" />,
+  2: <rect x="15" y="16" width="90" height="40" rx="20" />,
+  3: <circle cx="60" cy="36" r="28.5" />,
+};
 function Pocket({ level, colour }: { level: Level; colour: ColourKey | "goal" }) {
-  const rim = { fill: "#FFFFFF", stroke: "#AEB1BC", strokeWidth: 1.5 };
-  const shine = { stroke: "#FFFFFF", strokeWidth: 3, fill: "none", strokeLinecap: "round" as const, opacity: 0.9 };
+  const d = DOME[level];
   return (
     <svg width="96" height="58" viewBox="0 0 120 72" overflow="visible" aria-hidden="true" className="pocket">
-      {level === 0 && <><circle cx="60" cy="36" r="30" {...rim} /><path d="M36 30 A30 30 0 0 1 54 10" {...shine} /></>}
-      {level === 1 && <rect x="16" y="10" width="88" height="52" rx="26" {...rim} />}
-      {level === 2 && <rect x="8" y="10" width="104" height="52" rx="26" {...rim} />}
-      {level === 3 && <><circle cx="60" cy="36" r="38" {...rim} /><path d="M28 30 A38 38 0 0 1 54 2" {...shine} /></>}
+      <defs>
+        {/* The foil's diagonal shine, smooth (no crosshatch), seen through the dome */}
+        <linearGradient id="dome-foil" x1="0" y1="0" x2="1" y2="1" gradientTransform="rotate(-15 0.5 0.5)">
+          <stop offset="0" stopColor="#ECEEF2" /><stop offset="0.2" stopColor="#C8CCD4" /><stop offset="0.36" stopColor="#B7BBC5" />
+          <stop offset="0.52" stopColor="#EEF0F4" /><stop offset="0.66" stopColor="#CACED6" /><stop offset="0.84" stopColor="#B9BDC7" />
+          <stop offset="1" stopColor="#E4E6EB" />
+        </linearGradient>
+        <radialGradient id="dome-sheen" cx="0.32" cy="0.25" r="0.85">
+          <stop offset="0" stopColor="#FFFFFF" stopOpacity="0.5" /><stop offset="0.5" stopColor="#FFFFFF" stopOpacity="0.12" />
+          <stop offset="0.8" stopColor="#FFFFFF" stopOpacity="0.04" /><stop offset="1" stopColor="#4E5264" stopOpacity="0.22" />
+        </radialGradient>
+      </defs>
+      <g fill="url(#dome-foil)" stroke="#9A9DAA" strokeWidth="1.5">{d.outline}</g>
+      <g transform="translate(1.5 2.5)" fill="#4E5264" opacity="0.3">{PILL_SHADOW[level]}</g>
       <PillShape level={level} colour={colour} />
+      <g fill="url(#dome-sheen)" stroke="none">{d.outline}</g>
+      <path d={d.glint} fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" opacity="0.95" />
     </svg>
   );
 }
 
-/** A crushed, empty blister: the approved popped look (static artwork from the design) */
-function Popped({ level }: { level: Level }) {
+/** A crushed, empty blister. Each shape has three arrangements; the pocket's id picks one, so it always looks the same */
+function Popped({ level, seed }: { level: Level; seed: string }) {
+  const options = (POPPED as Record<string, string[]>)[LEVELS[level]];
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
   return (
     <svg width="96" height="58" viewBox="0 0 120 72" overflow="visible" aria-hidden="true"
-      dangerouslySetInnerHTML={{ __html: (POPPED as Record<string, string>)[LEVELS[level]] }} />
+      dangerouslySetInnerHTML={{ __html: options[h % options.length] }} />
   );
 }
 
@@ -230,7 +257,7 @@ function Cell({ item, colour, reward, highlighted, onPop, onHold, label }: {
       onKeyDown={(e) => { if ((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu") { e.preventDefault(); if (!popped) onHold(item); } }}
       onClick={() => { if (held.current) { held.current = false; return; } if (!popped) onPop(item); }}
     >
-      {popped ? <Popped level={item.level} /> : <Pocket level={item.level} colour={colour} />}
+      {popped ? <Popped level={item.level} seed={item.id} /> : <Pocket level={item.level} colour={colour} />}
       <span className="line-clamp-2 text-center text-[13px] leading-tight" style={{ fontWeight: popped ? 700 : 800, color: popped ? "#666975" : "#1E1B2E" }}>
         {item.name}{item.round > 1 ? ` ×${item.round}` : ""}
       </span>
