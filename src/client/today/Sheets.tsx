@@ -174,8 +174,8 @@ function OneOffForm({ today, onAdd, busy }: { today: string; onAdd: (name: strin
     await onAdd(n, level, date);
   };
   return (
-    <div className="flex flex-col gap-4">
-      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+    <div className="flex flex-1 flex-col gap-4">
+      <form className="flex flex-1 flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <label className="flex flex-col gap-2">
           <span className="text-lg font-extrabold">A one-off</span>
           <input className={FIELD} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. buy cat treats" maxLength={80} />
@@ -193,22 +193,25 @@ function OneOffForm({ today, onAdd, busy }: { today: string; onAdd: (name: strin
         </div>
         <span className="text-lg font-extrabold">How hard is it?</span>
         <LevelGrid value={level} onChange={setLevel} colour="social" />
-        <PrimaryButton type="submit" disabled={!name.trim() || busy || (date !== null && !(date > today))}>
-          {busy ? "Adding…" : date ? `Schedule for ${dayLabel(date)}` : "Add to today"}
-        </PrimaryButton>
+        {coming && coming.length > 0 && (
+          <section className="flex flex-col gap-2" aria-label="Coming up">
+            <span className="text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">Coming up</span>
+            {coming.map((c) => (
+              <div key={c.id} className="flex items-center gap-3 rounded-2xl bg-card px-3 py-2">
+                <Pill level={c.level} colour="social" width={40} />
+                <span className="flex flex-1 flex-col"><span className="text-sm font-extrabold">{c.name}</span><span className="text-xs font-semibold text-quiet">{c.date === tomorrow ? "Tomorrow" : dayLabel(c.date)}</span></span>
+                <TextButton quiet onClick={() => api.cancelScheduled(c.id).then(setComing).catch(() => {})}>Cancel</TextButton>
+              </div>
+            ))}
+          </section>
+        )}
+        {/* One button, always at the bottom of the pop-up */}
+        <div className="sticky -bottom-8 z-20 -mx-5 mt-auto border-t border-line bg-white px-5 pb-8 pt-3">
+          <PrimaryButton type="submit" disabled={!name.trim() || busy || (date !== null && !(date > today))}>
+            {busy ? "Adding…" : date ? `Schedule for ${dayLabel(date)}` : "Add to today"}
+          </PrimaryButton>
+        </div>
       </form>
-      {coming && coming.length > 0 && (
-        <section className="flex flex-col gap-2" aria-label="Coming up">
-          <span className="text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">Coming up</span>
-          {coming.map((c) => (
-            <div key={c.id} className="flex items-center gap-3 rounded-2xl bg-card px-3 py-2">
-              <Pill level={c.level} colour="social" width={40} />
-              <span className="flex flex-1 flex-col"><span className="text-sm font-extrabold">{c.name}</span><span className="text-xs font-semibold text-quiet">{c.date === tomorrow ? "Tomorrow" : dayLabel(c.date)}</span></span>
-              <TextButton quiet onClick={() => api.cancelScheduled(c.id).then(setComing).catch(() => {})}>Cancel</TextButton>
-            </div>
-          ))}
-        </section>
-      )}
     </div>
   );
 }
