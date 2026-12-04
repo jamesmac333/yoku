@@ -10,10 +10,10 @@ import { COLOUR, Pill } from "../components/Pill.tsx";
 import { Card, Chip, Dot, FIELD, Heading, PrimaryButton, TextButton } from "../components/ui.tsx";
 
 type Screen = "purpose" | "personal" | "household" | "rewards";
-interface ThemeDraft { name: string; colour: ColourKey; steps: StepInput[] }
+export interface ThemeDraft { name: string; colour: ColourKey; steps: StepInput[] }
 
-const FREQ_LABEL: Record<Frequency, string> = { daily: "Daily", weekly: "Weekly", fortnightly: "Fortnightly", monthly: "Monthly", adhoc: "Ad hoc" };
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+export const FREQ_LABEL: Record<Frequency, string> = { daily: "Daily", weekly: "Weekly", fortnightly: "Fortnightly", monthly: "Monthly", adhoc: "Ad hoc" };
+export const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const dollars = (cents: number) => "$" + (cents / 100).toFixed(2).replace(/\.00$/, "");
 // The daily-goal bonus starts at $1; it and exact prices can be changed later in Settings
 const DEFAULT_BONUS = 100;
@@ -299,7 +299,7 @@ function Purpose({ name, value, onChange }: { name: string; value: string | null
 
 // ---------- Shared pickers
 
-function LevelPicker({ value, onChange, colour }: { value: Level; onChange: (l: Level) => void; colour: ColourKey }) {
+export function LevelPicker({ value, onChange, colour }: { value: Level; onChange: (l: Level) => void; colour: ColourKey }) {
   return (
     <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Difficulty">
       {LEVELS.map((n, i) => {
@@ -315,7 +315,7 @@ function LevelPicker({ value, onChange, colour }: { value: Level; onChange: (l: 
   );
 }
 
-function FrequencyPicker({ value, onChange, day, onDay }: { value: Frequency; onChange: (f: Frequency) => void; day: Weekday | null; onDay: (d: Weekday | null) => void }) {
+export function FrequencyPicker({ value, onChange, day, onDay }: { value: Frequency; onChange: (f: Frequency) => void; day: Weekday | null; onDay: (d: Weekday | null) => void }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-1.5">
@@ -337,7 +337,7 @@ function FrequencyPicker({ value, onChange, day, onDay }: { value: Frequency; on
 
 // ---------- 2 and 3. The habit builder, used for personal and household habits
 
-interface SideCopy {
+export interface SideCopy {
   side: "personal" | "household";
   pickTitle: string;
   pickSub: string;
@@ -352,7 +352,7 @@ interface SideCopy {
   defaultFrequency: Frequency;
 }
 
-const PERSONAL_COPY: SideCopy = {
+export const PERSONAL_COPY: SideCopy = {
   side: "personal",
   pickTitle: "What personal habit do you want to build?",
   pickSub: "Something you'd genuinely like to be doing more of. Start with one; you can add more after. Then you'll fill it with tasks you can do during the day to help form it.",
@@ -367,7 +367,7 @@ const PERSONAL_COPY: SideCopy = {
   defaultFrequency: "daily",
 };
 
-const HOUSEHOLD_COPY: SideCopy = {
+export const HOUSEHOLD_COPY: SideCopy = {
   side: "household",
   pickTitle: "What do you look after around the house?",
   pickSub: "Pick an area, like the kitchen or the garden. Next you'll add the jobs you do in it. These are your own jobs, not the whole household's.",
@@ -383,15 +383,15 @@ const HOUSEHOLD_COPY: SideCopy = {
 };
 
 const ENOUGH = 3;
-const DAY_KIND = ["Rough day", "Normal day", "Good day", "Best day"];
-const tidy = (raw: string, max: number) => raw.trim().replace(/\s+/g, " ").slice(0, max);
+export const DAY_KIND = ["Rough day", "Normal day", "Good day", "Best day"];
+export const tidy = (raw: string, max: number) => raw.trim().replace(/\s+/g, " ").slice(0, max);
 
-function ideasForSide(side: "personal" | "household", habit: string): BankTask[] {
+export function ideasForSide(side: "personal" | "household", habit: string): BankTask[] {
   if (side === "personal") return ideasFor(habit);
   return CHORE_BANK.filter((b) => b.category.toLowerCase() === habit.toLowerCase());
 }
 
-function habitColour(side: "personal" | "household", name: string, used: ColourKey[]): ColourKey {
+export function habitColour(side: "personal" | "household", name: string, used: ColourKey[]): ColourKey {
   if (side === "household") {
     const cat = CHORE_CATEGORIES.find((c) => c.toLowerCase() === name.toLowerCase());
     if (cat) return CATEGORY_COLOUR[cat];
@@ -403,7 +403,7 @@ function habitColour(side: "personal" | "household", name: string, used: ColourK
 }
 
 /** Add one task: a plain text box that grows difficulty, frequency and Add buttons once you start */
-function TaskComposer({ copy, habit, taken, onAdd }: { copy: SideCopy; habit: ThemeDraft; taken: (n: string) => boolean; onAdd: (s: StepInput) => void }) {
+export function TaskComposer({ copy, habit, taken, onAdd }: { copy: SideCopy; habit: ThemeDraft; taken: (n: string) => boolean; onAdd: (s: StepInput) => void }) {
   const [text, setText] = useState("");
   const [active, setActive] = useState(false);
   const [level, setLevel] = useState<Level>(0);
