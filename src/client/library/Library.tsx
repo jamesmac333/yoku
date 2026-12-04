@@ -1,38 +1,37 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { CHORE_BANK, ideasFor } from "../../shared/bank.ts";
-import { COLOURS, LEVELS, type ColourKey, type Frequency, type Group, type GroupStats, type Level, type Me, type Side, type Task } from "../../shared/model.ts";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { LEVELS, type Group, type GroupStats, type Level, type Me, type Settings, type Side, type Task } from "../../shared/model.ts";
 import { formatCents, paysMoney } from "../../shared/rules.ts";
 import { api } from "../api.ts";
-import { Pill } from "../components/Pill.tsx";
-import { Sheet } from "../components/Sheet.tsx";
-import { Chip, Dot, FIELD, PrimaryButton, TextButton } from "../components/ui.tsx";
+import { COLOUR, Pill } from "../components/Pill.tsx";
+import { Chip, PrimaryButton, TextButton } from "../components/ui.tsx";
+import { revealOnFocus, useLockedPage, useVisibleArea } from "../components/viewport.ts";
+import {
+  DAY_KIND, DAYS, FREQ_LABEL, FrequencyPicker, habitColour, HOUSEHOLD_COPY, ideasForSide, LevelPicker, PERSONAL_COPY, TaskComposer, tidy,
+  type SideCopy,
+} from "../screens/Onboarding.tsx";
 import { valueText } from "../today/Options.tsx";
-import { EditTaskSheet, NewTaskForm } from "../today/Sheets.tsx";
 
-const FREQ: Record<Frequency, string> = { daily: "Daily", weekly: "Weekly", fortnightly: "Fortnightly", monthly: "Monthly", adhoc: "Ad hoc" };
+// The Library works like setup: one page with your personal and household habits as cards,
+// and tapping one opens the same pop-up to rename it and add, tune or archive its tasks.
 
-function Segmented({ value, onChange, options }: { value: Side; onChange: (s: Side) => void; options: [Side, string][] }) {
-  return (
-    <div role="tablist" aria-label="Show" className="flex rounded-[14px] bg-chip p-1">
-      {options.map(([k, t]) => (
-        <button key={k} type="button" role="tab" aria-selected={value === k} onClick={() => onChange(k)}
-          className={`flex-1 rounded-[11px] border-0 p-2.5 text-sm ${value === k ? "bg-white font-extrabold shadow-[0_1px_3px_rgba(30,27,46,0.12)]" : "bg-transparent font-bold text-quiet"}`}>{t}</button>
-      ))}
-    </div>
-  );
-}
+const SECTION: Record<Side, { bg: string; strong: string; title: string; sub: string }> = {
+  personal: { bg: "#EEEAFF", strong: "#7B68D9", title: "Personal habits", sub: "Earns points" },
+  household: { bg: "#FFEADC", strong: "#E98A57", title: "Household habits", sub: "Your jobs at home" },
+};
+const copyFor = (side: Side): SideCopy => (side === "household" ? HOUSEHOLD_COPY : PERSONAL_COPY);
+const word = (side: Side) => (side === "personal" ? "habit" : "area");
 
-/** Your themes, personal and household, and every task in them */
+type Open = { kind: "group"; id: string } | { kind: "new"; side: Side; name: string };
+
+/** Your habits, personal and household, and every task in them */
 export function Library({ me, nav }: { me: Me; nav: ReactNode }) {
   const s = me.settings;
-  const sides: [Side, string][] = ([["personal", "Personal"], ["household", "Household"]] as [Side, string][]).filter(([k]) => (k === "personal" ? s.personalOn : s.householdOn));
-  const [side, setSide] = useState<Side>(sides[0]?.[0] ?? "personal");
+  const sides = (["personal", "household"] as Side[]).filter((k) => (k === "personal" ? s.personalOn : s.householdOn));
   const [groups, setGroups] = useState<Group[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [stats, setStats] = useState<Record<string, GroupStats>>({});
-  const [open, setOpen] = useState<string | null>(null);
-  const [newGroup, setNewGroup] = useState(false);
-  const [showArchived, setShowArchived] = useState(false);
+  const [open, setOpen] = useState<Open | null>(null);
+  const [showArchived, setShowArchived] = useState<Side | null>(null);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
@@ -43,178 +42,287 @@ export function Library({ me, nav }: { me: Me; nav: ReactNode }) {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const group = groups.find((g) => g.id === open);
-  if (group) return <GroupDetail me={me} group={group} groups={groups} tasks={tasks} stats={stats[group.id]} onBack={() => { setOpen(null); load(); }} onChanged={load} nav={nav} />;
-
-  const mine = groups.filter((g) => g.side === side).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const active = mine.filter((g) => !g.archived);
-  const archived = mine.filter((g) => g.archived);
+  const group = open?.kind === "group" ? groups.find((g) => g.id === open.id) : undefined;
 
   return (
-    <main className="mx-auto flex min-h-full max-w-[560px] flex-col gap-3.5 px-5 pb-32 pt-8 lg:max-w-[960px] lg:px-10 lg:pb-12 lg:pt-10">
-      <div className="flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
-        <h1 className="m-0 text-[36px] font-extrabold leading-none tracking-[-0.02em]">Library</h1>
-        {sides.length > 1 && <div className="lg:w-[320px]"><Segmented value={side} onChange={setSide} options={sides} /></div>}
-      </div>
+    <main className="mx-auto flex min-h-full max-w-[560px] flex-col gap-5 px-5 pb-32 pt-8 lg:max-w-[960px] lg:px-10 lg:pb-12 lg:pt-10">
+      <h1 className="m-0 text-[36px] font-extrabold leading-none tracking-[-0.02em]">Library</h1>
       {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
-      <div className="flex flex-col gap-3.5 lg:grid lg:grid-cols-2">
-      {active.map((g) => {
-        const list = tasks.filter((t) => t.groupId === g.id && !t.archived);
-        const st = stats[g.id];
-        return (
-          <button key={g.id} type="button" onClick={() => setOpen(g.id)} className="flex flex-col gap-2.5 rounded-[22px] border-0 bg-card p-4 text-left">
-            <span className="flex w-full items-center justify-between">
-              <span className="flex items-center gap-2.5"><Dot colour={g.colour} /><span className="text-[17px] font-extrabold">{g.name}</span></span>
-              <span className="text-[13px] font-bold text-quiet">{list.length} task{list.length === 1 ? "" : "s"} ›</span>
-            </span>
-            {list.length > 0 && <span className="flex flex-wrap gap-1">{list.slice(0, 8).map((t) => <Pill key={t.id} level={t.level} colour={g.colour} width={44} />)}</span>}
-            <span className="text-xs font-semibold text-quiet">
-              {st?.pops ? `Popped ${st.pops} time${st.pops === 1 ? "" : "s"} in the last 30 days${side === "household" && st.cents ? ` · ${formatCents(st.cents)}` : ""}` : "Nothing popped in the last 30 days"}
-            </span>
-          </button>
-        );
-      })}
-      <button type="button" onClick={() => setNewGroup(true)} className="rounded-[18px] border-[1.5px] border-dashed border-[#D9D6E2] bg-transparent p-3.5 text-sm font-extrabold lg:min-h-[120px] lg:rounded-[22px]">
-        + New habit
-      </button>
+      <div className="flex flex-col gap-5 lg:grid lg:grid-cols-2 lg:items-start">
+        {sides.map((side) => {
+          const sec = SECTION[side];
+          const mine = groups.filter((g) => g.side === side).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+          const active = mine.filter((g) => !g.archived);
+          const archived = mine.filter((g) => g.archived);
+          return (
+            <section key={side} aria-label={sec.title} className="flex flex-col gap-3 rounded-[26px] p-4" style={{ background: sec.bg }}>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-1">
+                <h2 className="m-0 text-xl font-extrabold">{sec.title}</h2>
+                <span className="text-xs font-extrabold uppercase tracking-[0.06em]" style={{ color: sec.strong }}>{sec.sub}</span>
+              </div>
+              {active.map((g) => {
+                const list = tasks.filter((t) => t.groupId === g.id && !t.archived);
+                const st = stats[g.id];
+                return (
+                  <button key={g.id} type="button" onClick={() => setOpen({ kind: "group", id: g.id })}
+                    className="flex flex-col gap-2.5 rounded-[20px] border-0 bg-white p-4 text-left text-ink">
+                    <span className="flex w-full items-center gap-2.5">
+                      <span className="h-4 w-4 flex-none rounded-full" style={{ background: COLOUR[g.colour][1] }} />
+                      <span className="flex-1 text-[17px] font-extrabold">{g.name}</span>
+                      <span className="text-xs font-extrabold text-quiet">{list.length} task{list.length === 1 ? "" : "s"} ›</span>
+                    </span>
+                    {list.length > 0 && <span className="flex flex-wrap gap-1">{list.slice(0, 10).map((t) => <Pill key={t.id} level={t.level} colour={g.colour} width={38} />)}</span>}
+                    <span className="text-xs font-semibold text-quiet">
+                      {st?.pops ? `Popped ${st.pops} time${st.pops === 1 ? "" : "s"} in the last 30 days${side === "household" && st.cents ? ` · ${formatCents(st.cents)}` : ""}` : "Nothing popped in the last 30 days"}
+                    </span>
+                  </button>
+                );
+              })}
+              <button type="button" onClick={() => setOpen({ kind: "new", side, name: "" })}
+                className="flex items-center justify-center gap-2 rounded-[20px] border-2 border-dashed bg-white/50 px-4 py-4 text-[15px] font-extrabold text-ink"
+                style={{ borderColor: sec.strong }}>
+                <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-full text-lg text-white" style={{ background: sec.strong }}>+</span>
+                New {side === "personal" ? "habit" : "household area"}
+              </button>
+              {archived.length > 0 && (
+                <div className="flex flex-col gap-2 px-1">
+                  <TextButton quiet onClick={() => setShowArchived(showArchived === side ? null : side)}>Archived ({archived.length}) {showArchived === side ? "▴" : "▾"}</TextButton>
+                  {showArchived === side && archived.map((g) => (
+                    <div key={g.id} className="flex items-center justify-between rounded-[16px] bg-white/70 px-4 py-3">
+                      <span className="flex items-center gap-2.5 text-[15px] font-extrabold text-quiet">
+                        <span className="h-3 w-3 rounded-full" style={{ background: COLOUR[g.colour][1] }} />{g.name}
+                      </span>
+                      <TextButton onClick={async () => { await api.updateGroup(g.id, { archived: false }); load(); }}>Restore</TextButton>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          );
+        })}
       </div>
-      {active.length === 0 && <span className="text-sm font-semibold text-quiet">Nothing here yet.</span>}
-      {archived.length > 0 && (
-        <div className="flex flex-col gap-2 pt-2">
-          <TextButton quiet onClick={() => setShowArchived(!showArchived)}>Archived ({archived.length}) {showArchived ? "▴" : "▾"}</TextButton>
-          {showArchived && archived.map((g) => (
-            <div key={g.id} className="flex items-center justify-between rounded-[18px] bg-card px-4 py-3">
-              <span className="flex items-center gap-2.5 text-[15px] font-extrabold text-quiet"><Dot colour={g.colour} />{g.name}</span>
-              <TextButton onClick={async () => { await api.updateGroup(g.id, { archived: false }); load(); }}>Restore</TextButton>
-            </div>
-          ))}
-        </div>
+
+      {open && (group || open.kind === "new") && (
+        <HabitPopup key={open.kind === "group" ? open.id : `new-${open.side}`} settings={s} group={group} newSide={open.kind === "new" ? open.side : undefined}
+          groups={groups} tasks={tasks} stats={group ? stats[group.id] : undefined}
+          onCreated={(g) => { setGroups([...groups, g]); setOpen({ kind: "group", id: g.id }); }}
+          onChanged={load} onClose={() => { setOpen(null); load(); }} />
       )}
-      {newGroup && <NewGroupSheet side={side} used={active.map((g) => g.colour)} onClose={() => setNewGroup(false)} onCreated={(g) => { setNewGroup(false); load().then(() => setOpen(g.id)); }} />}
       {nav}
     </main>
   );
 }
 
-function NewGroupSheet({ side, used, onClose, onCreated }: { side: Side; used: ColourKey[]; onClose: () => void; onCreated: (g: Group) => void }) {
-  const [name, setName] = useState("");
-  const palette = side === "personal" ? COLOURS.slice(0, 6) : COLOURS.slice(6);
-  const [colour, setColour] = useState<ColourKey>(palette.find((c) => !used.includes(c)) ?? palette[0]);
-  const [error, setError] = useState("");
-  const create = async () => {
-    try { onCreated(await api.createGroup({ side, name: name.trim(), colour })); } catch (e) { setError((e as Error).message); }
-  };
-  const word = "habit";
-  return (
-    <Sheet title={`New ${word}`} onClose={onClose}>
-      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (name.trim()) create(); }}>
-        <label className="flex flex-col gap-2"><span className="text-lg font-extrabold">{side === "personal" ? "What habit are you building?" : "Name the household habit"}</span>
-          <input className={FIELD} value={name} onChange={(e) => setName(e.target.value)} placeholder={side === "personal" ? "e.g. sleeping better" : "e.g. pool, or the car"} maxLength={40} /></label>
-        <span className="text-lg font-extrabold">Colour</span>
-        <div className="flex flex-wrap gap-2">{palette.map((c) => <Chip key={c} on={colour === c} colour={c} onClick={() => setColour(c)}>{c[0].toUpperCase() + c.slice(1)}</Chip>)}</div>
-        {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
-        <PrimaryButton type="submit" disabled={!name.trim()}>Create {word}</PrimaryButton>
-      </form>
-    </Sheet>
-  );
-}
-
-function GroupDetail({ me, group, groups, tasks, stats, onBack, onChanged, nav }: {
-  me: Me; group: Group; groups: Group[]; tasks: Task[]; stats?: GroupStats; onBack: () => void; onChanged: () => void; nav: ReactNode;
+/** One habit in a pop-up, saved as you go: name, tasks to add or tune, ideas, and archiving */
+function HabitPopup({ settings, group, newSide, groups, tasks, stats, onCreated, onChanged, onClose }: {
+  settings: Settings; group?: Group; newSide?: Side; groups: Group[]; tasks: Task[]; stats?: GroupStats;
+  onCreated: (g: Group) => void; onChanged: () => void; onClose: () => void;
 }) {
-  const s = me.settings;
-  const [editing, setEditing] = useState<Task | null>(null);
-  const [adding, setAdding] = useState<{ name: string; level: Level; frequency: Frequency } | null | "blank">(null);
-  const [renaming, setRenaming] = useState(false);
-  const [name, setName] = useState(group.name);
+  const side = group?.side ?? newSide ?? "personal";
+  const copy = copyFor(side);
+  const area = useVisibleArea();
+  useLockedPage();
+  const [name, setName] = useState(group?.name ?? "");
+  const [editing, setEditing] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const list = tasks.filter((t) => t.groupId === group.id);
+  const others = groups.filter((g) => g.side === side && g.id !== group?.id);
+  const colour = group?.colour ?? habitColour(side, name, others.filter((g) => !g.archived).map((g) => g.colour));
+  const [bg, deep] = COLOUR[colour];
+  const list = group ? tasks.filter((t) => t.groupId === group.id) : [];
   const active = list.filter((t) => !t.archived);
   const archived = list.filter((t) => t.archived);
-  const household = group.side === "household";
+  const clean = tidy(name, 40);
+  const clash = !!clean && others.some((g) => !g.archived && g.name.toLowerCase() === clean.toLowerCase());
+  const money = side === "household" && paysMoney(settings);
+  const ideas = clean ? ideasForSide(side, clean).filter((i) => !active.some((t) => t.name.toLowerCase() === i.name.toLowerCase())).slice(0, 6).sort((a, b) => a.level - b.level) : [];
 
-  const ideas = useMemo(() => {
-    const have = new Set(list.map((t) => t.name.toLowerCase()));
-    const pool = household ? CHORE_BANK.filter((c) => c.category.toLowerCase() === group.name.toLowerCase()) : ideasFor(group.name);
-    return pool.filter((i) => !have.has(i.name.toLowerCase())).slice(0, 10);
-  }, [list, household, group.name, group.colour]);
-
-  const run = async (fn: () => Promise<unknown>) => { setError(""); try { await fn(); onChanged(); } catch (e) { setError((e as Error).message); } };
+  const run = async (fn: () => Promise<unknown>) => {
+    setError(""); setBusy(true);
+    try { await fn(); onChanged(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  };
+  const create = () => run(async () => {
+    if (!clean || clash) return;
+    onCreated(await api.createGroup({ side, name: clean.charAt(0).toUpperCase() + clean.slice(1), colour }));
+  });
+  const rename = () => {
+    if (!group || !clean || clash || clean === group.name) { if (group && (!clean || clash)) setName(group.name); return; }
+    run(() => api.updateGroup(group.id, { name: clean }));
+  };
 
   return (
-    <main className="mx-auto flex min-h-full max-w-[560px] flex-col gap-3.5 px-5 pb-32 pt-8 lg:max-w-[720px] lg:px-10 lg:pb-12 lg:pt-10">
-      <div className="flex items-center justify-between">
-        <TextButton quiet onClick={onBack}>← Library</TextButton>
-        {!renaming && <TextButton onClick={() => setRenaming(true)}>Rename</TextButton>}
-      </div>
-      {renaming ? (
-        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run(() => api.updateGroup(group.id, { name: name.trim() })).then(() => setRenaming(false)); }}>
-          <input autoFocus className={`${FIELD} min-w-0 flex-1`} value={name} onChange={(e) => setName(e.target.value)} maxLength={40} aria-label="Habit" autoComplete="off" />
-          <button type="submit" className="rounded-2xl border-0 bg-ink px-4 text-sm font-extrabold text-white">Save</button>
-        </form>
-      ) : (
-        <h1 className="m-0 flex items-center gap-3 text-[32px] font-extrabold leading-tight tracking-[-0.02em]"><Dot colour={group.colour} size={16} />{group.name}</h1>
-      )}
-      <div className="grid grid-cols-3 gap-2">
-        {[
-          [String(stats?.pops ?? 0), "pops, 30 days"],
-          [household && paysMoney(s) ? formatCents(stats?.cents ?? 0) : String(stats?.points ?? 0), household && paysMoney(s) ? "earned, 30 days" : "points, 30 days"],
-          [String(active.length), active.length === 1 ? "task" : "tasks"],
-        ].map(([a, b]) => (
-          <div key={b} className="flex flex-col rounded-2xl bg-card p-3"><span className="text-xl font-extrabold">{a}</span><span className="text-[11px] font-bold text-quiet">{b}</span></div>
-        ))}
-      </div>
-      {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
-
-      <span className="text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">Tasks</span>
-      {active.length === 0 && <span className="text-sm font-semibold text-quiet">Nothing here yet. Add one below.</span>}
-      {active.map((t) => (
-        <button key={t.id} type="button" onClick={() => setEditing(t)} className="flex items-center gap-3 rounded-[18px] border-0 bg-card px-3.5 py-2.5 text-left">
-          <Pill level={t.level} colour={group.colour} width={56} />
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="text-[15px] font-extrabold">{t.name}{t.repeatable ? " ↻" : ""}</span>
-            <span className="text-xs font-semibold text-quiet">{LEVELS[t.level]} · {valueText(t, s)} · {FREQ[t.frequency]}</span>
-          </span>
-          <span className="text-[13px] font-bold text-quiet">Edit</span>
-        </button>
-      ))}
-      <TextButton onClick={() => setAdding("blank")}>+ Add a task</TextButton>
-
-      {ideas.length > 0 && (
-        <>
-          <span className="text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">Ideas</span>
-          <div className="flex flex-wrap gap-2">
-            {ideas.map((i) => <Chip key={i.name} onClick={() => setAdding({ name: i.name, level: i.level, frequency: i.frequency })}>{i.name}</Chip>)}
-          </div>
-        </>
-      )}
-
-      {archived.length > 0 && (
-        <>
-          <span className="pt-2 text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">Archived · {archived.length}</span>
-          {archived.map((t) => (
-            <div key={t.id} className="flex items-center gap-3 rounded-[18px] bg-card px-3.5 py-2.5">
-              <Pill level={t.level} colour={group.colour} width={48} />
-              <span className="flex-1 text-sm font-extrabold text-quiet">{t.name}</span>
-              <TextButton onClick={() => run(() => api.updateTask(t.id, { archived: false }))}>Restore</TextButton>
+    <div className="fixed inset-x-0 z-40" style={{ top: area.top, height: area.height }} role="dialog" aria-modal="true" aria-label={group?.name ?? `New ${side} ${word(side)}`}>
+      <div className="fade-in absolute inset-0 bg-ink/35" onClick={onClose} />
+      <div className="ob-sheet-in absolute inset-x-0 bottom-0 mx-auto flex max-w-[480px] flex-col overflow-hidden rounded-t-[30px] bg-white"
+        style={{ top: area.keyboard ? 6 : "max(20px, env(safe-area-inset-top))" }}>
+        <div className="flex-1 overflow-y-auto overscroll-contain" onFocus={revealOnFocus}>
+          <div className="flex flex-col gap-2 px-5 pb-9 pt-4 transition-colors duration-300" style={{ background: bg }}>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-extrabold uppercase tracking-[0.08em] text-ink/60">{group ? `Your ${side} ${word(side)}` : `New ${side} ${word(side)}`}</span>
+              <button type="button" aria-label="Close" onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-full border-0 bg-white/60 text-lg font-extrabold text-ink">×</button>
             </div>
-          ))}
-        </>
-      )}
+            <input value={name} onChange={(e) => setName(e.target.value.slice(0, 40))} onBlur={group ? rename : undefined}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (group) (e.target as HTMLInputElement).blur(); else create(); } }}
+              placeholder={copy.pickExample.replace(/^e\.g\. /, "")} aria-label={side === "personal" ? "Habit" : "Area of the house"} maxLength={40}
+              autoComplete="off" autoCorrect="on" spellCheck autoCapitalize="sentences" enterKeyHint="done"
+              className="w-full border-0 border-b-2 bg-transparent pb-1 text-[30px] font-extrabold tracking-[-0.02em] text-ink outline-none placeholder:text-ink/30"
+              style={{ borderColor: deep }} />
+            {clash && <span className="text-xs font-bold text-ink/70">You already have one with that name</span>}
+            {!group && !clean && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {copy.starters.filter((st) => !others.some((g) => g.name === st)).map((st) => (
+                  <button key={st} type="button" onClick={() => setName(st)} className="rounded-full border-0 bg-white/70 px-3 py-1.5 text-[13px] font-extrabold text-ink">{st}</button>
+                ))}
+              </div>
+            )}
+            {group && (
+              <div className="grid grid-cols-3 gap-2 pt-2">
+                {[
+                  [String(stats?.pops ?? 0), "pops, 30 days"],
+                  [money ? formatCents(stats?.cents ?? 0) : String(stats?.points ?? 0), money ? "earned, 30 days" : "points, 30 days"],
+                  [String(active.length), active.length === 1 ? "task" : "tasks"],
+                ].map(([a, b]) => (
+                  <div key={b} className="flex flex-col rounded-2xl bg-white/60 px-3 py-2"><span className="text-lg font-extrabold">{a}</span><span className="text-[11px] font-bold text-ink/60">{b}</span></div>
+                ))}
+              </div>
+            )}
+          </div>
 
-      <div className="pt-4">
-        <TextButton quiet onClick={() => run(() => api.updateGroup(group.id, { archived: true })).then(onBack)}>Archive this habit</TextButton>
+          <div className="-mt-5 flex flex-col gap-4 rounded-t-[24px] bg-white px-5 pb-6 pt-5">
+            {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
+            {!group ? (
+              <span className="text-sm font-semibold leading-relaxed text-quiet">{copy.pickSub}</span>
+            ) : (
+              <>
+                <span className="flex gap-2 rounded-xl bg-card px-3 py-2.5 text-xs font-semibold leading-relaxed text-quiet">
+                  <span aria-hidden="true" className="font-extrabold text-ink">↻</span>
+                  <span>Tasks stay here, ready to add to any day. For something you'll only do once, use <b className="text-ink">+ One-off</b> on Today instead.</span>
+                </span>
+                {active.length === 0 && <span className="text-sm font-semibold text-quiet">No tasks yet. Add one below.</span>}
+                {active.map((t) => (
+                  <TaskRow key={t.id} task={t} colour={colour} side={side} settings={settings} open={editing === t.id}
+                    groups={groups.filter((g) => g.side === side && !g.archived)}
+                    onToggle={() => setEditing(editing === t.id ? null : t.id)}
+                    onSave={(patch) => run(() => api.updateTask(t.id, patch))} />
+                ))}
+                <TaskComposer copy={copy} habit={{ name: group.name, colour, steps: [] }} taken={(n) => active.some((t) => t.name.toLowerCase() === n.toLowerCase())}
+                  onAdd={(st) => run(() => api.createTask({ side, groupId: group.id, name: st.name, level: st.level, frequency: st.frequency, preferredDay: st.preferredDay }))} />
+                {ideas.length > 0 && (
+                  <aside className="flex flex-col gap-2 rounded-[20px] border-[1.5px] border-dashed border-line px-4 py-3.5">
+                    <span className="text-[13px] font-extrabold">Need some inspiration?</span>
+                    <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                      {ideas.map((b) => (
+                        <li key={b.name} className="flex items-center gap-2 text-[13px] font-semibold text-quiet">
+                          <Pill level={b.level} colour={colour} width={26} />
+                          <span className="italic">“{b.name}”</span>
+                          {side === "personal" && <span className="ml-auto whitespace-nowrap text-[11px] font-bold not-italic text-quiet/80">{DAY_KIND[b.level]}</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  </aside>
+                )}
+                {archived.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    <span className="text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">Archived tasks · {archived.length}</span>
+                    {archived.map((t) => (
+                      <div key={t.id} className="flex items-center gap-3 rounded-2xl bg-card px-3 py-2">
+                        <Pill level={t.level} colour={colour} width={40} />
+                        <span className="flex-1 text-sm font-extrabold text-quiet">{t.name}</span>
+                        <TextButton onClick={() => run(() => api.updateTask(t.id, { archived: false }))}>Restore</TextButton>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+        {!area.keyboard && (
+          <div className="flex flex-col gap-2 border-t border-line bg-white px-5 pt-3" style={{ paddingBottom: "max(14px, env(safe-area-inset-bottom))" }}>
+            {group ? (
+              <>
+                <PrimaryButton onClick={onClose}>Done</PrimaryButton>
+                <TextButton quiet onClick={() => run(() => api.updateGroup(group.id, { archived: true })).then(onClose)}>Archive this {word(side)}</TextButton>
+              </>
+            ) : (
+              <>
+                <PrimaryButton disabled={!clean || clash || busy} onClick={create}>{clean ? `Create ${clean}` : `Name your ${word(side)} first`}</PrimaryButton>
+                <TextButton quiet onClick={onClose}>Cancel</TextButton>
+              </>
+            )}
+          </div>
+        )}
       </div>
+    </div>
+  );
+}
 
-      {editing && <EditTaskSheet task={editing} groups={groups} onClose={() => setEditing(null)} onSaved={() => onChanged()} />}
-      {adding && (
-        <Sheet title="Add a task" onClose={() => setAdding(null)} tall>
-          <NewTaskForm key={adding === "blank" ? "blank" : adding.name} groups={groups} settings={s} busy={false} groupId={group.id} submitLabel={`Add to ${group.name}`}
-            initial={adding === "blank" ? undefined : adding}
-            onCreate={async () => { setAdding(null); onChanged(); }} />
-        </Sheet>
+/** A task in the pop-up. Tap to open its settings; each change saves straight away */
+function TaskRow({ task, colour, side, settings, open, groups, onToggle, onSave }: {
+  task: Task; colour: Group["colour"]; side: Side; settings: Settings; open: boolean; groups: Group[];
+  onToggle: () => void; onSave: (patch: Partial<Task>) => Promise<void>;
+}) {
+  const [name, setName] = useState(task.name);
+  const [price, setPrice] = useState(task.priceCents === null ? "" : (task.priceCents / 100).toFixed(2));
+  useEffect(() => { setName(task.name); setPrice(task.priceCents === null ? "" : (task.priceCents / 100).toFixed(2)); }, [task.name, task.priceCents]);
+  const money = side === "household" && paysMoney(settings);
+  const savePrice = () => {
+    const raw = price.replace(/[^0-9.]/g, "");
+    const cents = raw ? Math.round(parseFloat(raw) * 100) : null;
+    if (cents === task.priceCents || (cents !== null && !Number.isFinite(cents))) return;
+    onSave({ priceCents: cents });
+  };
+  return (
+    <div className={`flex flex-col gap-3 rounded-2xl bg-card p-3 ${open ? "ring-[1.5px] ring-ink" : ""}`}>
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex items-center gap-2.5 border-0 bg-transparent p-0 text-left text-ink">
+        <Pill level={task.level} colour={colour} width={52} />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-[15px] font-extrabold">{task.name}{task.repeatable ? " ↻" : ""}</span>
+          <span className="text-xs font-semibold text-quiet">
+            {LEVELS[task.level]} · {valueText(task, settings)} · {FREQ_LABEL[task.frequency]}{task.preferredDay !== null ? ` · ${DAYS[task.preferredDay]}` : ""}
+          </span>
+        </span>
+        <span className="text-xs font-extrabold text-quiet">{open ? "Close" : "Edit"}</span>
+      </button>
+      {open && (
+        <div className="flex flex-col gap-3">
+          <input value={name} onChange={(e) => setName(e.target.value)} onBlur={() => { const n = tidy(name, 80); if (n && n !== task.name) onSave({ name: n }); else setName(task.name); }}
+            aria-label="Task" maxLength={80} autoComplete="off" autoCorrect="on"
+            className="rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-base font-extrabold text-ink outline-none focus:border-ink" />
+          <span className="text-[13px] font-extrabold">How hard is it?{side === "household" ? " Harder jobs earn more." : " Easy for rough days, harder for your best."}</span>
+          <LevelPicker value={task.level} onChange={(l: Level) => onSave({ level: l })} colour={colour} />
+          <span className="text-[13px] font-extrabold">How often?</span>
+          <FrequencyPicker value={task.frequency} day={task.preferredDay}
+            onChange={(f) => onSave({ frequency: f, preferredDay: f === "daily" || f === "adhoc" ? null : task.preferredDay })}
+            onDay={(d) => onSave({ preferredDay: d })} />
+          {groups.length > 1 && (
+            <>
+              <span className="text-[13px] font-extrabold">Move to</span>
+              <div className="flex flex-wrap gap-1.5">{groups.map((g) => <Chip key={g.id} small on={g.id === task.groupId} colour={g.colour} onClick={() => g.id !== task.groupId && onSave({ groupId: g.id })}>{g.name}</Chip>)}</div>
+            </>
+          )}
+          {money && (
+            <label className="flex items-center justify-between gap-3 rounded-xl bg-white px-3 py-2.5">
+              <span className="flex flex-col"><span className="text-[13px] font-extrabold">Its own price</span>
+                <span className="text-xs font-medium text-quiet">Leave blank to use the {LEVELS[task.level]} price ({formatCents(settings.pricesCents[task.level])})</span></span>
+              <span className="flex items-center gap-1 font-extrabold">$
+                <input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} onBlur={savePrice} placeholder={(settings.pricesCents[task.level] / 100).toFixed(2)}
+                  aria-label="Its own price in dollars" className="w-20 rounded-xl border-[1.5px] border-line bg-white px-2 py-1.5 text-right text-base font-extrabold text-ink outline-none focus:border-ink" />
+              </span>
+            </label>
+          )}
+          <label className="flex items-center justify-between gap-3 rounded-xl bg-white px-3 py-2.5">
+            <span className="flex flex-col"><span className="text-[13px] font-extrabold">More than once a day</span>
+              <span className="text-xs font-medium text-quiet">Pops straight back up after you pop it</span></span>
+            <input type="checkbox" checked={task.repeatable} onChange={(e) => onSave({ repeatable: e.target.checked })} className="h-6 w-6 accent-[#1E1B2E]" />
+          </label>
+          <div className="flex items-center justify-between">
+            <TextButton quiet onClick={() => onSave({ archived: true })}>Archive task</TextButton>
+            <button type="button" onClick={onToggle} className="rounded-full border-0 bg-ink px-4 py-2 text-[13px] font-extrabold text-white">Done</button>
+          </div>
+          <span className="text-xs font-semibold text-quiet">Changes count from your next pop. Past pops keep what they earned.</span>
+        </div>
       )}
-      {nav}
-    </main>
+    </div>
   );
 }
