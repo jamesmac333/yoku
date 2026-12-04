@@ -24,6 +24,11 @@
   --color-pets: #f6cfe4;       --color-pets-deep: #eaa0c8;
   --color-goal: #e4dafa;       --color-goal-deep: #bfa9ee;
 
+  /* Section theme: Today and Library stay white; Bank and You tint (see below) */
+  --color-page: #ffffff;
+  --color-hero: #f6f5fa;
+  --color-accent: #ffa982;
+
   --radius-card: 22px;
   --radius-pack: 26px;
 }
@@ -33,10 +38,19 @@ body {
   margin: 0;
   font-family: var(--font-sans);
   color: var(--color-ink);
-  background: #ffffff;
+  background: var(--color-page);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
+
+/* Section colours. Bank is honey yellow, You is lavender: a tinted page, white cards, and a bold hero block */
+html[data-section="bank"] { --color-page: #fff6e2; --color-hero: #ffdb94; --color-accent: #e3a52e; }
+html[data-section="you"] { --color-page: #f2eefc; --color-hero: #e4dafa; --color-accent: #9c82e6; }
+html[data-section="bank"] main, html[data-section="you"] main { --color-card: #ffffff; --color-chip: var(--color-page); }
+html[data-section="bank"] main { --color-quiet: #6e6046; }
+html[data-section="you"] main { --color-quiet: #625a7d; }
+/* Pop-ups keep the neutral look whatever section opened them */
+[role="dialog"] { --color-card: #f6f5fa; --color-chip: #f3f2f7; --color-quiet: #5f5a73; }
 
 /* Silver foil: only ever used on the Today pack and the app icon */
 .bp-foil {
