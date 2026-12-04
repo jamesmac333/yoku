@@ -4,17 +4,12 @@ import { Pocket, Popped } from "../today/Pack.tsx";
 import { COLOUR, Pill } from "./Pill.tsx";
 
 // How Yoku works, as a short story on the first screen of setup, drawn with the app's own pills and pockets.
-// Three ways to animate it while we choose: "pinned" (the picture stays while the steps scroll past),
-// "scrub" (everything follows your finger), and "spring" (each step bounces in and plays once).
-
-export type StoryStyle = "pinned" | "scrub" | "spring";
+// Each step's picture follows your scrolling: scroll down and it plays, scroll back up and it rewinds.
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 /** Progress through part of a step: 0 before `a`, 1 after `b` */
 const sub = (p: number, a: number, b: number) => clamp((p - a) / (b - a));
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
-/** Overshoots a little, then settles: the springy feel */
-const easeBack = (t: number) => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
 const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 const STEPS = [
@@ -147,7 +142,7 @@ function useOnScroll(read: () => void) {
   }, [read]);
 }
 
-// ---------- B: scroll-driven. Each step's progress follows its position on screen
+// ---------- Each step's progress follows its position on screen
 
 function ScrubStep({ i }: { i: number }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -170,74 +165,10 @@ function ScrubStep({ i }: { i: number }) {
   );
 }
 
-// ---------- C: springy. Each step plays once, with a bounce, when it comes into view
-
-function SpringStep({ i }: { i: number }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [p, setP] = useState(reduced() ? 1 : 0);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || reduced()) return;
-    let raf = 0;
-    const io = new IntersectionObserver(([e]) => {
-      if (!e.isIntersecting) return;
-      io.disconnect();
-      const t0 = performance.now(), dur = i === 3 ? 2600 : 1500;
-      const tick = (now: number) => { const t = clamp((now - t0) / dur); setP(t); if (t < 1) raf = requestAnimationFrame(tick); };
-      raf = requestAnimationFrame(tick);
-    }, { threshold: 0.45 });
-    io.observe(el);
-    return () => { io.disconnect(); cancelAnimationFrame(raf); };
-  }, [i]);
-  const head = easeBack(sub(p, 0, 0.3));
-  return (
-    <div ref={ref} className="flex flex-col gap-3.5">
-      <div className="flex items-start gap-3" style={{ opacity: clamp(head), transform: `translateX(${(1 - head) * -30}px)` }}>
-        <Num i={i} style={{ transform: `scale(${head}) rotate(${(1 - head) * -90}deg)` }} />
-        <p className="m-0 pt-1 text-[17px] font-extrabold leading-snug">{STEPS[i].text}</p>
-      </div>
-      <Card><Scene step={i} p={sub(p, 0.1, 1)} ease={easeBack} /></Card>
-    </div>
-  );
-}
-
-// ---------- A: pinned. The picture stays on screen while you scroll, and changes with each step
-
-function Pinned() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState(reduced() ? 3.999 : 0);
-  const [read] = useState(() => () => {
-    const el = ref.current; if (!el) return;
-    const r = el.getBoundingClientRect(), vh = window.innerHeight;
-    // How far through the four steps, from 0 to just under 4
-    setPos(Math.min(3.999, Math.max(0, ((vh * 0.15 - r.top) / (r.height - vh * 0.75)) * 4)));
-  });
-  useOnScroll(read);
-  const step = Math.floor(pos);
-  const local = clamp((pos - step) * 1.35);
-  return (
-    <div ref={ref} className="relative" style={{ height: reduced() ? "auto" : "260vh" }}>
-      <div className="sticky flex flex-col gap-4" style={{ top: 72 }}>
-        <div className="flex justify-center gap-1.5" aria-hidden="true">
-          {STEPS.map((s, i) => <span key={i} className="h-1.5 rounded-full transition-all duration-300" style={{ width: i === step ? 22 : 6, background: i <= step ? s.colour : "rgba(30,27,46,.15)" }} />)}
-        </div>
-        <div key={step} className="fade-in flex items-start gap-3">
-          <Num i={step} />
-          <p className="m-0 pt-1 text-[17px] font-extrabold leading-snug">{STEPS[step].text}</p>
-        </div>
-        <Card><div key={step} className="fade-in flex w-full justify-center"><Scene step={step} p={local} ease={easeOut} /></div></Card>
-        <span className="text-center text-xs font-bold text-quiet">{step < 3 ? "Keep scrolling" : "Now let's set yours up"}</span>
-      </div>
-    </div>
-  );
-}
-
-export function WelcomeStory({ style = "pinned" }: { style?: StoryStyle }) {
-  if (style === "pinned") return <div aria-label="How Yoku works"><Pinned /></div>;
-  const Step = style === "scrub" ? ScrubStep : SpringStep;
+export function WelcomeStory() {
   return (
     <div className="flex flex-col gap-7" aria-label="How Yoku works">
-      {STEPS.map((_, i) => <Step key={i} i={i} />)}
+      {STEPS.map((_, i) => <ScrubStep key={i} i={i} />)}
     </div>
   );
 }
