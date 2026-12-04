@@ -4,6 +4,7 @@ import { test } from "node:test";
 import express from "express";
 import { createApi } from "../server/api.ts";
 import { MemoryStore } from "../server/store.ts";
+import { likelyEarnings, pricesForGoal, suggestedGoal } from "../src/shared/rules.ts";
 import { CHORE_BANK, colourFor, ideasFor, matchTheme, PERSONAL_BANK, STARTER_HABITS } from "../src/shared/bank.ts";
 
 test("the task bank matches the sheet", () => {
@@ -63,13 +64,18 @@ test("setup saves themes, steps, chores and money in one go, once", async () => 
         { category: "Cleaning", colour: "cleaning", name: "Clean the bathroom", level: 2, frequency: "weekly", preferredDay: 0 },
         { category: "Garden", colour: "garden", name: "Mow the lawns", level: 2, frequency: "weekly", preferredDay: 6 },
       ],
-      money: { payFrequency: "fortnightly", nextPayday: "2026-12-17", payCapCents: 10000, goalBonusCents: 100, pricesCents: [150, 300, 450, 750] },
+      money: { payFrequency: "fortnightly", nextPayday: "2026-12-17", payCapCents: 10000, earnGoalCents: 6000, goalBonusCents: 100, pricesCents: [150, 300, 450, 750] },
     };
     const ok = await call("POST", "/onboarding", payload);
     assert.equal(ok.status, 200, JSON.stringify(ok.body));
     assert.equal(ok.body.onboarded, true);
     assert.equal(ok.body.nextPayday, "2026-12-17");
     assert.equal(ok.body.periodStart, "2026-12-03"); // the first period starts today and gets the full cap
+    assert.equal(ok.body.earnGoalCents, 6000);
+    // the goal can be changed or cleared later, but not set to nonsense
+    assert.equal((await call("PUT", "/settings", { earnGoalCents: 4000 })).body.earnGoalCents, 4000);
+    assert.equal((await call("PUT", "/settings", { earnGoalCents: -5 })).status, 400);
+    assert.equal((await call("PUT", "/settings", { earnGoalCents: null })).body.earnGoalCents, null);
 
     const groups = (await call("GET", "/groups")).body;
     assert.deepEqual(groups.map((g: { name: string }) => g.name).sort(), ["Cleaning", "Garden", "Rock climbing"]);
@@ -81,4 +87,19 @@ test("setup saves themes, steps, chores and money in one go, once", async () => 
   } finally {
     server.close();
   }
+});
+
+test("prices worked out from an earnings goal earn about that goal", () => {
+  const tasks = [
+    { level: 1 as const, frequency: "weekly" as const }, { level: 0 as const, frequency: "daily" as const }, { level: 2 as const, frequency: "weekly" as const },
+  ];
+  for (const f of ["weekly", "fortnightly", "monthly"] as const) {
+    const prices = pricesForGoal(tasks, 5000, f);
+    assert.ok(prices[0] < prices[1] && prices[1] < prices[2] && prices[2] < prices[3]);
+    assert.ok(Math.abs(likelyEarnings(tasks, prices, f) - 5000) <= 500, f); // within $5 after rounding to 50c
+  }
+  assert.deepEqual(pricesForGoal([], 5000, "fortnightly"), [150, 300, 450, 750]); // nothing to go on yet
+  assert.equal(likelyEarnings([], [150, 300, 450, 750], "weekly"), 0);
+  assert.equal(likelyEarnings([{ level: 0, frequency: "weekly", priceCents: 1000 }], [150, 300, 450, 750], "weekly"), 1000); // a task's own price wins
+  assert.equal(suggestedGoal(10000), 6700);
 });

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { CATEGORY_COLOUR, CHORE_BANK, CHORE_CATEGORIES, colourFor, ideasFor, STARTER_HABITS, type BankTask } from "../../shared/bank.ts";
 import { LEVELS, type ChoreRewards, type ColourKey, type Frequency, type Level, type PayFrequency, type Weekday } from "../../shared/model.ts";
-import { addDays, appDate, LEVEL_WEIGHT, TIMES_PER_WEEK, WEEKS_PER_PERIOD } from "../../shared/rules.ts";
+import { addDays, appDate, likelyEarnings, pricesForGoal } from "../../shared/rules.ts";
+import { PriceReveal } from "../components/PriceReveal.tsx";
 import { api, type StepInput } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
 import { Card, Chip, Dot, FIELD, Heading, PrimaryButton, TextButton } from "../components/ui.tsx";
@@ -14,16 +15,6 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const dollars = (cents: number) => "$" + (cents / 100).toFixed(2).replace(/\.00$/, "");
 // The daily-goal bonus starts at $1; it and exact prices can be changed later in Settings
 const DEFAULT_BONUS = 100;
-// Prices when there's nothing to base them on yet
-const START_PRICES: [number, number, number, number] = [150, 300, 450, 750];
-const round50 = (c: number) => Math.max(50, Math.round(c / 50) * 50);
-
-/** Prices that earn about the goal each pay period if every picked task is done as often as planned */
-function pricesForGoal(chores: Pick<StepInput, "level" | "frequency">[], goalCents: number, payFrequency: PayFrequency): [number, number, number, number] {
-  const units = chores.reduce((sum, c) => sum + LEVEL_WEIGHT[c.level] * TIMES_PER_WEEK[c.frequency] * WEEKS_PER_PERIOD[payFrequency], 0);
-  if (!units || goalCents <= 0) return START_PRICES;
-  return ([0, 1, 2, 3] as Level[]).map((l) => round50((goalCents / units) * LEVEL_WEIGHT[l])) as [number, number, number, number];
-}
 const toCents = (v: string) => Math.round(parseFloat(v.replace(/[^0-9.]/g, "") || "0") * 100);
 
 export function Onboarding({ name, timeZone, onDone }: { name: string; timeZone: string; onDone: () => void }) {
@@ -107,7 +98,7 @@ export function Onboarding({ name, timeZone, onDone }: { name: string; timeZone:
         choreRewards: rewards,
         themes: personal ? personalHabits : [],
         chores: household ? chores : [],
-        money: household && rewards === "money" ? { payFrequency, nextPayday, payCapCents: capCents, goalBonusCents: DEFAULT_BONUS, pricesCents: prices } : {},
+        money: household && rewards === "money" ? { payFrequency, nextPayday, payCapCents: capCents, earnGoalCents: goalCents, goalBonusCents: DEFAULT_BONUS, pricesCents: prices } : {},
       });
       onDone();
     } catch (e) {
@@ -620,54 +611,9 @@ function Payday(p: {
           </span>
         </label>
       </div>
-      {p.revealed && <PriceReveal prices={p.prices} chores={p.chores} payFrequency={p.payFrequency} cap={toCents(p.cap)} period={period} />}
+      {p.revealed && <PriceReveal prices={p.prices} likelyCents={likelyEarnings(p.chores, p.prices, p.payFrequency)} capCents={toCents(p.cap)} payFrequency={p.payFrequency} />}
+      {p.revealed && <span className="-mt-2 text-xs font-semibold text-quiet">You can fine-tune any price, your goal and your cap in Settings.</span>}
     </>
   );
 }
 
-const reduceMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-
-/** A dollar amount that counts up from $0 after a delay */
-function CountUp({ cents, delay }: { cents: number; delay: number }) {
-  const [shown, setShown] = useState(reduceMotion() ? cents : 0);
-  useEffect(() => {
-    if (reduceMotion()) return setShown(cents);
-    let raf = 0;
-    const start = performance.now() + delay, dur = 650;
-    const tick = (t: number) => {
-      const k = Math.min(1, Math.max(0, (t - start) / dur));
-      setShown(Math.round((cents * (1 - Math.pow(1 - k, 3))) / 10) * 10);
-      if (k < 1) raf = requestAnimationFrame(tick);
-      else setShown(cents);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [cents, delay]);
-  return <>{dollars(shown)}</>;
-}
-
-/** The big reveal: each difficulty's pill drops in and its price counts up */
-function PriceReveal({ prices, chores, payFrequency, cap, period }: { prices: number[]; chores: ChoreItem[]; payFrequency: PayFrequency; cap: number; period: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { ref.current?.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "center" }); }, []);
-  const weeks = WEEKS_PER_PERIOD[payFrequency];
-  const likely = Math.round(chores.reduce((sum, c) => sum + prices[c.level] * TIMES_PER_WEEK[c.frequency] * weeks, 0) / 50) * 50;
-  return (
-    <div ref={ref} className="price-reveal flex flex-col gap-3.5 rounded-[22px] p-[18px]" style={{ background: SIDE.household.tint }} aria-live="polite">
-      <h2 className="m-0 text-lg font-extrabold">Here's what each task is worth</h2>
-      <div className="grid grid-cols-4 gap-2">
-        {LEVELS.map((n, i) => (
-          <div key={n} className="price-tile flex flex-col items-center gap-1 rounded-2xl bg-white px-1 pb-3 pt-4" style={{ animationDelay: `${150 + i * 160}ms` }}>
-            <span className="price-pill" style={{ animationDelay: `${150 + i * 160}ms` }}><Pill level={i as Level} colour="cooking" width={56} /></span>
-            <span className="text-xs font-extrabold">{n}</span>
-            <span className="text-[19px] font-extrabold tracking-tight"><CountUp cents={prices[i]} delay={350 + i * 160} /></span>
-          </div>
-        ))}
-      </div>
-      <span className="price-note text-[13px] font-semibold leading-relaxed text-ink/70">
-        Do what you've picked and you'll earn about <b className="text-ink">{dollars(Math.min(likely, cap))}</b> a {period}. Extra tasks and big weeks
-        top out at your {dollars(cap)} cap. You can fine-tune any price in Settings.
-      </span>
-    </div>
-  );
-}

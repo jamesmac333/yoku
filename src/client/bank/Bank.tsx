@@ -65,6 +65,7 @@ export function Bank({ me, nav, onOpenPayday, onSettingsChanged }: { me: Me; nav
               {bank.choresThisPeriod === 0 ? "Pop a household task and it'll land here" : `${bank.choresThisPeriod} household task${bank.choresThisPeriod === 1 ? "" : "s"} popped`}
               {bank.goalDaysThisPeriod > 0 ? ` · ${bank.goalDaysThisPeriod} daily goal${bank.goalDaysThisPeriod === 1 ? "" : "s"} reached` : ""}
             </span>
+            {s.earnGoalCents ? <EarnGoal earned={bank.earnedThisPeriodCents} goal={s.earnGoalCents} cap={s.payCapCents} /> : null}
           </section>
           <div className="grid grid-cols-2 gap-2.5">
             <div className="flex flex-col gap-0.5 rounded-[20px] bg-card p-4"><span className="text-xs font-bold text-quiet">Next payday</span><span className="text-[22px] font-extrabold">{bank.nextPayday ? shortDate(bank.nextPayday) : "Not set"}</span></div>
@@ -132,5 +133,22 @@ function TurnOnChores({ me, onDone }: { me: Me; onDone: () => void }) {
       <PrimaryButton onClick={turnOn}>Turn on household habits</PrimaryButton>
       <span className="text-center text-xs font-semibold text-quiet">Then add household tasks in the Library.</span>
     </section>
+  );
+}
+
+/** Progress toward this period's earnings goal */
+function EarnGoal({ earned, goal, cap }: { earned: number; goal: number; cap: number }) {
+  const done = earned >= goal;
+  const pct = Math.min(100, Math.round((earned / goal) * 100));
+  return (
+    <div className="mt-2.5 flex flex-col gap-2" aria-label="Earnings goal">
+      <div className="h-3 overflow-hidden rounded-full bg-white" role="progressbar" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={Math.min(earned, goal)}>
+        <div className="h-full rounded-full transition-[width] duration-700 ease-out" style={{ width: `${Math.max(pct, earned > 0 ? 4 : 0)}%`, background: done ? "#FFBC52" : "#FFA982" }} />
+      </div>
+      <span className="flex items-baseline justify-between gap-2 text-[13px] font-bold">
+        {done ? <span>Goal reached. Nice work</span> : <span>{formatCents(earned)} of your {formatCents(goal)} goal</span>}
+        <span className="text-xs font-semibold text-quiet">{earned >= cap ? "Cap reached" : `Cap ${formatCents(cap)}`}</span>
+      </span>
+    </div>
   );
 }

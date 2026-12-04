@@ -74,6 +74,10 @@ export function settingsPatch(body: unknown): Partial<Settings> {
         if (!isCents(v)) throw new BadInput("Pay cap isn't valid.");
         out.payCapCents = v as number;
         break;
+      case "earnGoalCents":
+        if (v !== null && !isCents(v)) throw new BadInput("Earnings goal isn't valid.");
+        out.earnGoalCents = v as number | null;
+        break;
       case "goalPoints":
         if (v !== null && (!Number.isInteger(v) || (v as number) < 5 || (v as number) > 2000)) throw new BadInput("Daily goal isn't valid.");
         out.goalPoints = v as number | null;
@@ -112,7 +116,7 @@ export function onboarding(body: unknown) {
   if (chores.length > 150) throw new BadInput("That's a lot of household tasks. Start with up to 150.");
   const money = settingsPatch(isObject(body.money) ? body.money : {});
   for (const k of Object.keys(money)) {
-    if (!["payFrequency", "nextPayday", "payCapCents", "goalBonusCents", "pricesCents"].includes(k)) throw new BadInput(`Unexpected setting: ${k}`);
+    if (!["payFrequency", "nextPayday", "payCapCents", "earnGoalCents", "goalBonusCents", "pricesCents"].includes(k)) throw new BadInput(`Unexpected setting: ${k}`);
   }
   const choreRewards: "money" | "points" = body.choreRewards === "points" ? "points" : "money";
   if (householdOn && choreRewards === "money" && !money.nextPayday) throw new BadInput("Pick your next payday.");

@@ -548,7 +548,7 @@ export interface OnboardingInput {
   choreRewards: import("../src/shared/model.ts").ChoreRewards;
   themes: { name: string; colour: import("../src/shared/model.ts").ColourKey; steps: TaskInput[] }[];
   chores: (TaskInput & { category: string; colour: import("../src/shared/model.ts").ColourKey })[];
-  money: Partial<Pick<Settings, "payFrequency" | "nextPayday" | "payCapCents" | "goalBonusCents" | "pricesCents">>;
+  money: Partial<Pick<Settings, "payFrequency" | "nextPayday" | "payCapCents" | "earnGoalCents" | "goalBonusCents" | "pricesCents">>;
 }
 export interface TaskInput {
   name: string;

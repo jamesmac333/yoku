@@ -120,6 +120,8 @@ export interface Settings {
   /** First day of the current pay period; set by the server */
   periodStart: string | null;
   payCapCents: number;
+  /** What you'd like to earn from household habits each pay period; prices are worked out from it. null until set */
+  earnGoalCents: number | null;
   goalEnabled: boolean;
   goalPoints: number | null; // null until calibrated after 14 days
   goalBonusCents: number;
@@ -141,6 +143,7 @@ export const DEFAULT_SETTINGS: Settings = {
   nextPayday: null,
   periodStart: null,
   payCapCents: 10000,
+  earnGoalCents: null,
   goalEnabled: true,
   goalPoints: null,
   goalBonusCents: 100,
