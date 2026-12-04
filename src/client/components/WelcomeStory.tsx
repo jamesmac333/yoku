@@ -13,10 +13,10 @@ const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 const STEPS = [
-  { colour: "#7B68D9", text: "Pick a few healthy habits you want to start or keep track of." },
-  { colour: "#3FA9BD", text: "Break each one into small tasks you can repeat daily, weekly or monthly. Keep some easy for rough days, and some bigger for good ones." },
-  { colour: "#E0A126", text: "Each morning, say how you're feeling. Yoku suggests tasks to match, and you set a goal for what you can manage." },
-  { colour: "#E98A57", text: "Pop each task as you do it. Earn points, or pocket money for jobs at home that adds up to payday." },
+  { colour: "#7B68D9", text: "Pick a few healthy habits.", sub: "Ones you want to start, or keep track of." },
+  { colour: "#3FA9BD", text: "Break each one into small tasks you can repeat daily, weekly or monthly.", sub: "Keep some easy for rough days, and some bigger for good ones." },
+  { colour: "#E0A126", text: "Each morning, say how you're feeling.", sub: "Yoku suggests tasks to match, and you set a goal for what you can manage." },
+  { colour: "#E98A57", text: "Pop each task as you do it.", sub: "Earn points, or pocket money for jobs at home that adds up to payday." },
 ];
 
 const tag = (name: string, colour: ColourKey) => (
@@ -52,7 +52,7 @@ function Scene({ step, p, ease }: { step: number; p: number; ease: Ease }) {
           const t = e(0.2 + i * 0.17, 0.55 + i * 0.17);
           return (
             <span key={name} className="flex items-center gap-2.5 rounded-2xl bg-white px-3 py-2"
-              style={{ opacity: clamp(t * 1.5), transform: `translate(${(1 - t) * -40}px, ${(1 - t) * -46 * (i + 1)}px) scale(${0.7 + t * 0.3})` }}>
+              style={{ opacity: clamp(t * 1.4), transform: `translateX(${(1 - t) * 56}px)` }}>
               <Pill level={l} colour="fitness" width={44} />
               <span className="flex flex-1 flex-col"><span className="text-[13px] font-extrabold">{name}</span><span className="text-[11px] font-bold text-quiet">{hard}{l === 0 ? " · for rough days" : l === 2 ? " · for good days" : ""}</span></span>
               <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-extrabold text-quiet">{f}</span>
@@ -85,7 +85,7 @@ function Scene({ step, p, ease }: { step: number; p: number; ease: Ease }) {
         <div className="-mt-1 flex h-12 items-end gap-2">
           {pills.map(([l, c], i) => {
             const t = e(0.5 + i * 0.12, 0.8 + i * 0.12);
-            return <span key={i} style={{ opacity: clamp(t * 2), transform: `translateY(${(1 - t) * -90}px) rotate(${(1 - t) * (i - 1) * 40}deg)` }}><Pill level={l} colour={c} width={l ? 76 : 52} /></span>;
+            return <span key={i} style={{ opacity: clamp(t * 1.6), transform: `translateY(${(1 - t) * -28}px) rotate(${(1 - t) * (i - 1) * 25}deg)` }}><Pill level={l} colour={c} width={l ? 76 : 52} /></span>;
           })}
         </div>
       </div>
@@ -163,7 +163,10 @@ function ScrubStep({ i }: { i: number }) {
     <div ref={ref} className="flex flex-col gap-3.5">
       <div className="flex items-start gap-3" style={{ opacity: head, transform: `translateY(${(1 - head) * 16}px)` }}>
         <Num i={i} style={{ transform: `scale(${0.6 + head * 0.4})` }} />
-        <p className="m-0 pt-1 text-[17px] font-extrabold leading-snug">{STEPS[i].text}</p>
+        <span className="flex flex-col gap-1 pt-1">
+          <span className="text-[17px] font-extrabold leading-snug">{STEPS[i].text}</span>
+          <span className="text-sm font-semibold leading-snug text-quiet">{STEPS[i].sub}</span>
+        </span>
       </div>
       <Card><Scene step={i} p={sub(p, 0.1, 1)} ease={easeOut} /></Card>
     </div>
