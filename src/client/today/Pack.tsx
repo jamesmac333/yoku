@@ -17,7 +17,7 @@ const edges = (top: boolean, right: boolean, bottom: boolean, left: boolean): Re
   borderTop: top ? EDGE : "none", borderRight: right ? EDGE : "none", borderBottom: bottom ? EDGE : "none", borderLeft: left ? EDGE : "none",
 });
 
-/** A clear plastic dome over the pill: plain silver inside (no foil texture), with a sheen on the top left, a glint on the plastic between pill and rim, and a small solid shadow under the pill */
+/** A clear plastic dome over the pill: smooth silver inside, with the foil's shine but not its texture, with a sheen on the top left, a glint on the plastic between pill and rim, and a small solid shadow under the pill */
 const DOME: Record<Level, { outline: ReactNode; glint: string }> = {
   0: { outline: <circle cx="60" cy="36" r="30" />, glint: "M36.8 29.8 A24 24 0 0 1 51.8 13.4" },
   1: { outline: <rect x="16" y="10" width="88" height="52" rx="26" />, glint: "M20 34 A22 22 0 0 1 42 14 L58 14" },
@@ -36,12 +36,18 @@ function Pocket({ level, colour }: { level: Level; colour: ColourKey | "goal" })
   return (
     <svg width="96" height="58" viewBox="0 0 120 72" overflow="visible" aria-hidden="true" className="pocket">
       <defs>
+        {/* The foil's diagonal shine, smooth (no crosshatch), seen through the dome */}
+        <linearGradient id="dome-foil" x1="0" y1="0" x2="1" y2="1" gradientTransform="rotate(-15 0.5 0.5)">
+          <stop offset="0" stopColor="#ECEEF2" /><stop offset="0.2" stopColor="#C8CCD4" /><stop offset="0.36" stopColor="#B7BBC5" />
+          <stop offset="0.52" stopColor="#EEF0F4" /><stop offset="0.66" stopColor="#CACED6" /><stop offset="0.84" stopColor="#B9BDC7" />
+          <stop offset="1" stopColor="#E4E6EB" />
+        </linearGradient>
         <radialGradient id="dome-sheen" cx="0.32" cy="0.25" r="0.85">
           <stop offset="0" stopColor="#FFFFFF" stopOpacity="0.5" /><stop offset="0.5" stopColor="#FFFFFF" stopOpacity="0.12" />
           <stop offset="0.8" stopColor="#FFFFFF" stopOpacity="0.04" /><stop offset="1" stopColor="#4E5264" stopOpacity="0.22" />
         </radialGradient>
       </defs>
-      <g fill="#D3D6DE" stroke="#9A9DAA" strokeWidth="1.5">{d.outline}</g>
+      <g fill="url(#dome-foil)" stroke="#9A9DAA" strokeWidth="1.5">{d.outline}</g>
       <g transform="translate(1.5 2.5)" fill="#4E5264" opacity="0.3">{PILL_SHADOW[level]}</g>
       <PillShape level={level} colour={colour} />
       <g fill="url(#dome-sheen)" stroke="none">{d.outline}</g>
