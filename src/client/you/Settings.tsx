@@ -166,6 +166,10 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
           <Row label="Earnings goal" sub={s.earnGoalCents === null ? `Not set yet. ${formatCents(goal)} is a good start` : s.earnGoalCents > s.payCapCents ? "Higher than your cap, so you'd never reach it" : `What you'd like to earn each ${period}`}>
             <Money key={`goal-${goal}`} label="Earnings goal" cents={goal} onSave={(c) => save({ earnGoalCents: c })} />
           </Row>
+          <Row label="Re-balance prices automatically"
+            sub={s.autoPrices ? "When you add or change household tasks, prices shift to keep you near your goal" : "Off, because you set a price by hand"}>
+            <Switch label="Re-balance prices automatically" on={s.autoPrices} onChange={(v) => save(v ? { autoPrices: true, earnGoalCents: goal } : { autoPrices: false })} />
+          </Row>
           <Row label="Pay cap" sub={`The most you'll ever pay yourself each ${period}`}>
             <Money label="Pay cap" cents={s.payCapCents} onSave={(c) => save({ payCapCents: c })} />
           </Row>
@@ -229,7 +233,7 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
           <div className="flex flex-col gap-4">
             <PriceReveal prices={recalc.prices} likelyCents={likelyEarnings(chores, recalc.prices, s.payFrequency)} capCents={s.payCapCents} payFrequency={s.payFrequency} scroll={false} />
             <span className="text-xs font-semibold leading-relaxed text-quiet">Worked out from your {formatCents(recalc.goal)} goal and your household tasks. Tasks with their own price keep it.</span>
-            <PrimaryButton onClick={() => { save({ pricesCents: recalc.prices, earnGoalCents: recalc.goal }); setRecalc(null); }}>Use these prices</PrimaryButton>
+            <PrimaryButton onClick={() => { save({ pricesCents: recalc.prices, earnGoalCents: recalc.goal, autoPrices: true }); setRecalc(null); }}>Use these prices</PrimaryButton>
             <TextButton quiet onClick={() => setRecalc(null)}>Keep mine</TextButton>
           </div>
         </Sheet>

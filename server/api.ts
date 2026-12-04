@@ -191,6 +191,7 @@ export function createApi(o: ApiOptions) {
       archived: false, priceCents: null, memberId: uid, lastDone: null, createdAt: now(), updatedAt: now(),
     };
     await o.store.set(`${tasksCol(uid)}/${t.id}`, t);
+    if (t.side === "household") await yoku(req).reprice();
     res.status(201).json(t);
   }));
 
@@ -217,6 +218,9 @@ export function createApi(o: ApiOptions) {
       next.priceCents = b.priceCents;
     }
     await o.store.set(docPath, next);
+    // A new household job, or one that's harder, more frequent or gone, moves what each level pays
+    const pricing = ["level", "frequency", "archived", "groupId", "priceCents"].some((k) => k in b);
+    if (pricing && (t.side === "household" || next.side === "household")) await yoku(req).reprice();
     await yoku(req).syncTaskInPack(next);
     res.json(next);
   }));
@@ -231,6 +235,7 @@ export function createApi(o: ApiOptions) {
     if ("colour" in b) next.colour = v.colour(b.colour);
     if ("archived" in b) next.archived = b.archived === true;
     await o.store.set(docPath, next);
+    if (next.side === "household" && next.archived !== g.archived) await yoku(req).reprice();
     res.json(next);
   }));
 

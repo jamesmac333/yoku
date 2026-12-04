@@ -74,6 +74,10 @@ export function settingsPatch(body: unknown): Partial<Settings> {
         if (!isCents(v)) throw new BadInput("Pay cap isn't valid.");
         out.payCapCents = v as number;
         break;
+      case "autoPrices":
+        if (typeof v !== "boolean") throw new BadInput("Auto prices must be on or off.");
+        out.autoPrices = v;
+        break;
       case "earnGoalCents":
         if (v !== null && !isCents(v)) throw new BadInput("Earnings goal isn't valid.");
         out.earnGoalCents = v as number | null;

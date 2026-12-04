@@ -3,7 +3,7 @@ import {
   DEFAULT_SETTINGS, type BankView, type Completion, type DayPack, type Level, type PackItem, type PayPeriod,
   type PopResult, type Recommendation, type Settings, type Task, type TodayView, type User,
 } from "../src/shared/model.ts";
-import { addDays, appDate, calibrateGoal, daysBetween, dueScore, goalReview, isDue, nextPaydayAfter, paysMoney, payout, recommendRank, rewardFor } from "../src/shared/rules.ts";
+import { addDays, appDate, calibrateGoal, daysBetween, dueScore, goalReview, isDue, nextPaydayAfter, paysMoney, payout, pricesForGoal, recommendRank, rewardFor } from "../src/shared/rules.ts";
 import type { Store } from "./store.ts";
 import type { DayTotals, MonthTotals } from "../src/shared/model.ts";
 
@@ -67,6 +67,28 @@ export class Yoku {
     if (next.periodStart && next.nextPayday && next.nextPayday <= next.periodStart) {
       next.periodStart = this.today(next);
     }
+    // Setting a price by hand means you're choosing prices yourself, so they stop re-balancing
+    if ("pricesCents" in patch && !("autoPrices" in patch)) next.autoPrices = false;
+    await this.store.set(P.settings(this.uid), next);
+    const affectsPrices = ["earnGoalCents", "payFrequency", "autoPrices", "householdOn", "choreRewards"].some((k) => k in patch);
+    if (affectsPrices) return (await this.reprice()) ?? next;
+    return next;
+  }
+
+  /**
+   * Re-balance household prices so doing every household task as planned earns about the goal.
+   * Runs whenever household tasks or the goal change, if prices are on auto. Past pops keep what they earned.
+   * Returns the saved settings if prices changed, else null.
+   */
+  async reprice(): Promise<Settings | null> {
+    const s = await this.settings();
+    if (!s.autoPrices || !s.earnGoalCents || !paysMoney(s)) return null;
+    const archivedGroups = new Set((await this.store.list<import("../src/shared/model.ts").Group>(P.groups(this.uid))).filter((g) => g.archived).map((g) => g.id));
+    const tasks = (await this.store.list<Task>(P.tasks(this.uid))).filter((t) => t.side === "household" && !t.archived && !archivedGroups.has(t.groupId));
+    if (!tasks.length) return null;
+    const prices = pricesForGoal(tasks, s.earnGoalCents, s.payFrequency);
+    if (prices.every((c, i) => c === s.pricesCents[i])) return null;
+    const next = { ...s, pricesCents: prices };
     await this.store.set(P.settings(this.uid), next);
     return next;
   }
@@ -598,6 +620,8 @@ export async function completeOnboarding(store: Store, uid: string, input: Onboa
   const money = input.householdOn && input.choreRewards === "money";
   return y.saveSettings({
     ...(money ? input.money : {}),
+    // Setup's prices come from the goal, so they keep re-balancing
+    autoPrices: true,
     personalOn: input.personalOn,
     householdOn: input.householdOn,
     choreRewards: input.choreRewards,
