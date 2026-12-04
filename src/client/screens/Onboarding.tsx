@@ -3,7 +3,7 @@ import { CATEGORY_COLOUR, CHORE_BANK, CHORE_CATEGORIES, colourFor, ideasFor, STA
 import { LEVELS, type ChoreRewards, type ColourKey, type Frequency, type Level, type PayFrequency, type Weekday } from "../../shared/model.ts";
 import { addDays, appDate, likelyEarnings, pricesForGoal } from "../../shared/rules.ts";
 import { PriceReveal } from "../components/PriceReveal.tsx";
-import { WelcomeStory } from "../components/WelcomeStory.tsx";
+import { WelcomeStory, type StoryStyle } from "../components/WelcomeStory.tsx";
 import { revealOnFocus, useLockedPage, useVisibleArea } from "../components/viewport.ts";
 import { api, type StepInput } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
@@ -272,7 +272,7 @@ function Purpose({ name, value, onChange }: { name: string; value: string | null
         <p className="m-0 text-[17px] font-extrabold leading-snug">Building habits is hard. Yoku breaks them into small tasks.</p>
         <p className="m-0 text-sm font-medium leading-relaxed text-quiet">Here's how it works.</p>
       </div>
-      <WelcomeStory />
+      <WelcomeStory style={(new URLSearchParams(location.search).get("story") as StoryStyle) || "pinned"} />
       <h2 className="m-0 -mb-2 text-xl font-extrabold">What do you want to track?</h2>
       <div className="flex flex-col gap-3" role="radiogroup" aria-label="What do you want to track?">
         {options.map((o) => {
