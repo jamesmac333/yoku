@@ -3,7 +3,7 @@ import { CATEGORY_COLOUR, CHORE_BANK, CHORE_CATEGORIES, colourFor, ideasFor, STA
 import { LEVELS, type ChoreRewards, type ColourKey, type Frequency, type Level, type PayFrequency, type Weekday } from "../../shared/model.ts";
 import { addDays, appDate, likelyEarnings, pricesForGoal } from "../../shared/rules.ts";
 import { PriceReveal } from "../components/PriceReveal.tsx";
-import { WelcomeDemo } from "../components/WelcomeDemo.tsx";
+import { WelcomeExplainer, type ExplainerKind } from "../components/WelcomeExplainer.tsx";
 import { revealOnFocus, useLockedPage, useVisibleArea } from "../components/viewport.ts";
 import { api, type StepInput } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
@@ -274,7 +274,7 @@ function Purpose({ name, value, onChange }: { name: string; value: string | null
           Each day, pick a few to drop into your pack as pills. Pop one when it's done to earn points, or pocket money for jobs around the house.
         </p>
       </div>
-      <WelcomeDemo />
+      <WelcomeExplainer kind={(new URLSearchParams(location.search).get("welcome") as ExplainerKind) || "steps"} />
       <h2 className="m-0 -mb-2 text-xl font-extrabold">What do you want to track?</h2>
       <div className="flex flex-col gap-3" role="radiogroup" aria-label="What do you want to track?">
         {options.map((o) => {
