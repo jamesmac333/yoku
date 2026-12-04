@@ -5,7 +5,7 @@ import { COLOURS, FREQUENCIES, PAY_FREQUENCIES, type Settings } from "../src/sha
 export class BadInput extends Error {}
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-const isDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+export const isDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
 const isCents = (v: unknown, max = 1_000_000) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max;
 
 export function text(v: unknown, field: string, max = 80): string {

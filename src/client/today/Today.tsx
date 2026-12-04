@@ -432,6 +432,11 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
         <>
           <div ref={packRef}><Pack items={today.pack.items} colourOf={colourOf} justPopped={null} onPop={onRemove} onHold={onRemove} tapLabel={(i) => `Let go of ${i.name}`} /></div>
           <span className="-mt-2 text-xs font-semibold text-quiet">{today.pack.items.length} in your pack. Tap a pill to let it go.</span>
+          {today.pack.items.some((i) => i.scheduled) && (
+            <span className="-mt-3 text-xs font-bold text-ink">
+              Scheduled for today: {today.pack.items.filter((i) => i.scheduled).map((i) => i.name).join(", ")}
+            </span>
+          )}
         </>
       ) : (
         <div className="rounded-[26px] border-2 border-dashed border-[#D9D6E2] px-6 py-8 text-center text-[13px] font-semibold text-quiet">Tap the things you'd like to do today and they'll drop into your pack.</div>

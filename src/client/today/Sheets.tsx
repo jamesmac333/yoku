@@ -1,12 +1,12 @@
-import { useState } from "react";
-import { LEVELS, type Frequency, type Group, type Level, type Recommendation, type Settings, type Side, type Task, type Weekday } from "../../shared/model.ts";
+import { useEffect, useState } from "react";
+import { LEVELS, type Frequency, type Group, type Level, type Recommendation, type ScheduledOneOff, type Settings, type Side, type Task, type Weekday } from "../../shared/model.ts";
 import { api, type AddItem } from "../api.ts";
 import { Pill } from "../components/Pill.tsx";
 import { HabitBrowser, TopOptions } from "./Options.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { Chip, FIELD, PrimaryButton, TextButton } from "../components/ui.tsx";
 import { FrequencyPicker } from "../components/FrequencyPicker.tsx";
-import { takesDay } from "../../shared/rules.ts";
+import { addDays, takesDay } from "../../shared/rules.ts";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -110,25 +110,76 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
         </div>
       )}
       {tab === "new" && <NewTaskForm groups={groups} settings={settings} busy={busy} onCreate={async (t) => { onTaskCreated(t); await pick({ taskId: t.id }, t.name, t.id); }} />}
-      {tab === "oneoff" && <OneOffForm busy={busy} onAdd={(name, level) => pick({ oneOff: { name, level } }, name, `one-off:${added.length}:${name}`)} />}
+      {tab === "oneoff" && (
+        <OneOffForm today={today} busy={busy} onAdd={async (name, level, date) => {
+          if (!date) return pick({ oneOff: { name, level } }, name, `one-off:${added.length}:${name}`);
+          setBusy(true); setError("");
+          try { await api.scheduleOneOff(name, level, date); } catch (e) { setError((e as Error).message); }
+          setBusy(false);
+        }} />
+      )}
     </Sheet>
   );
 }
 
-function OneOffForm({ onAdd, busy }: { onAdd: (name: string, level: Level) => void; busy: boolean }) {
+const dayLabel = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString("en-NZ", { weekday: "short", day: "numeric", month: "short" });
+
+/** A one-off: just for today, or scheduled for a later day so it's in that morning's pack */
+function OneOffForm({ today, onAdd, busy }: { today: string; onAdd: (name: string, level: Level, date: string | null) => Promise<void>; busy: boolean }) {
   const [name, setName] = useState("");
   const [level, setLevel] = useState<Level>(0);
+  const tomorrow = addDays(today, 1);
+  const [when, setWhen] = useState<"today" | "tomorrow" | "pick">("today");
+  const [picked, setPicked] = useState(addDays(today, 2));
+  const [coming, setComing] = useState<ScheduledOneOff[] | null>(null);
+  const [note, setNote] = useState("");
+  useEffect(() => { api.scheduled().then(setComing).catch(() => setComing([])); }, []);
+  const date = when === "today" ? null : when === "tomorrow" ? tomorrow : picked;
+  const submit = async () => {
+    const n = name.trim();
+    if (!n || (date !== null && !(date > today))) return;
+    await onAdd(n, level, date);
+    setName("");
+    if (date) { setNote(`“${n}” will be in your pack on ${dayLabel(date)}.`); api.scheduled().then(setComing).catch(() => {}); }
+  };
   return (
-    <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (name.trim()) { onAdd(name.trim(), level); setName(""); } }}>
-      <label className="flex flex-col gap-2">
-        <span className="text-lg font-extrabold">Just for today</span>
-        <input className={FIELD} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. call Nana" maxLength={80} />
-        <span className="text-xs font-semibold text-quiet">One-offs don't repeat and always earn points, even for jobs around the house.</span>
-      </label>
-      <span className="text-lg font-extrabold">Difficulty</span>
-      <LevelGrid value={level} onChange={setLevel} colour="social" />
-      <PrimaryButton type="submit" disabled={!name.trim() || busy}>Add to my pack</PrimaryButton>
-    </form>
+    <div className="flex flex-col gap-4">
+      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <label className="flex flex-col gap-2">
+          <span className="text-lg font-extrabold">A one-off</span>
+          <input className={FIELD} value={name} onChange={(e) => { setName(e.target.value); setNote(""); }} placeholder="e.g. buy cat treats" maxLength={80} />
+          <span className="text-xs font-semibold text-quiet">One-offs don't repeat and always earn points, even for jobs around the house.</span>
+        </label>
+        <span className="text-lg font-extrabold">When?</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <Chip on={when === "today"} onClick={() => setWhen("today")}>Today</Chip>
+          <Chip on={when === "tomorrow"} onClick={() => setWhen("tomorrow")}>Tomorrow</Chip>
+          <Chip on={when === "pick"} onClick={() => setWhen("pick")}>Pick a day</Chip>
+          {when === "pick" && (
+            <input type="date" min={addDays(today, 1)} value={picked} onChange={(e) => setPicked(e.target.value)} aria-label="Day for this one-off"
+              className="rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-base font-extrabold text-ink" />
+          )}
+        </div>
+        <span className="text-lg font-extrabold">Difficulty</span>
+        <LevelGrid value={level} onChange={setLevel} colour="social" />
+        <PrimaryButton type="submit" disabled={!name.trim() || busy || (date !== null && !(date > today))}>
+          {date ? `Schedule for ${dayLabel(date)}` : "Add to my pack"}
+        </PrimaryButton>
+        {note && <span role="status" className="added-pop rounded-xl bg-ink px-3 py-2.5 text-[13px] font-bold text-white">{note}</span>}
+      </form>
+      {coming && coming.length > 0 && (
+        <section className="flex flex-col gap-2" aria-label="Coming up">
+          <span className="text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">Coming up</span>
+          {coming.map((c) => (
+            <div key={c.id} className="flex items-center gap-3 rounded-2xl bg-card px-3 py-2">
+              <Pill level={c.level} colour="social" width={40} />
+              <span className="flex flex-1 flex-col"><span className="text-sm font-extrabold">{c.name}</span><span className="text-xs font-semibold text-quiet">{c.date === tomorrow ? "Tomorrow" : dayLabel(c.date)}</span></span>
+              <TextButton quiet onClick={() => api.cancelScheduled(c.id).then(setComing).catch(() => {})}>Cancel</TextButton>
+            </div>
+          ))}
+        </section>
+      )}
+    </div>
   );
 }
 
