@@ -13,7 +13,7 @@ import { HomeScreenHint } from "../components/HomeScreenHint.tsx";
 import { flush, isOffline, queued, queuePop, saveToday, savedToday, unqueue, withQueued } from "../offline.ts";
 import { HabitBrowser, TopOptions } from "./Options.tsx";
 import { EnergyPicker, suggestFor, useEnergy } from "./Energy.tsx";
-import { EditTaskSheet, PickerSheet } from "./Sheets.tsx";
+import { dayLabel, EditTaskSheet, PickerSheet } from "./Sheets.tsx";
 
 type SheetState =
   | null
@@ -130,6 +130,11 @@ export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
   };
 
   const showToast = (t: { title: string; sub?: string }) => { setToast(t); window.setTimeout(() => setToast(null), 3500); };
+  const [freshName, markFresh] = useFresh();
+  const oneOffDone = ({ name, date }: { name: string; date: string | null }) => {
+    if (date) showToast({ title: `“${name}” is scheduled`, sub: `It'll be waiting in your pack on ${dayLabel(date)}.` });
+    else markFresh(name);
+  };
 
   async function pop(item: PackItem) {
     if (!today) return;
@@ -300,7 +305,7 @@ export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
         <FlipPack flipped={allPopped && flip !== "idle"} animate={flip === "animate"} colourOf={colourOf}
           onAnimated={onFlipDone}
           summary={{ name: me.user.name, date: today.date, items, points: today.pointsToday, cents: paysMoney(settings) ? today.centsToday : null, goalReached: today.goalReached }}
-          pack={{ items, colourOf, justPopped, highlight: sheet && "item" in sheet ? sheet.item.id : null,
+          pack={{ items, colourOf, justPopped, highlight: sheet && "item" in sheet ? sheet.item.id : null, fresh: freshId(items, freshName),
             onPop: pop, onHold: (item) => setSheet({ kind: "hold", item }), onAdd: () => setSheet({ kind: "add" }) }} />
       )}
 
@@ -352,7 +357,7 @@ export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
       )}
       {sheet?.kind === "add" && (
         <PickerSheet title="Add to today" recs={recs} groups={groups} settings={settings} today={today.date} multiple startTab={sheet.tab}
-          onPick={add} onClose={() => setSheet(null)} onTaskCreated={(t) => setTasks([...tasks, t])} />
+          onPick={add} onClose={() => setSheet(null)} onTaskCreated={(t) => setTasks([...tasks, t])} onOneOff={oneOffDone} />
       )}
       {sheet?.kind === "swap" && (
         <PickerSheet title={`Swap ${sheet.item.name}`} subtitle="Same habit first, then everything else." recs={recs.filter((r) => r.task.id !== sheet.item.taskId)}
@@ -403,6 +408,8 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
   const [energy, setEnergy] = useEnergy(today.date);
   const [sheet, setSheet] = useState<null | "oneoff" | "new">(null);
   const [error, setError] = useState("");
+  const [freshName, markFresh] = useFresh();
+  const [notice, setNotice] = useState("");
   const packRef = useRef<HTMLDivElement>(null);
   const { weekday } = dateParts(today.date);
   const s = me.settings;
@@ -422,7 +429,7 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
       <PickedBar items={today.pack.items} recs={recs} settings={s} colourOf={colourOf} onRemove={onRemove} watch={packRef} />
       {today.pack.items.length > 0 ? (
         <>
-          <div ref={packRef}><Pack items={today.pack.items} colourOf={colourOf} justPopped={null} onPop={onRemove} onHold={onRemove} tapLabel={(i) => `Let go of ${i.name}`} /></div>
+          <div ref={packRef}><Pack items={today.pack.items} colourOf={colourOf} justPopped={null} fresh={freshId(today.pack.items, freshName)} onPop={onRemove} onHold={onRemove} tapLabel={(i) => `Let go of ${i.name}`} /></div>
           <span className="-mt-2 text-xs font-semibold text-quiet">{today.pack.items.length} in your pack. Tap a pill to let it go.</span>
           {today.pack.items.some((i) => i.scheduled) && (
             <span className="-mt-3 text-xs font-bold text-ink">
@@ -435,6 +442,7 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
       )}
 
       {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
+      {notice && <p role="status" className="added-pop m-0 rounded-2xl bg-goal px-4 py-3 text-sm font-bold">{notice}</p>}
       <TopOptions title={`Suggested for a ${energy} day`} recs={suggested} groups={groups} settings={s} onPick={tap} />
       {free.length > 0 && (
         <>
@@ -448,11 +456,28 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
       <div className="mt-auto"><PrimaryButton onClick={onConfirm}>Confirm my day</PrimaryButton></div>
       {sheet && (
         <PickerSheet title="Add to today" recs={recs} groups={groups} settings={s} today={today.date} multiple startTab={sheet === "oneoff" ? "oneoff" : "new"}
-          onPick={onAdd} onClose={() => setSheet(null)} onTaskCreated={onTaskCreated} />
+          onPick={onAdd} onClose={() => setSheet(null)} onTaskCreated={onTaskCreated}
+          onOneOff={({ name, date }) => { if (date) setNotice(`“${name}” is scheduled for ${dayLabel(date)}.`); else { setNotice(""); markFresh(name); } }} />
       )}
     </main>
   );
 }
+
+/** A one-off just added, by name: glows in the pack for a few seconds */
+function useFresh(): [string | null, (name: string) => void] {
+  const [name, setName] = useState<string | null>(null);
+  const timer = useRef<number | null>(null);
+  useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
+  const mark = (n: string) => {
+    setName(n);
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setName(null), 8000);
+  };
+  return [name, mark];
+}
+/** The newest unpopped pill with that name (new items go on the end) */
+const freshId = (items: PackItem[], name: string | null) =>
+  name ? [...items].reverse().find((i) => i.name === name && !i.completionId)?.id ?? null : null;
 
 /** What today's picks are worth, from each task's level and price */
 function pickedValue(items: PackItem[], recs: Recommendation[], settings: Me["settings"]) {

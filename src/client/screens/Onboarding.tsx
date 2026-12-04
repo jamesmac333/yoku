@@ -386,7 +386,12 @@ export function habitColour(side: "personal" | "household", name: string, used: 
 }
 
 /** Add one task: a plain text box that grows difficulty, frequency and Add buttons once you start */
-export function TaskComposer({ copy, habit, taken, onAdd }: { copy: SideCopy; habit: ThemeDraft; taken: (n: string) => boolean; onAdd: (s: StepInput) => void }) {
+/**
+ * Add a task to a habit. With `button` (the habit's strong colour), it starts as a dashed "New task" button
+ * matching "New habit", and opens into the form when tapped.
+ */
+export function TaskComposer({ copy, habit, taken, onAdd, button }: { copy: SideCopy; habit: ThemeDraft; taken: (n: string) => boolean; onAdd: (s: StepInput) => void; button?: string }) {
+  const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [active, setActive] = useState(false);
   const [level, setLevel] = useState<Level>(0);
@@ -400,10 +405,20 @@ export function TaskComposer({ copy, habit, taken, onAdd }: { copy: SideCopy; ha
     reset();
   };
   const open = active || !!text;
+  if (button && !open) {
+    return (
+      <button type="button" onClick={() => { setActive(true); requestAnimationFrame(() => inputRef.current?.focus()); }}
+        className="flex items-center justify-center gap-2 rounded-[20px] border-2 border-dashed bg-white/50 px-4 py-4 text-[15px] font-extrabold text-ink"
+        style={{ borderColor: button }}>
+        <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-full text-white" style={{ background: button }}><PlusIcon size={13} /></span>
+        New task
+      </button>
+    );
+  }
   return (
     <form style={{ scrollMarginTop: 12 }} onSubmit={(e) => { e.preventDefault(); submit(); }}
       className={`flex flex-col gap-3 rounded-[20px] border-[1.5px] bg-white transition-[padding,border-color] duration-200 ${open ? "border-ink p-3.5" : "border-line p-0"}`}>
-      <input value={text} onChange={(e) => setText(e.target.value)} onFocus={() => setActive(true)} placeholder={`Add a task, ${copy.taskExample}`}
+      <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} onFocus={() => setActive(true)} placeholder={button ? `Name it, ${copy.taskExample}` : `Add a task, ${copy.taskExample}`}
         aria-label={`A small task for ${habit.name}`} maxLength={80} autoComplete="off" autoCorrect="on" spellCheck autoCapitalize="sentences"
         className={`border-0 bg-transparent text-base font-extrabold text-ink outline-none placeholder:font-semibold placeholder:text-[#A19DB0] ${open ? "p-0" : "px-4 py-3.5"}`} />
       {open && (

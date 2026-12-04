@@ -136,6 +136,8 @@ export interface PackProps {
   /** The pill just popped, to show its reward for a moment */
   justPopped: { id: string; text: string } | null;
   highlight?: string | null;
+  /** A pill that was just added (a one-off): glows with a "New" tag for a moment */
+  fresh?: string | null;
   onPop: (item: PackItem) => void;
   onHold: (item: PackItem) => void;
   onAdd?: () => void;
@@ -149,7 +151,7 @@ export interface PackProps {
 
 export interface PackLayout { width: number; cols: number; full: number; rem: number; partialWidth: number; fullRowsHeight: number; height: number }
 
-export function Pack({ items, colourOf, justPopped, highlight, onPop, onHold, onAdd, tapLabel, blank, onLayout }: PackProps) {
+export function Pack({ items, colourOf, justPopped, highlight, fresh, onPop, onHold, onAdd, tapLabel, blank, onLayout }: PackProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(350);
   useLayoutEffect(() => {
@@ -166,7 +168,7 @@ export function Pack({ items, colourOf, justPopped, highlight, onPop, onHold, on
   const cols = width >= 500 ? 4 : 3;
   const cells: ReactNode[] = blank ? items.map((item) => <div key={item.id} />) : items.map((item) => (
     <Cell key={item.id} item={item} colour={colourOf(item)} reward={justPopped?.id === item.id ? justPopped.text : null}
-      highlighted={highlight === item.id} onPop={onPop} onHold={onHold} label={tapLabel?.(item)} />
+      highlighted={highlight === item.id} fresh={fresh === item.id} onPop={onPop} onHold={onHold} label={tapLabel?.(item)} />
   ));
   if (onAdd && blank) cells.push(<div key="add" />);
   else if (onAdd) {
@@ -250,8 +252,8 @@ export function Pack({ items, colourOf, justPopped, highlight, onPop, onHold, on
   return <div ref={ref} style={shadow} role={blank ? undefined : "list"} aria-label={blank ? undefined : "Today's pack"} aria-hidden={blank || undefined}>{body}</div>;
 }
 
-function Cell({ item, colour, reward, highlighted, onPop, onHold, label }: {
-  item: PackItem; colour: ColourKey | "goal"; reward: string | null; highlighted: boolean;
+function Cell({ item, colour, reward, highlighted, fresh, onPop, onHold, label }: {
+  item: PackItem; colour: ColourKey | "goal"; reward: string | null; highlighted: boolean; fresh?: boolean;
   onPop: (i: PackItem) => void; onHold: (i: PackItem) => void; label?: string;
 }) {
   const popped = !!item.completionId;
@@ -271,13 +273,14 @@ function Cell({ item, colour, reward, highlighted, onPop, onHold, label }: {
       type="button" role="listitem"
       aria-label={popped ? `Popped: ${item.name}` : label ?? `Pop ${item.name}`}
       aria-disabled={popped}
-      className={`pack-cell relative flex h-full w-full select-none flex-col items-center gap-1.5 border-0 bg-transparent px-1 pt-3 font-[inherit] ${reward ? "pack-cell--pop" : ""}`}
+      className={`pack-cell relative flex h-full w-full select-none flex-col items-center gap-1.5 border-0 bg-transparent px-1 pt-3 font-[inherit] ${reward ? "pack-cell--pop" : ""} ${fresh && !popped ? "pack-fresh" : ""}`}
       style={highlighted ? { boxShadow: "inset 0 0 0 3px #1E1B2E", borderRadius: 18, background: "rgba(255,255,255,.55)" } : undefined}
       onPointerDown={start} onPointerUp={cancel} onPointerLeave={cancel} onPointerCancel={cancel}
       onContextMenu={(e) => { e.preventDefault(); if (!popped) onHold(item); }}
       onKeyDown={(e) => { if ((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu") { e.preventDefault(); if (!popped) onHold(item); } }}
       onClick={() => { if (held.current) { held.current = false; return; } if (!popped) onPop(item); }}
     >
+      {fresh && !popped && <span aria-hidden="true" className="pack-fresh-tag absolute -top-1.5 left-1/2 z-10 -translate-x-1/2 rounded-full bg-ink px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.06em] text-white">New</span>}
       {popped ? <Popped level={item.level} seed={item.id} /> : <Pocket level={item.level} colour={colour} />}
       <span className="line-clamp-2 text-center text-[13px] leading-tight" style={{ fontWeight: popped ? 700 : 800, color: popped ? "#666975" : "#1E1B2E" }}>
         {item.name}{item.round > 1 ? ` ×${item.round}` : ""}
