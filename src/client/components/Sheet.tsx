@@ -19,7 +19,7 @@ export function Sheet({ title, onClose, children, tall }: { title: string; onClo
     <div className="fixed inset-x-0 z-40 flex items-end justify-center sm:items-center" style={{ top: area.top, height: area.height }}>
       <div className="fade-in absolute inset-0 bg-[rgba(30,27,46,0.38)]" onClick={onClose} aria-hidden="true" />
       <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} onFocus={revealOnFocus} style={{ maxHeight }}
-        className={`sheet-in relative flex w-full max-w-[480px] flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-[28px] bg-white px-5 pt-3 outline-none shadow-[0_-10px_30px_rgba(30,27,46,0.12)] sm:rounded-[28px] ${area.keyboard ? "pb-4" : "pb-8"}`}>
+        className={`sheet-in relative flex w-full max-w-[480px] touch-pan-y flex-col gap-4 overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-[28px] bg-white px-5 pt-3 outline-none shadow-[0_-10px_30px_rgba(30,27,46,0.12)] sm:rounded-[28px] ${area.keyboard ? "pb-4" : "pb-8"}`}>
         <span aria-hidden="true" className="h-[5px] w-10 flex-none self-center rounded-[3px] bg-[#D9D6E2] sm:hidden" />
         {children}
       </div>

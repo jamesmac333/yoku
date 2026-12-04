@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { LEVELS, type Frequency, type Group, type Level, type Recommendation, type ScheduledOneOff, type Settings, type Side, type Task, type Weekday } from "../../shared/model.ts";
+import { LEVELS, type Frequency, type Group, type Level, type ColourKey, type Recommendation, type ScheduledOneOff, type Settings, type Side, type Task, type Weekday } from "../../shared/model.ts";
 import { api, type AddItem } from "../api.ts";
-import { Pill } from "../components/Pill.tsx";
+import { COLOUR, Pill } from "../components/Pill.tsx";
 import { HabitBrowser, TopOptions } from "./Options.tsx";
 import { Sheet } from "../components/Sheet.tsx";
-import { Chip, FIELD, PrimaryButton, TextButton } from "../components/ui.tsx";
+import { CheckIcon, Chip, CloseIcon, FIELD, PrimaryButton, TextButton } from "../components/ui.tsx";
 import { FrequencyPicker } from "../components/FrequencyPicker.tsx";
 import { addDays, takesDay } from "../../shared/rules.ts";
 
@@ -38,56 +38,70 @@ export function LevelGrid({ value, onChange, colour }: { value: Level; onChange:
 }
 
 /** The list of things to pick from: suggestions, a new task, or a one-off. Used by Add and Swap. */
+type Staged = { key: string; name: string; item: AddItem; colour: ColourKey };
+
+/**
+ * The list of things to pick from: suggestions, a new task, or a one-off. Used by Add and Swap.
+ * When adding several, picks collect in a strip at the top (tap × to take one back out) and nothing is
+ * added until you confirm at the bottom. Swapping still replaces straight away.
+ */
 export function PickerSheet({ title, subtitle, recs, groups, settings, today, preferGroup, multiple, onPick, onClose, onTaskCreated, startTab = "suggestions" }: {
   title: string; subtitle?: string; recs: Recommendation[]; groups: Group[]; settings: Settings; today: string;
   preferGroup?: string | null; multiple: boolean; onPick: (item: AddItem) => Promise<void>; onClose: () => void;
   onTaskCreated: (t: Task) => void; startTab?: "suggestions" | "new" | "oneoff";
 }) {
   const [tab, setTab] = useState(startTab);
-  // Everything added while this sheet is open, in order, so each pick visibly lands
-  const [added, setAdded] = useState<{ key: string; name: string }[]>([]);
+  const [staged, setStaged] = useState<Staged[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const addedKeys = new Set(added.map((a) => a.key));
+  const [note, setNote] = useState("");
+  const stagedKeys = new Set(staged.map((a) => a.key));
+  const colourOf = (groupId: string | null | undefined): ColourKey => groups.find((g) => g.id === groupId)?.colour ?? "social";
 
-  const pick = async (item: AddItem, name: string, key: string) => {
+  // Swapping replaces straight away; adding collects picks until you confirm
+  const pick = async (entry: Staged) => {
+    setError(""); setNote("");
+    if (!multiple) {
+      setBusy(true);
+      try { await onPick(entry.item); onClose(); } catch (e) { setError((e as Error).message); }
+      setBusy(false);
+      return;
+    }
+    setStaged((a) => (a.some((x) => x.key === entry.key) ? a.filter((x) => x.key !== entry.key) : [...a, entry]));
+  };
+  const unstage = (key: string) => setStaged((a) => a.filter((x) => x.key !== key));
+  const confirm = async () => {
     setBusy(true); setError("");
     try {
-      await onPick(item);
-      setAdded((a) => [...a, { key, name }]);
-      if (!multiple) onClose();
-    } catch (e) { setError((e as Error).message); }
-    setBusy(false);
+      for (const x of staged) await onPick(x.item);
+      onClose();
+    } catch (e) { setError((e as Error).message); setBusy(false); }
   };
 
-  // Tasks already in today's pack don't show; ones added from this sheet stay, ticked
-  const open = recs.filter((r) => !r.inPack || addedKeys.has(r.task.id));
-  const pickRec = (r: Recommendation) => { if (!addedKeys.has(r.task.id) && !busy) pick({ taskId: r.task.id }, r.task.name, r.task.id); };
-  const lastAdded = added[added.length - 1];
+  const open = recs.filter((r) => !r.inPack);
+  const pickRec = (r: Recommendation) => { if (!busy) pick({ key: r.task.id, name: r.task.name, item: { taskId: r.task.id }, colour: colourOf(r.task.groupId) }); };
 
   return (
     <Sheet title={title} onClose={onClose} tall>
       <div className="flex items-start justify-between gap-3">
         <div className="flex flex-col gap-1"><h2 className="m-0 text-xl font-extrabold">{title}</h2>{subtitle && <span className="text-[13px] font-semibold text-quiet">{subtitle}</span>}</div>
-        {added.length > 0 ? (
-          <button type="button" onClick={onClose} className="flex-none rounded-full border-0 bg-ink px-4 py-2 text-[13px] font-extrabold text-white">Done · {added.length} added</button>
-        ) : <TextButton quiet onClick={onClose}>Done</TextButton>}
+        <button type="button" aria-label="Close" onClick={onClose} className="flex h-9 w-9 flex-none items-center justify-center rounded-full border-0 bg-card text-ink"><CloseIcon /></button>
       </div>
-      <span className="sr-only" aria-live="polite">{lastAdded ? `${lastAdded.name} added to today` : ""}</span>
-      {added.length > 0 && (
+      {multiple && staged.length > 0 && (
         <div className="sticky -top-3 z-20 -mx-5 -mt-1 border-b border-line bg-white px-5 py-2.5">
-          <div className="flex items-center gap-2 overflow-x-auto">
-            <span className="flex-none text-xs font-extrabold text-quiet">Added today</span>
-            {added.map((a) => (
-              <span key={a.key} className="added-pop flex flex-none items-center gap-1 rounded-full bg-ink py-1 pl-2 pr-2.5 text-xs font-extrabold text-white">
-                <svg width="11" height="11" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.5 5.5 10.5 11.5 3.5" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <div className="flex items-center gap-2 overflow-x-auto overscroll-x-contain">
+            <span className="flex-none text-xs font-extrabold text-quiet">Picked</span>
+            {staged.map((a) => (
+              <span key={a.key} className="added-pop flex flex-none items-center gap-1.5 rounded-full py-1 pl-2.5 pr-1 text-xs font-extrabold text-ink" style={{ background: COLOUR[a.colour][0] }}>
                 {a.name}
+                <button type="button" onClick={() => unstage(a.key)} aria-label={`Take ${a.name} out`}
+                  className="flex h-5 w-5 items-center justify-center rounded-full border-0 bg-white/70 text-ink"><CloseIcon size={9} /></button>
               </span>
             ))}
           </div>
         </div>
       )}
-      <Segmented label="Add from" value={tab} onChange={setTab} options={[["suggestions", "Suggestions"], ["new", "New task"], ["oneoff", "One-off"]]} />
+      <Segmented label="Add from" value={tab} onChange={(t) => { setTab(t); setNote(""); }} options={[["suggestions", "Suggestions"], ["new", "New task"], ["oneoff", "One-off"]]} />
       {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
 
       {tab === "suggestions" && (
@@ -95,28 +109,42 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
           {recs.length === 0 && <span className="text-sm font-semibold text-quiet">No tasks yet. Add one under New task.</span>}
           {open.length > 0 && !preferGroup && (
             <TopOptions title="Suggested now" recs={[...open].sort((a, b) => b.rank - a.rank).slice(0, 3)}
-              groups={groups} settings={settings} onPick={pickRec} added={addedKeys} />
+              groups={groups} settings={settings} onPick={pickRec} added={stagedKeys} selectable={multiple} />
           )}
           {open.length > 0 && <span className="-mb-1 mt-1 text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">All your tasks</span>}
-          <HabitBrowser recs={open} groups={groups} settings={settings} preferGroup={preferGroup} onPick={pickRec} added={addedKeys} pinSearch={false} />
+          <HabitBrowser recs={open} groups={groups} settings={settings} preferGroup={preferGroup} onPick={pickRec} added={stagedKeys} selectable={multiple} pinSearch={false} startFolded />
         </>
       )}
-      {tab !== "suggestions" && lastAdded && (
-        <div key={added.length} className="added-pop flex items-center gap-2.5 rounded-2xl border-[1.5px] border-ink bg-white px-3.5 py-3">
-          <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-ink">
-            <svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.5 5.5 10.5 11.5 3.5" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          </span>
-          <span className="text-sm font-extrabold">Added "{lastAdded.name}" to today</span>
+      {tab !== "suggestions" && note && (
+        <div key={note} className="added-pop flex items-center gap-2.5 rounded-2xl border-[1.5px] border-ink bg-white px-3.5 py-3">
+          <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-ink text-white"><CheckIcon size={12} /></span>
+          <span className="text-sm font-extrabold">{note}</span>
         </div>
       )}
-      {tab === "new" && <NewTaskForm groups={groups} settings={settings} busy={busy} onCreate={async (t) => { onTaskCreated(t); await pick({ taskId: t.id }, t.name, t.id); }} />}
+      {tab === "new" && <NewTaskForm groups={groups} settings={settings} busy={busy} submitLabel={multiple ? "Create and pick it" : "Add to my pack"} onCreate={async (t) => {
+        onTaskCreated(t);
+        await pick({ key: t.id, name: t.name, item: { taskId: t.id }, colour: colourOf(t.groupId) });
+        if (multiple) setNote(`Created “${t.name}” and picked it`);
+      }} />}
       {tab === "oneoff" && (
         <OneOffForm today={today} busy={busy} onAdd={async (name, level, date) => {
-          if (!date) return pick({ oneOff: { name, level } }, name, `one-off:${added.length}:${name}`);
+          if (!date) {
+            await pick({ key: `one-off:${Date.now()}:${name}`, name, item: { oneOff: { name, level } }, colour: "social" });
+            if (multiple) setNote(`Picked “${name}”`);
+            return;
+          }
           setBusy(true); setError("");
           try { await api.scheduleOneOff(name, level, date); } catch (e) { setError((e as Error).message); }
           setBusy(false);
         }} />
+      )}
+
+      {multiple && (
+        <div className="sticky -bottom-8 z-20 -mx-5 mt-auto border-t border-line bg-white px-5 pb-8 pt-3">
+          <PrimaryButton disabled={!staged.length || busy} onClick={confirm}>
+            {busy ? "Adding…" : staged.length ? `Add ${staged.length} to today` : "Pick something to add"}
+          </PrimaryButton>
+        </div>
       )}
     </Sheet>
   );
