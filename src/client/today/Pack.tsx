@@ -9,7 +9,7 @@ import POPPED from "../components/popped.json";
 
 const CELL_H = 124;
 const PAD = 6;
-const PERF = "1.5px dashed #8E919D";
+const PERF = "1.5px dashed #FFFFFF";
 const LONG_PRESS_MS = 450;
 const EDGE = "1px solid #A9ACB7";
 /** Foil edges as separate sides, so React never mixes a border shorthand with one side */
