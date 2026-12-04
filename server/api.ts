@@ -283,6 +283,13 @@ export function createApi(o: ApiOptions) {
     res.json(await yoku(req).month(ym));
   }));
 
+  api.post("/account/delete", wrap(async (req, res) => {
+    if (req.body?.confirm !== "delete my account") throw new v.BadInput('Type "delete my account" to confirm.');
+    await yoku(req).deleteAccount();
+    res.setHeader("Set-Cookie", clearedSessionCookie(o.secureCookies));
+    res.json({ ok: true });
+  }));
+
   api.get("/export", wrap(async (req, res) => {
     res.setHeader("content-disposition", 'attachment; filename="yoku-data.json"');
     res.json({ exportedAt: now(), ...(await yoku(req).exportAll()) });
@@ -298,11 +305,12 @@ export function createApi(o: ApiOptions) {
     res.json(await yoku(req).markPaid(req.params.id));
   }));
 
-  api.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  api.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof v.BadInput) return res.status(400).json({ error: err.message });
     if (err instanceof NotFound) return res.status(404).json({ error: err.message });
     if (err instanceof Conflict) return res.status(409).json({ error: err.message });
-    console.error(err);
+    // A structured line marked ERROR, which Google Cloud's error alert watches for (no personal data, just where and what)
+    console.error(JSON.stringify({ severity: "ERROR", message: err instanceof Error ? err.stack ?? err.message : String(err), method: req.method, path: req.baseUrl + req.route?.path }));
     res.status(500).json({ error: "Something went wrong. Try again." });
   });
 

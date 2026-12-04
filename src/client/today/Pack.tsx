@@ -67,11 +67,26 @@ function Popped({ level, seed }: { level: Level; seed: string }) {
   );
 }
 
+/** The Add pocket: an empty silver dome with a plus, matching the pill pockets */
 function AddPocket() {
   return (
     <svg width="96" height="58" viewBox="0 0 120 72" overflow="visible" aria-hidden="true">
-      <rect x="16" y="10" width="88" height="52" rx="26" fill="rgba(255,255,255,0.55)" stroke="#7E818C" strokeWidth="1.8" strokeDasharray="5 4" />
+      <defs>
+        <linearGradient id="add-foil" x1="0" y1="0" x2="1" y2="1" gradientTransform="rotate(-15 0.5 0.5)">
+          <stop offset="0" stopColor="#ECEEF2" /><stop offset="0.2" stopColor="#C8CCD4" /><stop offset="0.36" stopColor="#B7BBC5" />
+          <stop offset="0.52" stopColor="#EEF0F4" /><stop offset="0.66" stopColor="#CACED6" /><stop offset="0.84" stopColor="#B9BDC7" />
+          <stop offset="1" stopColor="#E4E6EB" />
+        </linearGradient>
+        <radialGradient id="add-sheen" cx="0.32" cy="0.25" r="0.85">
+          <stop offset="0" stopColor="#FFFFFF" stopOpacity="0.5" /><stop offset="0.5" stopColor="#FFFFFF" stopOpacity="0.12" />
+          <stop offset="0.8" stopColor="#FFFFFF" stopOpacity="0.04" /><stop offset="1" stopColor="#4E5264" stopOpacity="0.22" />
+        </radialGradient>
+      </defs>
+      <rect x="16" y="10" width="88" height="52" rx="26" fill="url(#add-foil)" stroke="#9A9DAA" strokeWidth="1.5" />
+      <g transform="translate(1.5 2.5)" opacity="0.3"><path d="M60 24 V48 M48 36 H72" stroke="#4E5264" strokeWidth="4" strokeLinecap="round" /></g>
       <path d="M60 24 V48 M48 36 H72" stroke="#1E1B2E" strokeWidth="4" strokeLinecap="round" />
+      <rect x="16" y="10" width="88" height="52" rx="26" fill="url(#add-sheen)" />
+      <path d="M20 34 A22 22 0 0 1 42 14 L58 14" fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" opacity="0.95" />
     </svg>
   );
 }
