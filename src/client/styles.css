@@ -77,6 +77,10 @@ html[data-section="you"] main { --color-quiet: #625a7d; }
 @keyframes sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 .fade-in { animation: fade-in .2s ease-out; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+/* Closing a pop-up: a still copy slides back down and the dim lifts (see useSlideDownOnClose) */
+.sheet-leaving .sheet-panel { animation: sheet-out .26s cubic-bezier(.4,0,.8,.4) both !important; }
+.sheet-leaving .sheet-scrim { animation: ob-fade-out .26s ease-in both !important; }
+@keyframes sheet-out { from { transform: none; } to { transform: translateY(105%); } }
 .calm-motion .pack-cell--pop > svg, .calm-motion .reward-chip, .calm-motion .sheet-in { animation-duration: 1ms !important; }
 .calm-motion .reward-chip { animation: none; opacity: 1; }
 

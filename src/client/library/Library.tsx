@@ -4,7 +4,7 @@ import { formatCents, paysMoney, takesDay } from "../../shared/rules.ts";
 import { api } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
 import { Chip, PrimaryButton, TextButton, CloseIcon, PlusIcon } from "../components/ui.tsx";
-import { revealOnFocus, useLockedPage, useVisibleArea } from "../components/viewport.ts";
+import { revealOnFocus, useLockedPage, useSlideDownOnClose, useVisibleArea } from "../components/viewport.ts";
 import {
   DAY_KIND, DAYS, FREQ_LABEL, FrequencyPicker, habitColour, HOUSEHOLD_COPY, ideasForSide, LevelPicker, PERSONAL_COPY, TaskComposer, tidy,
   type SideCopy,
@@ -121,6 +121,8 @@ function HabitPopup({ settings, group, newSide, groups, tasks, stats, onCreated,
   const side = group?.side ?? newSide ?? "personal";
   const copy = copyFor(side);
   const area = useVisibleArea();
+  const popup = useRef<HTMLDivElement>(null);
+  useSlideDownOnClose(popup);
   useLockedPage();
   const [name, setName] = useState(group?.name ?? "");
   const [editing, setEditing] = useState<string | null>(null);
@@ -164,9 +166,9 @@ function HabitPopup({ settings, group, newSide, groups, tasks, stats, onCreated,
   };
 
   return (
-    <div className="fixed inset-x-0 z-40" style={{ top: area.top, height: area.height }} role="dialog" aria-modal="true" aria-label={group?.name ?? `New ${side} ${word(side)}`}>
-      <div className="fade-in absolute inset-0 bg-ink/35" onClick={onClose} />
-      <div className="ob-sheet-in absolute inset-x-0 bottom-0 mx-auto flex max-w-[480px] flex-col overflow-hidden rounded-t-[30px] bg-white"
+    <div ref={popup} className="fixed inset-x-0 z-40" style={{ top: area.top, height: area.height }} role="dialog" aria-modal="true" aria-label={group?.name ?? `New ${side} ${word(side)}`}>
+      <div className="sheet-scrim fade-in absolute inset-0 bg-ink/35" onClick={onClose} />
+      <div className="sheet-panel ob-sheet-in absolute inset-x-0 bottom-0 mx-auto flex max-w-[480px] flex-col overflow-hidden rounded-t-[30px] bg-white"
         style={{ top: area.keyboard ? 6 : "max(20px, env(safe-area-inset-top))" }}>
         <div className="flex-1 overflow-y-auto overscroll-contain" onFocus={revealOnFocus}>
           <div className="flex flex-col gap-2 px-5 pb-9 pt-4 transition-colors duration-300" style={{ background: bg }}>
