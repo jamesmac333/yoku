@@ -475,6 +475,13 @@ export class Yoku {
     await this.store.set(P.settings(this.uid), { ...DEFAULT_SETTINGS, timeZone: s.timeZone });
   }
 
+  /** Delete the account and everything in it, for good (backups age out within 14 days) */
+  async deleteAccount(): Promise<void> {
+    await this.startOver();
+    await this.store.remove(P.settings(this.uid));
+    await this.store.remove(P.user(this.uid));
+  }
+
   /** Everything stored for this person, for "Download my data" */
   async exportAll(): Promise<Record<string, unknown>> {
     const out: Record<string, unknown> = {

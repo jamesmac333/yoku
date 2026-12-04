@@ -283,6 +283,13 @@ export function createApi(o: ApiOptions) {
     res.json(await yoku(req).month(ym));
   }));
 
+  api.post("/account/delete", wrap(async (req, res) => {
+    if (req.body?.confirm !== "delete my account") throw new v.BadInput('Type "delete my account" to confirm.');
+    await yoku(req).deleteAccount();
+    res.setHeader("Set-Cookie", clearedSessionCookie(o.secureCookies));
+    res.json({ ok: true });
+  }));
+
   api.get("/export", wrap(async (req, res) => {
     res.setHeader("content-disposition", 'attachment; filename="yoku-data.json"');
     res.json({ exportedAt: now(), ...(await yoku(req).exportAll()) });

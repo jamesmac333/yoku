@@ -402,3 +402,20 @@ test("chores can earn points instead of money", async () => {
   const bank = await c.ok("GET", "/bank");
   assert.equal(bank.readyToPay.length, 0);
 });
+
+test("delete my account removes everything, signs out, and a new sign-in starts fresh", async () => {
+  nz("2026-12-04T09:00:00");
+  const { c, hang } = await setUp("zed");
+  const t = await c.ok("POST", "/today/items", { taskId: hang.id });
+  await c.ok("POST", `/today/items/${find(t, "5-minute hang").id}/pop`);
+  await c.ok("PUT", "/me", { name: "Zed Z" });
+  assert.equal((await c.call("POST", "/account/delete", { confirm: "yes" })).status, 400);
+  await c.ok("POST", "/account/delete", { confirm: "delete my account" });
+  assert.equal((await c.call("GET", "/me")).status, 401, "signed out");
+  const left = [...(store as unknown as { data: Map<string, unknown> }).data.keys()].filter((k) => k.includes("zed"));
+  assert.deepEqual(left, [], "nothing left under the account");
+  await c.ok("POST", "/auth/google", { credential: "zed" });
+  const me = await c.ok("GET", "/me");
+  assert.equal(me.user.name, "zed", "a fresh account, not the old name");
+  assert.equal(me.settings.onboarded, false);
+});

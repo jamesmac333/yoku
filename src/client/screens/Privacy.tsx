@@ -61,9 +61,9 @@ export function Privacy({ onBack }: { onBack: () => void }) {
 
       <H>Your choices</H>
       <P>
-        In Settings you can <b>download all your data</b> as a file at any time, and <b>Start over</b> to delete everything you've put in.
-        To delete your account completely, including your name and email, email <a href={`mailto:${CONTACT}`} className="font-bold text-ink">{CONTACT}</a> and
-        it will be done within 30 days. You can also ask what's held about you or have it corrected, as the New Zealand Privacy Act 2020 allows.
+        In Settings you can <b>download all your data</b> as a file at any time, <b>Start over</b> to delete everything you've put in, or
+        <b> Delete my account</b> to remove your account completely, including your name and email. If you'd rather, email{" "}
+        <a href={`mailto:${CONTACT}`} className="font-bold text-ink">{CONTACT}</a> and it will be done within 30 days. You can also ask what's held about you or have it corrected, as the New Zealand Privacy Act 2020 allows.
         You can remove Yoku's access to your Google account at any time from your Google Account settings.
       </P>
 

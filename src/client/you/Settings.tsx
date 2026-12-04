@@ -60,6 +60,7 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const today = appDate(new Date(), s.timeZone, s.dayStartHour);
 
   async function save(patch: Partial<S>) {
@@ -189,12 +190,16 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
         </Row>
       </Section>
 
-      <Section title="Start over">
+      <Section title="Start over or leave">
         <Row label="Start over" sub="Delete everything and go through setup again">
           <button type="button" onClick={() => setResetting(true)} className="rounded-xl border-0 bg-white px-3.5 py-2 text-[13px] font-extrabold text-[#B4235A]">Start over</button>
         </Row>
+        <Row label="Delete my account" sub="Remove your account and everything in it, for good">
+          <button type="button" onClick={() => setDeleting(true)} className="rounded-xl border-0 bg-white px-3.5 py-2 text-[13px] font-extrabold text-[#B4235A]">Delete</button>
+        </Row>
       </Section>
       {resetting && <StartOverSheet onClose={() => setResetting(false)} onDone={onChanged} />}
+      {deleting && <DeleteAccountSheet onClose={() => setDeleting(false)} onDone={onSignedOut} />}
 
       <a href="/privacy" className="text-center text-[13px] font-extrabold text-ink">Privacy and terms</a>
       <button type="button" onClick={async () => { await api.signOut(); onSignedOut(); }}
@@ -223,6 +228,36 @@ function StartOverSheet({ onClose, onDone }: { onClose: () => void; onDone: () =
           <input autoFocus className={FIELD} value={text} onChange={(e) => setText(e.target.value)} autoCapitalize="none" autoComplete="off" /></label>
         {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
         <PrimaryButton type="submit" disabled={!ok || busy}>{busy ? "Starting over…" : "Delete everything and start over"}</PrimaryButton>
+        <TextButton quiet onClick={onClose}>Cancel</TextButton>
+      </form>
+    </Sheet>
+  );
+}
+
+function DeleteAccountSheet({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const ok = text.trim().toLowerCase() === "delete my account";
+  const go = async () => {
+    setBusy(true); setError("");
+    try { await api.deleteAccount(); onDone(); } catch (e) { setError((e as Error).message); setBusy(false); }
+  };
+  return (
+    <Sheet title="Delete my account" onClose={onClose}>
+      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (ok && !busy) go(); }}>
+        <h2 className="m-0 text-[22px] font-extrabold">Delete your account?</h2>
+        <p className="m-0 text-sm font-medium leading-relaxed text-quiet">
+          This permanently deletes your account: your name and email, every theme and task, every pop, your pay history and your settings.
+          You'll be signed out. It can't be undone. Backups are cleared within 14 days.
+        </p>
+        <p className="m-0 text-sm font-medium leading-relaxed text-quiet">Want a copy first? Use Download my data before you delete.</p>
+        <label className="flex flex-col gap-2"><span className="text-[15px] font-extrabold">Type "delete my account" to confirm</span>
+          <input autoFocus className={FIELD} value={text} onChange={(e) => setText(e.target.value)} autoCapitalize="none" autoComplete="off" /></label>
+        {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
+        <button type="submit" disabled={!ok || busy} className="rounded-[18px] border-0 bg-[#B4235A] p-4 text-base font-extrabold text-white disabled:opacity-40">
+          {busy ? "Deleting…" : "Delete my account for good"}
+        </button>
         <TextButton quiet onClick={onClose}>Cancel</TextButton>
       </form>
     </Sheet>

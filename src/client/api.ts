@@ -58,6 +58,7 @@ export const api = {
   month: (ym: string) => call<MonthTotals>("GET", `/stats/month/${ym}`),
   profile: () => call<ProfileStats>("GET", "/stats/profile"),
   updateMe: (name: string) => call<User>("PUT", "/me", { name }),
+  deleteAccount: () => call<{ ok: true }>("POST", "/account/delete", { confirm: "delete my account" }),
   startOver: () => call<{ ok: true }>("POST", "/account/start-over", { confirm: "start over" }),
   markPaid: (payday: string) => call<PayPeriod>("POST", `/periods/${payday}/paid`, {}),
   completeOnboarding: (p: OnboardingPayload) => call<Settings>("POST", "/onboarding", p),
