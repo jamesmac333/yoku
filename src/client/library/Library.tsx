@@ -3,7 +3,7 @@ import { LEVELS, type Group, type GroupStats, type Level, type Me, type Settings
 import { formatCents, paysMoney } from "../../shared/rules.ts";
 import { api } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
-import { Chip, PrimaryButton, TextButton, CloseIcon } from "../components/ui.tsx";
+import { Chip, PrimaryButton, TextButton, CloseIcon, PlusIcon } from "../components/ui.tsx";
 import { revealOnFocus, useLockedPage, useVisibleArea } from "../components/viewport.ts";
 import {
   DAY_KIND, DAYS, FREQ_LABEL, FrequencyPicker, habitColour, HOUSEHOLD_COPY, ideasForSide, LevelPicker, PERSONAL_COPY, TaskComposer, tidy,
@@ -81,7 +81,7 @@ export function Library({ me, nav }: { me: Me; nav: ReactNode }) {
               <button type="button" onClick={() => setOpen({ kind: "new", side, name: "" })}
                 className="flex items-center justify-center gap-2 rounded-[20px] border-2 border-dashed bg-white/50 px-4 py-4 text-[15px] font-extrabold text-ink"
                 style={{ borderColor: sec.strong }}>
-                <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-full text-lg text-white" style={{ background: sec.strong }}>+</span>
+                <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-full text-white" style={{ background: sec.strong }}><PlusIcon size={13} /></span>
                 New {side === "personal" ? "habit" : "household area"}
               </button>
               {archived.length > 0 && (

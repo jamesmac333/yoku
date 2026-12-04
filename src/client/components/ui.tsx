@@ -64,3 +64,16 @@ export function CloseIcon({ size = 14 }: { size?: number }) {
     </svg>
   );
 }
+
+/** Small drawn icons for round buttons. Drawn, not typed, so they sit dead centre on every phone */
+function Glyph({ d, size = 14, weight = 2.4 }: { d: string; size?: number; weight?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 14 14" aria-hidden="true" className="block flex-none">
+      <path d={d} fill="none" stroke="currentColor" strokeWidth={weight} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+export const PlusIcon = ({ size }: { size?: number }) => <Glyph d="M7 2v10M2 7h10" size={size} />;
+export const MinusIcon = ({ size }: { size?: number }) => <Glyph d="M2 7h10" size={size} />;
+export const CheckIcon = ({ size }: { size?: number }) => <Glyph d="M2.5 7.5 5.5 10.5 11.5 3.5" size={size} weight={2.2} />;
+export const ChevronIcon = ({ dir, size }: { dir: "left" | "right"; size?: number }) => <Glyph d={dir === "left" ? "M9 2.5 4.5 7 9 11.5" : "M5 2.5 9.5 7 5 11.5"} size={size} />;
