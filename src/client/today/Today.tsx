@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BankView, ColourKey, Group, Me, PackItem, Recommendation, Task, TodayView, PopResult } from "../../shared/model.ts";
 import { LEVELS } from "../../shared/model.ts";
-import { ENERGY_COUNT, formatCents, paysMoney } from "../../shared/rules.ts";
+import { ENERGY_COUNT, formatCents, paysMoney, rewardFor } from "../../shared/rules.ts";
+import { Pill } from "../components/Pill.tsx";
 import { api, type AddItem } from "../api.ts";
 import { Sheet } from "../components/Sheet.tsx";
 import { PrimaryButton, TextButton, PlusIcon, MinusIcon } from "../components/ui.tsx";
@@ -401,6 +402,7 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
   const [energy, setEnergy] = useState<keyof typeof ENERGY_COUNT>("steady");
   const [sheet, setSheet] = useState<null | "oneoff" | "new">(null);
   const [error, setError] = useState("");
+  const packRef = useRef<HTMLDivElement>(null);
   const { weekday } = dateParts(today.date);
   const s = me.settings;
   const free = recs.filter((r) => !r.inPack);
@@ -425,9 +427,10 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
         </div>
       </div>
 
+      <PickedBar items={today.pack.items} recs={recs} settings={s} colourOf={colourOf} onRemove={onRemove} watch={packRef} />
       {today.pack.items.length > 0 ? (
         <>
-          <Pack items={today.pack.items} colourOf={colourOf} justPopped={null} onPop={onRemove} onHold={onRemove} tapLabel={(i) => `Let go of ${i.name}`} />
+          <div ref={packRef}><Pack items={today.pack.items} colourOf={colourOf} justPopped={null} onPop={onRemove} onHold={onRemove} tapLabel={(i) => `Let go of ${i.name}`} /></div>
           <span className="-mt-2 text-xs font-semibold text-quiet">{today.pack.items.length} in your pack. Tap a pill to let it go.</span>
         </>
       ) : (
@@ -451,5 +454,55 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
           onPick={onAdd} onClose={() => setSheet(null)} onTaskCreated={onTaskCreated} />
       )}
     </main>
+  );
+}
+
+/** What today's picks are worth, from each task's level and price */
+function pickedValue(items: PackItem[], recs: Recommendation[], settings: Me["settings"]) {
+  let points = 0, cents = 0;
+  for (const i of items) {
+    const price = recs.find((r) => r.task.id === i.taskId)?.task.priceCents ?? null;
+    const v = rewardFor(i, settings, price);
+    points += v.points; cents += v.cents;
+  }
+  return { points, cents };
+}
+
+/**
+ * Once the pack has scrolled out of view on the morning screen, a slim bar pinned to the top keeps your picks
+ * in sight: mini pills (tap to let one go), how many, and what they're worth. Tapping the bar goes back up.
+ */
+function PickedBar({ items, recs, settings, colourOf, onRemove, watch }: {
+  items: PackItem[]; recs: Recommendation[]; settings: Me["settings"]; colourOf: (i: PackItem) => ColourKey;
+  onRemove: (i: PackItem) => void; watch: React.RefObject<HTMLDivElement | null>;
+}) {
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    const el = watch.current;
+    if (!el) { setHidden(false); return; }
+    const io = new IntersectionObserver(([e]) => setHidden(!e.isIntersecting), { rootMargin: "-40px 0px 0px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [watch, items.length > 0]);
+  if (!hidden || !items.length) return null;
+  const { points, cents } = pickedValue(items, recs, settings);
+  const worth = [points ? `${points} pts` : "", cents ? formatCents(cents).replace(/\.00$/, "") : ""].filter(Boolean).join(" · ");
+  return (
+    <div className="fixed inset-x-0 top-0 z-30 flex justify-center px-3" style={{ paddingTop: "max(8px, env(safe-area-inset-top))" }}>
+      <div className="fade-in flex w-full max-w-[540px] items-center gap-3 rounded-[20px] bg-ink px-3.5 py-2.5 text-white shadow-[0_10px_24px_rgba(30,27,46,0.25)]">
+        <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="flex flex-none flex-col border-0 bg-transparent p-0 text-left text-white">
+          <span className="text-[13px] font-extrabold">{items.length} picked</span>
+          {worth && <span className="text-[11px] font-bold text-white/70">{worth}</span>}
+        </button>
+        <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-0.5">
+          {items.map((i) => (
+            <button key={i.id} type="button" onClick={() => onRemove(i)} aria-label={`Let go of ${i.name}`} title={i.name}
+              className="flex flex-none items-center rounded-full border-0 bg-white/15 p-1">
+              <Pill level={i.level} colour={colourOf(i)} width={30} />
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }

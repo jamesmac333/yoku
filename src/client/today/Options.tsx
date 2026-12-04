@@ -64,8 +64,10 @@ export function TopOptions({ title, recs, groups, settings, onPick, added }: {
  * Every task in one scroll, under habit headings (open to start; tap one to fold it), with a search that
  * stays at the top. Personal and household habits sit together; each task shows what it earns.
  */
-export function HabitBrowser({ recs, groups, settings, preferGroup, onPick, added }: {
+export function HabitBrowser({ recs, groups, settings, preferGroup, onPick, added, pinSearch = true }: {
   recs: Recommendation[]; groups: Group[]; settings: Settings; preferGroup?: string | null; onPick: (r: Recommendation) => void; added?: Set<string>;
+  /** Keep the search at the top while scrolling (off inside the Add sheet, where the added strip is pinned instead) */
+  pinSearch?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [folded, setFolded] = useState<Set<string>>(new Set());
@@ -77,7 +79,7 @@ export function HabitBrowser({ recs, groups, settings, preferGroup, onPick, adde
     .sort((a, b) => Number(b.id === preferGroup) - Number(a.id === preferGroup) || Number(a.side === "household") - Number(b.side === "household") || a.createdAt.localeCompare(b.createdAt));
   return (
     <div className="flex flex-col gap-3">
-      <div className="sticky top-0 z-10 -mx-1 bg-white px-1 pb-1 pt-1">
+      <div className={`${pinSearch ? "sticky top-0 z-10" : ""} -mx-1 bg-white px-1 pb-1 pt-1`}>
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a task" aria-label="Find a task" autoComplete="off"
           className="w-full rounded-2xl border-[1.5px] border-line bg-white px-4 py-3 text-base font-bold text-ink outline-none focus:border-ink" />
       </div>

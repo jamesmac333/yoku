@@ -74,6 +74,19 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
         ) : <TextButton quiet onClick={onClose}>Done</TextButton>}
       </div>
       <span className="sr-only" aria-live="polite">{lastAdded ? `${lastAdded.name} added to today` : ""}</span>
+      {added.length > 0 && (
+        <div className="sticky -top-3 z-20 -mx-5 -mt-1 border-b border-line bg-white px-5 py-2.5">
+          <div className="flex items-center gap-2 overflow-x-auto">
+            <span className="flex-none text-xs font-extrabold text-quiet">Added today</span>
+            {added.map((a) => (
+              <span key={a.key} className="added-pop flex flex-none items-center gap-1 rounded-full bg-ink py-1 pl-2 pr-2.5 text-xs font-extrabold text-white">
+                <svg width="11" height="11" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.5 5.5 10.5 11.5 3.5" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                {a.name}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
       <Segmented label="Add from" value={tab} onChange={setTab} options={[["suggestions", "Suggestions"], ["new", "New task"], ["oneoff", "One-off"]]} />
       {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
 
@@ -85,7 +98,7 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
               groups={groups} settings={settings} onPick={pickRec} added={addedKeys} />
           )}
           {open.length > 0 && <span className="-mb-1 mt-1 text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">All your tasks</span>}
-          <HabitBrowser recs={open} groups={groups} settings={settings} preferGroup={preferGroup} onPick={pickRec} added={addedKeys} />
+          <HabitBrowser recs={open} groups={groups} settings={settings} preferGroup={preferGroup} onPick={pickRec} added={addedKeys} pinSearch={false} />
         </>
       )}
       {tab !== "suggestions" && lastAdded && (
