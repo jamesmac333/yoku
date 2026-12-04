@@ -70,7 +70,12 @@ export interface PackItem {
   completionId: string | null; // set once popped
   /** For repeatable tasks: which go at it this is today (1, 2, 3…) */
   round: number;
+  /** A one-off that was scheduled ahead for this day */
+  scheduled?: boolean;
 }
+
+/** A one-off waiting for its day. On that day it's already in the pack */
+export interface ScheduledOneOff { id: string; itemId: string; name: string; level: Level; date: string }
 
 /** The pack for one app day (days start at the reset hour, 3am by default) */
 export interface DayPack {

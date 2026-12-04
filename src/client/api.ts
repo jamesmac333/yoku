@@ -1,4 +1,4 @@
-import type { BankView, ColourKey, Frequency, Group, GroupStats, Level, Me, PayPeriod, PeriodDetail, PopResult, MonthTotals, ProfileStats, Recommendation, Settings, Side, Task, TodayView, User, Weekday } from "../shared/model.ts";
+import type { ScheduledOneOff, BankView, ColourKey, Frequency, Group, GroupStats, Level, Me, PayPeriod, PeriodDetail, PopResult, MonthTotals, ProfileStats, Recommendation, Settings, Side, Task, TodayView, User, Weekday } from "../shared/model.ts";
 
 export type AddItem = { taskId: string } | { oneOff: { name: string; level: Level } };
 export interface NewTask { side: Side; groupId: string; name: string; level: Level; frequency: Frequency; preferredDay: Weekday | null; repeatable?: boolean }
@@ -50,6 +50,9 @@ export const api = {
   today: () => call<TodayView>("GET", "/today"),
   addToToday: (items: AddItem[]) => call<TodayView>("POST", "/today/items", { items }),
   removeFromToday: (itemId: string) => call<TodayView>("DELETE", `/today/items/${itemId}`),
+  scheduled: () => call<ScheduledOneOff[]>("GET", "/scheduled"),
+  scheduleOneOff: (name: string, level: Level, date: string) => call<ScheduledOneOff[]>("POST", "/scheduled", { name, level, date }),
+  cancelScheduled: (id: string) => call<ScheduledOneOff[]>("DELETE", `/scheduled/${id}`),
   swap: (itemId: string, item: AddItem) => call<TodayView>("POST", `/today/items/${itemId}/swap`, item),
   pop: (itemId: string, at?: string) => call<PopResult>("POST", `/today/items/${itemId}/pop`, at ? { at } : {}),
   undo: (itemId: string) => call<TodayView>("POST", `/today/items/${itemId}/undo`, {}),
