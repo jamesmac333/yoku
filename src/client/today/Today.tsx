@@ -405,9 +405,8 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
   const s = me.settings;
   const free = recs.filter((r) => !r.inPack);
   const count = ENERGY_COUNT[energy];
-  const lists = ([["personal", "Personal"], ["household", "Household"]] as const)
-    .filter(([side]) => (side === "personal" ? s.personalOn : s.householdOn))
-    .map(([side, label]) => ({ label, list: free.filter((r) => r.task.side === side).slice(0, count) }));
+  // Personal and household together, best first
+  const suggested = [...free].sort((a, b) => b.rank - a.rank).slice(0, count);
   const tap = async (r: Recommendation) => { setError(""); try { await onAdd({ taskId: r.task.id }); } catch (e) { setError((e as Error).message); } };
 
   return (
@@ -436,10 +435,10 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
       )}
 
       {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
-      {lists.map(({ label, list }) => <TopOptions key={label} title={`Suggested for a ${energy} day · ${label}`} recs={list} groups={groups} settings={s} onPick={tap} />)}
+      <TopOptions title={`Suggested for a ${energy} day`} recs={suggested} groups={groups} settings={s} onPick={tap} />
       {free.length > 0 && (
         <>
-          <span className="-mb-2 mt-1 text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">All tasks, by habit</span>
+          <span className="-mb-2 mt-1 text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">All your tasks</span>
           <HabitBrowser recs={free} groups={groups} settings={s} onPick={tap} />
         </>
       )}

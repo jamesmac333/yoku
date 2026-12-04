@@ -81,10 +81,10 @@ export function PickerSheet({ title, subtitle, recs, groups, settings, today, pr
         <>
           {recs.length === 0 && <span className="text-sm font-semibold text-quiet">No tasks yet. Add one under New task.</span>}
           {open.length > 0 && !preferGroup && (
-            <TopOptions title="Suggested now" recs={open.slice(0, 3)}
+            <TopOptions title="Suggested now" recs={[...open].sort((a, b) => b.rank - a.rank).slice(0, 3)}
               groups={groups} settings={settings} onPick={pickRec} added={addedKeys} />
           )}
-          {open.length > 0 && <span className="-mb-1 mt-1 text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">All tasks, by habit</span>}
+          {open.length > 0 && <span className="-mb-1 mt-1 text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">All your tasks</span>}
           <HabitBrowser recs={open} groups={groups} settings={settings} preferGroup={preferGroup} onPick={pickRec} added={addedKeys} />
         </>
       )}

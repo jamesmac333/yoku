@@ -19,8 +19,8 @@ export function frequencyLabel(f: Frequency): string {
 export const takesDay = (f: Frequency) => f === "weekly" || f === "fortnightly" || f === "monthly";
 export const WEEKS_PER_PERIOD: Record<PayFrequency, number> = { weekly: 1, fortnightly: 2, monthly: 52 / 12 };
 /** Morning recommendations shown before "see all", by energy */
-/** How many suggestions each side shows on the morning screen, by mood. The rest are a tap away, grouped by habit */
-export const ENERGY_COUNT = { low: 2, steady: 3, bright: 4 } as const;
+/** How many suggestions the morning screen shows, personal and household together, by mood. The rest are a tap away, grouped by habit */
+export const ENERGY_COUNT = { low: 3, steady: 5, bright: 7 } as const;
 
 /** Round cents to the nearest 50c, never below 50c */
 export function roundToFiftyCents(cents: number): number {
