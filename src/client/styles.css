@@ -109,3 +109,12 @@ body {
 @keyframes after-flip { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .after-flip { animation: after-flip .45s cubic-bezier(.2,0,.2,1) 1.15s both; }
 @media (prefers-reduced-motion: reduce) { .after-flip { animation: none; } }
+
+/* Onboarding: the pocket money price reveal */
+.price-reveal { animation: sheet-in .35s ease-out both; }
+.price-tile { animation: price-tile .45s cubic-bezier(.2,.9,.3,1.2) both; }
+.price-pill { display: inline-block; animation: price-drop .6s cubic-bezier(.3,1.5,.5,1) both; }
+.price-note { animation: fade-in .4s ease-out 1.2s both; }
+@keyframes price-tile { from { opacity: 0; transform: translateY(14px) scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes price-drop { 0% { transform: translateY(-38px) rotate(-18deg); } 60% { transform: translateY(4px) rotate(4deg); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .price-reveal, .price-tile, .price-pill, .price-note { animation: none; } }
