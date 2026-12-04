@@ -18,20 +18,20 @@ const PERSONAL: [string, string, string, string][] = [
   ["Creative", "Paint trees", "M", "w"], ["Creative", "Draw for 10 minutes", "E", "d"], ["Creative", "Photography walk", "M", "w"],
   ["Creative", "Start a painting", "M", "a"], ["Creative", "Finish a painting", "H", "a"], ["Creative", "Sketch something in front of you", "E", "a"],
   ["Creative", "Write a page (journal or story)", "E", "a"], ["Creative", "Practise an instrument for 15 minutes", "M", "w"],
-  ["Creative", "Edit and share a photo", "E", "a"], ["Creative", "Make something by hand", "M", "a"],
+  ["Creative", "Edit and share a photo", "E", "a"], ["Creative", "Make something by hand", "M", "a"], ["Creative", "A whole afternoon of painting or making", "X", "m"],
   ["Health", "Meditate for 10 minutes", "E", "d"], ["Health", "Eat 3 vegetables", "E", "d"], ["Health", "Eat a piece of fruit", "E", "d"],
   ["Health", "Slept 7+ hours last night", "M", "d"], ["Health", "Phone away 30 minutes before bed", "E", "d"],
-  ["Health", "20 minutes outside in nature", "E", "d"], ["Health", "Write down three good things", "E", "d"], ["Health", "5-minute mindful pause", "E", "d"],
+  ["Health", "20 minutes outside in nature", "E", "d"], ["Health", "Write down three good things", "E", "d"], ["Health", "5-minute mindful pause", "E", "d"], ["Health", "A screen-free evening", "H", "w"], ["Health", "A full week of early nights", "X", "w"],
   ["Fitness", "40 push-ups", "M", "d"], ["Fitness", "Stretch for 5 minutes", "E", "d"], ["Fitness", "Go to the gym", "H", "w"],
   ["Fitness", "Follow a yoga tutorial", "M", "w"], ["Fitness", "1-minute plank", "E", "d"], ["Fitness", "Go for a run", "H", "w"],
   ["Fitness", "Nature walk", "M", "w"], ["Fitness", "30-minute walk or bike ride", "M", "d"], ["Fitness", "10-minute brisk walk", "E", "d"],
-  ["Fitness", "Reach 7,000 steps", "M", "d"], ["Fitness", "Bodyweight strength session", "M", "w"], ["Fitness", "Swim", "H", "a"], ["Fitness", "Play a sport", "H", "a"],
+  ["Fitness", "Reach 7,000 steps", "M", "d"], ["Fitness", "Bodyweight strength session", "M", "w"], ["Fitness", "Swim", "H", "a"], ["Fitness", "Play a sport", "H", "a"], ["Fitness", "Long hike or bike ride", "X", "m"],
   ["Hobby", "Read 20 pages", "E", "d"], ["Hobby", "Play a game of Magic", "M", "a"], ["Hobby", "Work on a puzzle", "E", "a"],
-  ["Hobby", "Cook a new recipe", "M", "a"], ["Hobby", "Plant something new", "M", "a"], ["Hobby", "20 minutes on a hobby project", "M", "w"],
+  ["Hobby", "Cook a new recipe", "M", "a"], ["Hobby", "Plant something new", "M", "a"], ["Hobby", "20 minutes on a hobby project", "M", "w"], ["Hobby", "An hour on a hobby project", "H", "w"], ["Hobby", "Finish a book", "X", "m"],
   ["Learning", "20 minutes on a course or skill", "M", "w"], ["Learning", "Language practice for 10 minutes", "E", "d"],
-  ["Learning", "Listen to an educational podcast", "E", "a"], ["Learning", "Read about something new", "E", "a"],
+  ["Learning", "Listen to an educational podcast", "E", "a"], ["Learning", "Read about something new", "E", "a"], ["Learning", "Finish a lesson or module", "H", "w"], ["Learning", "Complete a course", "X", "a"],
   ["Social", "Call or message a friend", "E", "w"], ["Social", "Catch up with family", "E", "w"], ["Social", "Share a meal with someone", "M", "w"],
-  ["Social", "Do something kind for someone", "E", "w"], ["Social", "Plan a social outing", "M", "a"], ["Social", "Volunteer", "H", "m"],
+  ["Social", "Do something kind for someone", "E", "w"], ["Social", "Plan a social outing", "M", "a"], ["Social", "Volunteer", "H", "m"], ["Social", "Host a dinner", "H", "m"], ["Social", "Plan a weekend away with friends", "X", "a"],
 ];
 
 const HOUSEHOLD: [string, string, string, string][] = [
@@ -62,19 +62,24 @@ export const CHORE_BANK: BankTask[] = HOUSEHOLD.map(toTask("household"));
 
 /** Starter habits offered when setting up: personal, specific, each with ideas from rough days to best days */
 type Idea = [name: string, level: Level, frequency: Frequency];
-export const STARTER_HABITS: { name: string; category: string; ideas: Idea[] }[] = [
-  { name: "Get fitter", category: "Fitness", ideas: [["Stretch for 2 minutes", 0, "daily"], ["10 push-ups", 0, "daily"], ["20-minute walk", 1, "daily"], ["30-minute run", 2, "weekly"], ["Full gym session", 3, "weekly"]] },
-  { name: "Sleep better", category: "Health", ideas: [["Phone away by 10pm", 0, "daily"], ["In bed by 10:30", 0, "daily"], ["No coffee after 2pm", 1, "daily"], ["Wind-down routine, no screens", 1, "daily"], ["A whole week of early nights", 3, "weekly"]] },
-  { name: "Eat better", category: "Health", ideas: [["Drink a big glass of water", 0, "daily"], ["Add a piece of fruit", 0, "daily"], ["Cook instead of takeaways", 1, "daily"], ["Plan the week's meals", 2, "weekly"], ["Try a new healthy recipe", 2, "weekly"]] },
-  { name: "Be more creative", category: "Creative", ideas: [["Doodle for 5 minutes", 0, "daily"], ["Write down one idea", 0, "daily"], ["Make something for 30 minutes", 1, "daily"], ["Finish a small project", 2, "weekly"], ["A whole afternoon of making", 3, "monthly"]] },
-  { name: "Learn to paint", category: "Creative", ideas: [["Watch a 5-minute tutorial", 0, "daily"], ["Paint one small swatch", 0, "daily"], ["Practise for 20 minutes", 1, "daily"], ["Finish a small painting", 2, "weekly"], ["Paint something you're proud of", 3, "monthly"]] },
-  { name: "Read more", category: "Hobby", ideas: [["Read one page", 0, "daily"], ["Read for 10 minutes before bed", 0, "daily"], ["Read a chapter", 1, "daily"], ["An hour with a book, no phone", 2, "weekly"], ["Finish a book", 3, "monthly"]] },
-  { name: "Socialise more", category: "Social", ideas: [["Text a friend", 0, "daily"], ["Reply to that message", 0, "adhoc"], ["Call someone you miss", 1, "weekly"], ["Catch up for a coffee", 2, "weekly"], ["Host a dinner or plan an outing", 3, "monthly"]] },
-  { name: "Feel calmer", category: "Health", ideas: [["Three slow breaths", 0, "daily"], ["Write one thing you're grateful for", 0, "daily"], ["10-minute walk without your phone", 1, "daily"], ["15 minutes of meditation", 1, "daily"], ["A screen-free evening", 2, "weekly"]] },
-  { name: "Learn a language", category: "Learning", ideas: [["Learn 3 new words", 0, "daily"], ["One app lesson", 0, "daily"], ["20 minutes of practice", 1, "daily"], ["Watch a show in that language", 2, "weekly"], ["Have a real conversation", 3, "monthly"]] },
-  { name: "Spend less time on my phone", category: "Health", ideas: [["Phone out of the bedroom", 0, "daily"], ["No phone at meals", 0, "daily"], ["An hour with it in another room", 1, "daily"], ["Delete one app for the week", 2, "weekly"], ["A phone-free day", 3, "monthly"]] },
+export const STARTER_HABITS: { name: string; keywords: RegExp; category: string; ideas: Idea[] }[] = [
+  { name: "Get fitter", keywords: /fit|gym|strong|run|5k|10k|marathon|exercise|workout|train|muscle|weight|push.?up|cardio|active/, category: "Fitness", ideas: [["Stretch for 2 minutes", 0, "daily"], ["10 push-ups", 0, "daily"], ["20-minute walk", 1, "daily"], ["30-minute run", 2, "weekly"], ["Full gym session", 3, "weekly"]] },
+  { name: "Sleep better", keywords: /sleep|bed ?time|tired|rest|insomnia|early night/, category: "Health", ideas: [["Phone away by 10pm", 0, "daily"], ["In bed by 10:30", 0, "daily"], ["No coffee after 2pm", 1, "daily"], ["Wind-down routine, no screens", 1, "daily"], ["A whole week of early nights", 3, "weekly"]] },
+  { name: "Eat better", keywords: /eat|food|diet|nutrition|cook healthy|veg|sugar|snack|takeaway|\bwater\b|hydrat/, category: "Health", ideas: [["Drink a big glass of water", 0, "daily"], ["Add a piece of fruit", 0, "daily"], ["Cook instead of takeaways", 1, "daily"], ["Plan the week's meals", 2, "weekly"], ["Try a new healthy recipe", 2, "weekly"]] },
+  { name: "Be more creative", keywords: /creativ|make things|craft|design|write|writing/, category: "Creative", ideas: [["Doodle for 5 minutes", 0, "daily"], ["Write down one idea", 0, "daily"], ["Make something for 30 minutes", 1, "daily"], ["Finish a small project", 2, "weekly"], ["A whole afternoon of making", 3, "monthly"]] },
+  { name: "Learn to paint", keywords: /paint|draw|sketch|art|illustrat|watercolou?r/, category: "Creative", ideas: [["Watch a 5-minute tutorial", 0, "daily"], ["Paint one small swatch", 0, "daily"], ["Practise for 20 minutes", 1, "daily"], ["Finish a small painting", 2, "weekly"], ["Paint something you're proud of", 3, "monthly"]] },
+  { name: "Learn an instrument", keywords: /guitar|piano|instrument|ukulele|drum|violin|bass|sing|music|keyboard/, category: "Creative", ideas: [["Play for 5 minutes", 0, "daily"], ["Learn one new chord or scale", 0, "daily"], ["Practise for 20 minutes", 1, "daily"], ["Learn a whole song", 2, "weekly"], ["Play for someone", 3, "monthly"]] },
+  { name: "Read more", keywords: /read|book/, category: "Hobby", ideas: [["Read one page", 0, "daily"], ["Read for 10 minutes before bed", 0, "daily"], ["Read a chapter", 1, "daily"], ["An hour with a book, no phone", 2, "weekly"], ["Finish a book", 3, "monthly"]] },
+  { name: "Socialise more", keywords: /social|friend|people|connect|lonely|family|catch up|go out/, category: "Social", ideas: [["Text a friend", 0, "daily"], ["Reply to that message", 0, "adhoc"], ["Call someone you miss", 1, "weekly"], ["Catch up for a coffee", 2, "weekly"], ["Host a dinner or plan an outing", 3, "monthly"]] },
+  { name: "Feel calmer", keywords: /calm|stress|anxi|meditat|mindful|relax|breath|grateful|gratitude|journal/, category: "Health", ideas: [["Three slow breaths", 0, "daily"], ["Write one thing you're grateful for", 0, "daily"], ["10-minute walk without your phone", 1, "daily"], ["15 minutes of meditation", 1, "daily"], ["A screen-free evening", 2, "weekly"]] },
+  { name: "Learn a language", keywords: /language|spanish|french|japanese|german|italian|māori|maori|mandarin|duolingo/, category: "Learning", ideas: [["Learn 3 new words", 0, "daily"], ["One app lesson", 0, "daily"], ["20 minutes of practice", 1, "daily"], ["Watch a show in that language", 2, "weekly"], ["Have a real conversation", 3, "monthly"]] },
+  { name: "Spend less time on my phone", keywords: /phone|screen|scroll|social media|instagram|tiktok|doomscroll|digital/, category: "Health", ideas: [["Phone out of the bedroom", 0, "daily"], ["No phone at meals", 0, "daily"], ["An hour with it in another room", 1, "daily"], ["Delete one app for the week", 2, "weekly"], ["A phone-free day", 3, "monthly"]] },
 ];
-const starterFor = (name: string) => STARTER_HABITS.find((h) => h.name.toLowerCase() === name.trim().toLowerCase());
+/** The starter habit a habit name matches: exactly, or by its words ("go to the gym" → Get fitter) */
+const starterFor = (name: string) => {
+  const n = name.trim().toLowerCase();
+  return STARTER_HABITS.find((h) => h.name.toLowerCase() === n) ?? STARTER_HABITS.find((h) => h.keywords.test(n));
+};
 
 /** Starter theme chips on the "What are you working on?" screen */
 export const STARTER_THEMES = ["Fitness", "Creative", "Health", "Hobby", "Learning", "Social"] as const;
@@ -90,7 +95,7 @@ export const CATEGORY_COLOUR: Record<string, ColourKey> = {
 const KEYWORDS: [string, RegExp][] = [
   ["Fitness", /climb|run|gym|fit|yoga|swim|walk|bike|cycl|sport|strength|lift|hike|tramp|surf|ski|box|dance|pilates|steps|exercise|train/],
   ["Creative", /paint|draw|art|sketch|photo|music|guitar|piano|sing|writ|craft|knit|sew|pott|design|creat|instrument/],
-  ["Health", /sleep|meditat|mind|health|eat|food|diet|water|calm|stress|breath|journal|gratitude|well/],
+  ["Health", /sleep|meditat|mind|health|eat|food|diet|\bwater\b|calm|stress|breath|journal|gratitude|wellbeing/],
   ["Learning", /learn|study|language|japanese|spanish|french|maori|māori|course|read about|podcast|code|skill|class/],
   ["Social", /friend|family|social|people|kind|volunteer|call|catch up|date|connect/],
   ["Hobby", /read|book|game|magic|puzzle|garden|plant|cook|bake|hobby|collect|fish|lego|model/],
@@ -115,15 +120,25 @@ export function colourFor(name: string, used: ColourKey[] = []): ColourKey {
   return PALETTE.find((c) => !used.includes(c)) ?? PALETTE[used.length % PALETTE.length];
 }
 
+/** Order ideas so the first few cover every difficulty, easiest first */
+function spread(tasks: BankTask[]): BankTask[] {
+  const byLevel = [0, 1, 2, 3].map((l) => tasks.filter((t) => t.level === l));
+  const out: BankTask[] = [];
+  while (out.length < tasks.length) for (const group of byLevel) { const t = group.shift(); if (t) out.push(t); }
+  return out;
+}
+
 /** Ideas for a theme: matching bank tasks, or general ones for a theme the app doesn't recognise */
 export function ideasFor(theme: string): BankTask[] {
   const starter = starterFor(theme);
   if (starter) return starter.ideas.map(([name, level, frequency]) => ({ side: "personal", category: starter.category, name, level, frequency }));
   const m = matchTheme(theme);
-  if (m) return PERSONAL_BANK.filter((t) => t.category === m);
+  if (m) return spread(PERSONAL_BANK.filter((t) => t.category === m));
   return [
-    { side: "personal", category: theme, name: `10-minute ${theme.toLowerCase()} practice`, level: 0, frequency: "daily" },
     { side: "personal", category: theme, name: "Watch a short video lesson", level: 0, frequency: "adhoc" },
-    { side: "personal", category: theme, name: `Plan your next ${theme.toLowerCase()} session`, level: 0, frequency: "weekly" },
+    { side: "personal", category: theme, name: `5 minutes of ${theme.toLowerCase()}`, level: 0, frequency: "daily" },
+    { side: "personal", category: theme, name: `20 minutes of ${theme.toLowerCase()}`, level: 1, frequency: "daily" },
+    { side: "personal", category: theme, name: `A proper ${theme.toLowerCase()} session`, level: 2, frequency: "weekly" },
+    { side: "personal", category: theme, name: "Do something you'd be proud to show someone", level: 3, frequency: "monthly" },
   ];
 }
