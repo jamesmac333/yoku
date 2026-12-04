@@ -17,12 +17,19 @@ const edges = (top: boolean, right: boolean, bottom: boolean, left: boolean): Re
   borderTop: top ? EDGE : "none", borderRight: right ? EDGE : "none", borderBottom: bottom ? EDGE : "none", borderLeft: left ? EDGE : "none",
 });
 
-/** A clear plastic dome over the pill: the foil shows through it, with a sheen on the top left, a glint on the plastic between pill and rim, and shade low on the right */
-const DOME: Record<Level, { outline: ReactNode; glint: string; shade: string }> = {
-  0: { outline: <circle cx="60" cy="36" r="30" />, glint: "M36.8 29.8 A24 24 0 0 1 51.8 13.4", shade: "M83 47 A26 26 0 0 1 66 61" },
-  1: { outline: <rect x="16" y="10" width="88" height="52" rx="26" />, glint: "M20 34 A22 22 0 0 1 42 14 L58 14", shade: "M98 42 A22 22 0 0 1 82 58 L64 58" },
-  2: { outline: <rect x="8" y="10" width="104" height="52" rx="26" />, glint: "M11.5 34 A22.5 22.5 0 0 1 34 13.5 L54 13.5", shade: "M106 42 A22 22 0 0 1 90 58 L66 58" },
-  3: { outline: <circle cx="60" cy="36" r="38" />, glint: "M27.5 30.3 A33 33 0 0 1 48.7 5", shade: "M92 50 A34 34 0 0 1 70 69" },
+/** A clear plastic dome over the pill: the foil shows through it, with a sheen on the top left, a glint on the plastic between pill and rim, and a small solid shadow under the pill */
+const DOME: Record<Level, { outline: ReactNode; glint: string }> = {
+  0: { outline: <circle cx="60" cy="36" r="30" />, glint: "M36.8 29.8 A24 24 0 0 1 51.8 13.4" },
+  1: { outline: <rect x="16" y="10" width="88" height="52" rx="26" />, glint: "M20 34 A22 22 0 0 1 42 14 L58 14" },
+  2: { outline: <rect x="8" y="10" width="104" height="52" rx="26" />, glint: "M11.5 34 A22.5 22.5 0 0 1 34 13.5 L54 13.5" },
+  3: { outline: <circle cx="60" cy="36" r="38" />, glint: "M27.5 30.3 A33 33 0 0 1 48.7 5" },
+};
+/** The pill's outline, for a small solid drop shadow under it */
+const PILL_SHADOW: Record<Level, ReactNode> = {
+  0: <circle cx="60" cy="36" r="19" />,
+  1: <rect x="23" y="17" width="74" height="38" rx="19" />,
+  2: <rect x="15" y="16" width="90" height="40" rx="20" />,
+  3: <circle cx="60" cy="36" r="28.5" />,
 };
 function Pocket({ level, colour }: { level: Level; colour: ColourKey | "goal" }) {
   const d = DOME[level];
@@ -35,9 +42,9 @@ function Pocket({ level, colour }: { level: Level; colour: ColourKey | "goal" })
         </radialGradient>
       </defs>
       <g fill="#FFFFFF" fillOpacity="0.14" stroke="#9A9DAA" strokeWidth="1.5">{d.outline}</g>
+      <g transform="translate(1.5 2.5)" fill="#4E5264" opacity="0.3">{PILL_SHADOW[level]}</g>
       <PillShape level={level} colour={colour} />
       <g fill="url(#dome-sheen)" stroke="none">{d.outline}</g>
-      <path d={d.shade} fill="none" stroke="#5E6274" strokeWidth="3" strokeLinecap="round" opacity="0.3" />
       <path d={d.glint} fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" opacity="0.95" />
     </svg>
   );
