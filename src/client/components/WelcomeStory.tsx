@@ -186,7 +186,7 @@ function FreshPack() {
   return (
     <div ref={ref} className="flex flex-col items-center gap-1 rounded-[24px] border-2 border-dashed border-line px-5 py-5 text-center"
       style={{ opacity: p, transform: `scale(${0.92 + easeOut(p) * 0.08})` }}>
-      <span className="text-[17px] font-extrabold">Miss a day? Nothing's lost.</span>
+      <span className="text-[17px] font-extrabold">Miss a day? No worries.</span>
       <span className="text-sm font-semibold text-quiet">Tomorrow's a fresh pack.</span>
     </div>
   );
