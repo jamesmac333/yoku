@@ -17,17 +17,28 @@ const edges = (top: boolean, right: boolean, bottom: boolean, left: boolean): Re
   borderTop: top ? EDGE : "none", borderRight: right ? EDGE : "none", borderBottom: bottom ? EDGE : "none", borderLeft: left ? EDGE : "none",
 });
 
-/** The clear plastic pocket and the pill inside it */
+/** A clear plastic dome over the pill: the foil shows through it, with a sheen on the top left, a glint, and shade low on the right */
+const DOME: Record<Level, { outline: ReactNode; glint: string; shade: string }> = {
+  0: { outline: <circle cx="60" cy="36" r="30" />, glint: "M41 31 A20 20 0 0 1 53 18", shade: "M83 47 A26 26 0 0 1 66 61" },
+  1: { outline: <rect x="16" y="10" width="88" height="52" rx="26" />, glint: "M28 33 A17 17 0 0 1 41 19 L54 19", shade: "M98 42 A22 22 0 0 1 82 58 L64 58" },
+  2: { outline: <rect x="8" y="10" width="104" height="52" rx="26" />, glint: "M20 33 A17 17 0 0 1 33 19 L52 19", shade: "M106 42 A22 22 0 0 1 90 58 L66 58" },
+  3: { outline: <circle cx="60" cy="36" r="38" />, glint: "M35 30 A26 26 0 0 1 50 12", shade: "M92 50 A34 34 0 0 1 70 69" },
+};
 function Pocket({ level, colour }: { level: Level; colour: ColourKey | "goal" }) {
-  const rim = { fill: "#FFFFFF", stroke: "#AEB1BC", strokeWidth: 1.5 };
-  const shine = { stroke: "#FFFFFF", strokeWidth: 3, fill: "none", strokeLinecap: "round" as const, opacity: 0.9 };
+  const d = DOME[level];
   return (
     <svg width="96" height="58" viewBox="0 0 120 72" overflow="visible" aria-hidden="true" className="pocket">
-      {level === 0 && <><circle cx="60" cy="36" r="30" {...rim} /><path d="M36 30 A30 30 0 0 1 54 10" {...shine} /></>}
-      {level === 1 && <rect x="16" y="10" width="88" height="52" rx="26" {...rim} />}
-      {level === 2 && <rect x="8" y="10" width="104" height="52" rx="26" {...rim} />}
-      {level === 3 && <><circle cx="60" cy="36" r="38" {...rim} /><path d="M28 30 A38 38 0 0 1 54 2" {...shine} /></>}
+      <defs>
+        <radialGradient id="dome-sheen" cx="0.32" cy="0.25" r="0.85">
+          <stop offset="0" stopColor="#FFFFFF" stopOpacity="0.5" /><stop offset="0.5" stopColor="#FFFFFF" stopOpacity="0.12" />
+          <stop offset="0.8" stopColor="#FFFFFF" stopOpacity="0.04" /><stop offset="1" stopColor="#4E5264" stopOpacity="0.22" />
+        </radialGradient>
+      </defs>
+      <g fill="#FFFFFF" fillOpacity="0.14" stroke="#9A9DAA" strokeWidth="1.5">{d.outline}</g>
       <PillShape level={level} colour={colour} />
+      <g fill="url(#dome-sheen)" stroke="none">{d.outline}</g>
+      <path d={d.shade} fill="none" stroke="#5E6274" strokeWidth="3" strokeLinecap="round" opacity="0.3" />
+      <path d={d.glint} fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" opacity="0.95" />
     </svg>
   );
 }
