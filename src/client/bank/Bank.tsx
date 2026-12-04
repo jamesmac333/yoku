@@ -125,7 +125,7 @@ function TurnOnChores({ me, onDone }: { me: Me; onDone: () => void }) {
         <span className="text-[15px] font-extrabold">How often are you paid?</span>
         <div className="flex flex-wrap gap-2">{(["weekly", "fortnightly", "monthly"] as PayFrequency[]).map((f) => <Chip key={f} on={freq === f} onClick={() => setFreq(f)}>{f[0].toUpperCase() + f.slice(1)}</Chip>)}</div>
         <label className="flex items-center justify-between gap-3"><span className="text-[15px] font-extrabold">Next payday</span>
-          <input type="date" min={addDays(today, 1)} value={next} onChange={(e) => setNext(e.target.value)} className="rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-sm font-extrabold" /></label>
+          <input type="date" min={addDays(today, 1)} value={next} onChange={(e) => setNext(e.target.value)} className="rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-base font-extrabold" /></label>
         <label className="flex items-center justify-between gap-3"><span className="text-[15px] font-extrabold">Pay cap</span>
           <span className="flex items-center gap-1 font-extrabold">$<input inputMode="decimal" value={cap} onChange={(e) => setCap(e.target.value)} className="w-24 rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-right font-extrabold" aria-label="Pay cap in dollars" /></span></label>
       </div>

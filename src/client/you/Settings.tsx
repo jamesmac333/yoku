@@ -34,7 +34,7 @@ function Row({ label, sub, children }: { label: string; sub?: string; children?:
   );
 }
 
-const INPUT = "rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-[15px] font-extrabold text-ink outline-none focus:border-ink";
+const INPUT = "rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-base font-extrabold text-ink outline-none focus:border-ink";
 
 /** A dollar amount that saves when you leave the box */
 function Money({ cents, onSave, label, max = 100_000 }: { cents: number; onSave: (c: number) => void; label: string; max?: number }) {

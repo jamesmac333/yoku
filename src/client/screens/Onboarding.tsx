@@ -332,7 +332,7 @@ function FrequencyPicker({ value, onChange, day, onDay }: { value: Frequency; on
         <label className="flex items-center gap-2 text-xs font-bold text-quiet">
           Preferred day
           <select value={day ?? ""} onChange={(e) => onDay(e.target.value === "" ? null : (Number(e.target.value) as Weekday))}
-            className="rounded-xl border-[1.5px] border-line bg-white px-2 py-1.5 text-xs font-extrabold text-ink">
+            className="rounded-xl border-[1.5px] border-line bg-white px-2 py-1.5 text-base font-extrabold text-ink">
             <option value="">Any day</option>
             {DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
           </select>
@@ -428,8 +428,8 @@ function TaskComposer({ copy, habit, taken, onAdd }: { copy: SideCopy; habit: Th
     <form onSubmit={(e) => { e.preventDefault(); submit(); }}
       className={`flex flex-col gap-3 rounded-[20px] border-[1.5px] bg-white transition-[padding,border-color] duration-200 ${open ? "border-ink p-3.5" : "border-line p-0"}`}>
       <input value={text} onChange={(e) => setText(e.target.value)} onFocus={() => setActive(true)} placeholder={`Add a task, ${copy.taskExample}`}
-        aria-label={`A small task for ${habit.name}`} maxLength={80}
-        className={`border-0 bg-transparent text-[15px] font-extrabold text-ink outline-none placeholder:font-semibold placeholder:text-[#A19DB0] ${open ? "p-0" : "px-4 py-3.5"}`} />
+        aria-label={`A small task for ${habit.name}`} maxLength={80} name="yoku-task" autoComplete="off" autoCapitalize="sentences"
+        className={`border-0 bg-transparent text-base font-extrabold text-ink outline-none placeholder:font-semibold placeholder:text-[#A19DB0] ${open ? "p-0" : "px-4 py-3.5"}`} />
       {open && (
         <div className="flex flex-col gap-3 [animation:fade-in_.2s_ease]">
           <span className="text-[13px] font-extrabold">How hard is it?{copy.side === "household" ? " Harder jobs earn more." : " Easy for rough days, harder for your best."}</span>
@@ -494,12 +494,44 @@ function HabitHome({ copy, habits, popped, strong, onOpen, onStart }: {
   );
 }
 
+/** The part of the screen the on-screen keyboard leaves free. iPhones don't shrink the page for the keyboard, so the pop-up sizes itself to this */
+function useVisibleArea() {
+  const read = () => {
+    const v = window.visualViewport;
+    return v ? { top: v.offsetTop, height: v.height } : { top: 0, height: window.innerHeight };
+  };
+  const [area, setArea] = useState(read);
+  useEffect(() => {
+    const v = window.visualViewport;
+    if (!v) return;
+    const update = () => setArea(read());
+    v.addEventListener("resize", update);
+    v.addEventListener("scroll", update);
+    return () => { v.removeEventListener("resize", update); v.removeEventListener("scroll", update); };
+  }, []);
+  return area;
+}
+
+/** Stop the page behind a pop-up from scrolling while it's open */
+function useLockedPage() {
+  useEffect(() => {
+    const html = document.documentElement, body = document.body;
+    const before = [html.style.overflow, body.style.overflow];
+    html.style.overflow = "hidden"; body.style.overflow = "hidden";
+    return () => { html.style.overflow = before[0]; body.style.overflow = before[1]; };
+  }, []);
+}
+
 /** The pop-up for one habit: name it, then add and tune its tasks. Saving shrinks it back into the list */
 function HabitSheet({ copy, open, closing, others, onChange, onSave, onCancel, onRemove }: {
   copy: SideCopy; open: OpenHabit; closing: boolean; others: ThemeDraft[];
   onChange: (h: ThemeDraft) => void; onSave: () => void; onCancel: () => void; onRemove: () => void;
 }) {
   const habit = open.habit;
+  const area = useVisibleArea();
+  useLockedPage();
+  // The keyboard is up when it has taken a good chunk of the screen
+  const keyboard = area.height < window.innerHeight * 0.8;
   const [editingTask, setEditingTask] = useState<number | null>(null);
   const isNew = open.i === null;
   const name = tidy(habit.name, 40);
@@ -522,11 +554,12 @@ function HabitSheet({ copy, open, closing, others, onChange, onSave, onCancel, o
     : n < ENOUGH ? `${n} task${n === 1 ? "" : "s"}. ${ENOUGH} or more gives you options on different days`
     : `${n} tasks, from rough days to good ones. Nice`;
   return (
-    <div className="fixed inset-0 z-40" role="dialog" aria-modal="true" aria-label={isNew ? `New ${copy.side} habit` : habit.name}>
+    <div className="fixed inset-x-0 z-40" style={{ top: area.top, height: area.height }} role="dialog" aria-modal="true" aria-label={isNew ? `New ${copy.side} habit` : habit.name}>
       <div className={`absolute inset-0 bg-ink/35 ${closing ? "ob-fade-out" : "fade-in"}`} />
       <div className={`absolute inset-x-0 bottom-0 mx-auto flex max-w-[480px] flex-col overflow-hidden rounded-t-[30px] bg-white ${closing ? "ob-sheet-out" : "ob-sheet-in"}`}
-        style={{ top: "max(20px, env(safe-area-inset-top))" }}>
-        <div className="flex-1 overflow-y-auto">
+        style={{ top: keyboard ? 6 : "max(20px, env(safe-area-inset-top))" }}>
+        <div className="flex-1 overflow-y-auto overscroll-contain"
+          onFocus={(e) => { const el = e.target as HTMLElement; window.setTimeout(() => el.scrollIntoView({ block: "nearest", behavior: "smooth" }), 320); }}>
           <div className="flex flex-col gap-2 px-5 pb-9 pt-4 transition-colors duration-300" style={{ background: bg }}>
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold uppercase tracking-[0.08em]" style={{ color: "rgba(30,27,46,.6)" }}>
@@ -534,8 +567,10 @@ function HabitSheet({ copy, open, closing, others, onChange, onSave, onCancel, o
               </span>
               <button type="button" aria-label="Close" onClick={onSave} className="flex h-9 w-9 items-center justify-center rounded-full border-0 bg-white/60 text-lg font-extrabold text-ink">×</button>
             </div>
-            <input autoFocus={isNew && !habit.name} value={habit.name} onChange={(e) => setName(e.target.value)} placeholder={copy.pickExample.replace(/^e\.g\. /, "")}
-              aria-label={copy.side === "personal" ? "Habit name" : "Area name"} maxLength={40}
+            <input value={habit.name} onChange={(e) => setName(e.target.value)} placeholder={copy.pickExample.replace(/^e\.g\. /, "")}
+              aria-label={copy.side === "personal" ? "Habit" : "Area of the house"} maxLength={40}
+              name={`yoku-${copy.side}-title`} autoComplete="off" autoCapitalize="sentences" enterKeyHint="done"
+              onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
               className="w-full border-0 border-b-2 bg-transparent pb-1 text-[30px] font-extrabold tracking-[-0.02em] text-ink outline-none placeholder:text-ink/30"
               style={{ borderColor: deep }} />
             {isNew && !name && (
@@ -667,7 +702,7 @@ function Payday(p: {
         <label className={row}>
           <span className="text-[15px] font-extrabold">When's your next payday?</span>
           <input type="date" min={addDays(p.today, 1)} value={p.nextPayday} onChange={(e) => p.setNextPayday(e.target.value)}
-            className="rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-sm font-extrabold text-ink" />
+            className="rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-base font-extrabold text-ink" />
         </label>
         <div className="flex flex-col gap-2.5 border-b border-line py-3.5">
           <span className="text-[15px] font-extrabold">How often are you paid?</span>
@@ -682,7 +717,7 @@ function Payday(p: {
             <span className="text-xs font-medium text-quiet">Your goal each {period}. Prices are set so you'd reach it</span></span>
           <span className="flex items-center gap-1 text-[15px] font-extrabold">$
             <input inputMode="decimal" value={p.goal} onChange={(e) => p.setGoal(e.target.value)} aria-label="Goal in dollars"
-              className="w-24 rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-right text-[15px] font-extrabold text-ink" />
+              className="w-24 rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-right text-base font-extrabold text-ink" />
           </span>
         </label>
         <label className="flex items-center justify-between gap-3 py-3.5">
@@ -690,7 +725,7 @@ function Payday(p: {
             <span className="text-xs font-medium text-quiet">The most you'll ever pay yourself each {period}, for big weeks</span></span>
           <span className="flex items-center gap-1 text-[15px] font-extrabold">$
             <input inputMode="decimal" value={p.cap} onChange={(e) => p.setCap(e.target.value)} aria-label="Payout cap in dollars"
-              className="w-24 rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-right text-[15px] font-extrabold text-ink" />
+              className="w-24 rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-right text-base font-extrabold text-ink" />
           </span>
         </label>
       </div>
