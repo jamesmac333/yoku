@@ -5,7 +5,7 @@ import { PriceReveal } from "../components/PriceReveal.tsx";
 import { api } from "../api.ts";
 import { Sheet } from "../components/Sheet.tsx";
 import { canTapFeel } from "../today/feel.ts";
-import { Chip, FIELD, PrimaryButton, TextButton } from "../components/ui.tsx";
+import { Chip, FIELD, PrimaryButton, TextButton, PlusIcon, MinusIcon } from "../components/ui.tsx";
 
 function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
@@ -138,9 +138,9 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
         {s.goalEnabled && (
           <Row label="Points a day" sub={s.goalPoints ? "Change it whenever you like" : "Or set one now"}>
             <span className="flex items-center gap-2">
-              <button type="button" aria-label="Lower goal" onClick={() => save({ goalPoints: Math.max(5, (s.goalPoints ?? 60) - 5) })} className="h-9 w-9 rounded-full border-[1.5px] border-line bg-white text-lg font-extrabold">−</button>
+              <button type="button" aria-label="Lower goal" onClick={() => save({ goalPoints: Math.max(5, (s.goalPoints ?? 60) - 5) })} className="flex h-9 w-9 items-center justify-center rounded-full border-[1.5px] border-line bg-white text-ink"><MinusIcon /></button>
               <span className="min-w-[44px] text-center text-[17px] font-extrabold">{s.goalPoints ?? "—"}</span>
-              <button type="button" aria-label="Raise goal" onClick={() => save({ goalPoints: Math.min(2000, (s.goalPoints ?? 55) + 5) })} className="h-9 w-9 rounded-full border-[1.5px] border-line bg-white text-lg font-extrabold">+</button>
+              <button type="button" aria-label="Raise goal" onClick={() => save({ goalPoints: Math.min(2000, (s.goalPoints ?? 55) + 5) })} className="flex h-9 w-9 items-center justify-center rounded-full border-[1.5px] border-line bg-white text-ink"><PlusIcon /></button>
             </span>
           </Row>
         )}

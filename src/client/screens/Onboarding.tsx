@@ -7,7 +7,7 @@ import { WelcomeStory } from "../components/WelcomeStory.tsx";
 import { revealOnFocus, useLockedPage, useVisibleArea } from "../components/viewport.ts";
 import { api, type StepInput } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
-import { Card, Chip, Dot, FIELD, Heading, PrimaryButton, TextButton, CloseIcon } from "../components/ui.tsx";
+import { Card, Chip, Dot, FIELD, Heading, PrimaryButton, TextButton, CloseIcon, PlusIcon, CheckIcon } from "../components/ui.tsx";
 
 type Screen = "purpose" | "personal" | "household" | "rewards";
 export interface ThemeDraft { name: string; colour: ColourKey; steps: StepInput[] }
@@ -285,7 +285,7 @@ function Purpose({ name, value, onChange }: { name: string; value: string | null
                 <span className="text-[17px] font-extrabold">{o.title}</span>
                 <span className="text-[13px] font-medium leading-snug text-quiet">{o.sub}</span>
               </span>
-              <span aria-hidden="true" className={`flex h-6 w-6 flex-none items-center justify-center rounded-full border-2 text-[13px] font-extrabold text-white ${on ? "border-ink bg-ink" : "border-[#C9C6D3] bg-white"}`}>{on ? "✓" : ""}</span>
+              <span aria-hidden="true" className={`flex h-6 w-6 flex-none items-center justify-center rounded-full border-2 text-[13px] font-extrabold text-white ${on ? "border-ink bg-ink" : "border-[#C9C6D3] bg-white"}`}>{on ? <CheckIcon size={12} /> : null}</span>
             </button>
           );
         })}
@@ -469,7 +469,7 @@ function HabitHome({ copy, habits, popped, strong, onOpen, onStart }: {
         <button type="button" onClick={() => onOpen(null)}
           className="flex items-center justify-center gap-2 rounded-[22px] border-2 border-dashed bg-white/50 px-4 py-5 text-[15px] font-extrabold text-ink"
           style={{ borderColor: strong }}>
-          <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-full text-lg text-white" style={{ background: strong }}>+</span>
+          <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-full text-white" style={{ background: strong }}><PlusIcon size={13} /></span>
           {habits.length ? copy.another : copy.side === "personal" ? "Add your first habit" : "Add your first area"}
         </button>
       </div>
@@ -640,7 +640,7 @@ function Rewards({ value, onChange }: { value: ChoreRewards; onChange: (v: Chore
                 <span className="text-[17px] font-extrabold">{o.title}</span>
                 <span className="text-[13px] font-medium leading-snug text-quiet">{o.sub}</span>
               </span>
-              <span aria-hidden="true" className={`flex h-6 w-6 flex-none items-center justify-center rounded-full border-2 text-[13px] font-extrabold text-white ${on ? "border-ink bg-ink" : "border-[#C9C6D3] bg-white"}`}>{on ? "✓" : ""}</span>
+              <span aria-hidden="true" className={`flex h-6 w-6 flex-none items-center justify-center rounded-full border-2 text-[13px] font-extrabold text-white ${on ? "border-ink bg-ink" : "border-[#C9C6D3] bg-white"}`}>{on ? <CheckIcon size={12} /> : null}</span>
             </button>
           );
         })}

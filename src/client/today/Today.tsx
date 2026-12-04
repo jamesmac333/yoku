@@ -4,7 +4,7 @@ import { LEVELS } from "../../shared/model.ts";
 import { ENERGY_COUNT, formatCents, paysMoney } from "../../shared/rules.ts";
 import { api, type AddItem } from "../api.ts";
 import { Sheet } from "../components/Sheet.tsx";
-import { PrimaryButton, TextButton } from "../components/ui.tsx";
+import { PrimaryButton, TextButton, PlusIcon, MinusIcon } from "../components/ui.tsx";
 import { popFeel, prefersCalm } from "./feel.ts";
 import { FlipPack } from "./AllPopped.tsx";
 import { Pack } from "./Pack.tsx";
@@ -380,9 +380,9 @@ function GoalCard({ proposal, onDone }: { proposal: number; onDone: () => void }
       <div className="flex items-center justify-between rounded-[18px] bg-card p-4">
         <span className="text-[15px] font-extrabold">Daily goal</span>
         <div className="flex items-center gap-3">
-          <button type="button" aria-label="Lower" onClick={() => setGoal(Math.max(10, goal - 5))} className="h-8 w-8 rounded-full border-[1.5px] border-line bg-white font-extrabold">−</button>
+          <button type="button" aria-label="Lower" onClick={() => setGoal(Math.max(10, goal - 5))} className="flex h-8 w-8 items-center justify-center rounded-full border-[1.5px] border-line bg-white text-ink"><MinusIcon size={12} /></button>
           <span className="text-[22px] font-extrabold">{goal} pts</span>
-          <button type="button" aria-label="Raise" onClick={() => setGoal(goal + 5)} className="h-8 w-8 rounded-full border-[1.5px] border-line bg-white font-extrabold">+</button>
+          <button type="button" aria-label="Raise" onClick={() => setGoal(goal + 5)} className="flex h-8 w-8 items-center justify-center rounded-full border-[1.5px] border-line bg-white text-ink"><PlusIcon size={12} /></button>
         </div>
       </div>
       <span className="text-[13px] font-semibold text-quiet">Reach it and earn a bonus that day. Miss it and nothing happens.</span>

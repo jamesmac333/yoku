@@ -4,6 +4,7 @@ import type { DayTotals, Me, MonthTotals, ProfileStats } from "../../shared/mode
 import { formatCents, paysMoney } from "../../shared/rules.ts";
 import { api } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
+import { ChevronIcon } from "../components/ui.tsx";
 
 const WEEKDAY = ["S", "M", "T", "W", "T", "F", "S"];
 const monthYear = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-NZ", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -151,10 +152,10 @@ function MonthCalendar({ memberSince, today, money }: { memberSince: string; tod
     <section aria-label="Calendar" className="flex flex-col gap-3 rounded-[22px] bg-card p-[18px]">
       <div className="flex items-center justify-between">
         <button type="button" aria-label="Previous month" disabled={ym <= first} onClick={() => { setYm(shiftMonth(ym, -1)); setPicked(null); }}
-          className="flex h-9 w-9 items-center justify-center rounded-full border-0 bg-white text-lg font-extrabold disabled:opacity-30">‹</button>
+          className="flex h-9 w-9 items-center justify-center rounded-full border-0 bg-white text-ink disabled:opacity-30"><ChevronIcon dir="left" /></button>
         <h2 className="m-0 text-lg font-extrabold">{title}</h2>
         <button type="button" aria-label="Next month" disabled={ym >= thisMonth} onClick={() => { setYm(shiftMonth(ym, 1)); setPicked(null); }}
-          className="flex h-9 w-9 items-center justify-center rounded-full border-0 bg-white text-lg font-extrabold disabled:opacity-30">›</button>
+          className="flex h-9 w-9 items-center justify-center rounded-full border-0 bg-white text-ink disabled:opacity-30"><ChevronIcon dir="right" /></button>
       </div>
       <div className="grid grid-cols-7 gap-1.5 text-center" role="grid" aria-label={`${title}: ${active} days with a pop`}>
         {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => <span key={i} className="text-[11px] font-extrabold text-quiet">{d}</span>)}
