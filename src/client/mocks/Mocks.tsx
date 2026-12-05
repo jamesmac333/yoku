@@ -850,7 +850,14 @@ function LookJar({ t, look }: { t: (typeof LOOKSTOCK)[number]; look: Look }) {
       <span className="absolute left-1/2 top-0 z-10 h-[14px] w-[66%] -translate-x-1/2 rounded-[5px]" style={{ background: deep, boxShadow: "inset 0 -3px 0 rgba(0,0,0,.12)" }} />
       <span className="absolute inset-x-0 bottom-0 top-[10px] overflow-hidden rounded-t-[16px] rounded-b-[20px] border-[3px] border-white"
         style={{ background: look === "icon" ? light : `linear-gradient(170deg, ${light}99, ${light})`, boxShadow: "0 5px 12px rgba(30,27,46,.13)" }}>
-        {look === "gumball" && <GumballFill colour={t.colour} />}
+        {look === "gumball" && (
+          <>
+            <GumballFill colour={t.colour} />
+            <span className="absolute left-1/2 top-[9px] flex h-[30px] w-[30px] -translate-x-1/2 items-center justify-center rounded-full bg-white" style={{ boxShadow: `inset 0 0 0 1.5px ${deep}` }}>
+              <TreatIcon name={t.icon} size={17} />
+            </span>
+          </>
+        )}
         {(look === "lolly" || look === "both") && (
           <>
             <span className="absolute bottom-[3%] left-[2%]"><Lolly colour={t.colour} size={40} rot={-14} /></span>
@@ -868,33 +875,38 @@ function LookJar({ t, look }: { t: (typeof LOOKSTOCK)[number]; look: Look }) {
         <span className="absolute left-[10%] top-[10%] h-[40%] w-[8%] rounded-full bg-white/70" />
         {!can && <span className="absolute inset-0 bg-white/55" />}
       </span>
-      <span className="absolute -right-1 top-[18px] z-20 flex rotate-[8deg] items-center">
+      {look !== "gumball" && (<span className="absolute -right-1 top-[18px] z-20 flex rotate-[8deg] items-center">
         <span className={`rounded-[7px] px-1.5 py-0.5 text-[11px] font-extrabold shadow-[0_1px_3px_rgba(30,27,46,.2)] ${can ? "bg-white text-ink" : "bg-[#EDEBF2] text-quiet"}`}>{t.cost}<span className="text-[9px]"> pts</span></span>
-      </span>
+      </span>)}
       {t.inBasket && <span className="absolute -left-1.5 top-[4px] z-20 flex h-6 min-w-6 items-center justify-center rounded-full bg-ink px-1 text-[11px] font-extrabold text-white shadow-[0_0_0_2px_white]">{t.inBasket}</span>}
     </span>
   );
 }
 
-/** A jar filled with gumballs in one colour: a soft pile, lighter and darker balls mixed */
+/** A jar of gumballs: perfect circles, neatly stacked (each row sits in the dips of the row below) */
 function GumballFill({ colour }: { colour: ColourKey }) {
   const [light, deep] = COLOUR[colour];
-  // rows from the bottom: [left %, bottom %, size px, dark?]
-  const balls: [number, number, number, boolean][] = [
-    [-4, -6, 28, true], [22, -8, 28, false], [48, -6, 28, true], [72, -4, 26, false],
-    [6, 18, 26, false], [32, 17, 28, true], [58, 19, 26, false], [80, 20, 22, true],
-    [14, 41, 24, true], [40, 40, 26, false], [64, 42, 24, true],
-  ];
+  const d = 21, gap = 3; // ball size and gap, px
+  const rows = [3, 2, 3]; // bottom to top
+  const pitch = d + gap;
+  const rowH = Math.round(pitch * 0.87);
   return (
-    <>
-      {balls.map(([x, y, d, dark], i) => (
-        <span key={i} className="absolute rounded-full" style={{
-          left: `${x}%`, bottom: `${y}%`, width: d, height: d,
-          background: dark ? deep : `color-mix(in srgb, ${deep} 55%, ${light})`,
-          boxShadow: "inset -3px -4px 0 rgba(0,0,0,.10), inset 3px 3px 0 rgba(255,255,255,.45)",
-        }} />
+    <span className="absolute inset-x-0 bottom-[5px] flex flex-col-reverse items-center">
+      {rows.map((n, r) => (
+        <span key={r} className="flex" style={{ gap, marginBottom: r ? -(pitch - rowH) : 0 }}>
+          {Array.from({ length: n }, (_, i) => {
+            const dark = (i + r) % 2 === 0;
+            return (
+              <span key={i} className="block flex-none rounded-full" style={{
+                width: d, height: d,
+                background: `radial-gradient(circle at 34% 30%, rgba(255,255,255,.75) 0 14%, transparent 15%), ${dark ? deep : `color-mix(in srgb, ${deep} 50%, ${light})`}`,
+                boxShadow: "inset -2px -3px 0 rgba(0,0,0,.10)",
+              }} />
+            );
+          })}
+        </span>
       ))}
-    </>
+    </span>
   );
 }
 
@@ -933,7 +945,15 @@ function LookShop({ look }: { look: Look }) {
                   {ri === 2 && <span className="flex h-[94px] w-[84px] flex-none items-center justify-center rounded-t-[16px] rounded-b-[20px] border-[2.5px] border-dashed border-[#9C82E6] bg-white/40"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#9C82E6] text-white"><PlusIcon size={13} /></span></span>}
                 </div>
                 <span className="relative z-10 -mx-1 block h-3.5 rounded-[4px] bg-[#D9B48A] shadow-[0_6px_0_#B98F62,0_10px_14px_rgba(30,27,46,.14)]" />
-                <div className="mt-3 flex gap-2">
+                {look === "gumball" && (
+                  <div className="relative z-20 -mt-[11px] flex gap-2">
+                    {items.map((t) => {
+                      const can = BALANCE >= t.cost;
+                      return <span key={t.name} className="flex w-[96px] flex-none justify-center"><span className={`rounded-[5px] px-1.5 py-px text-[11px] font-extrabold shadow-[0_1px_2px_rgba(30,27,46,.25)] ${can ? "bg-white text-ink" : "bg-[#EDEBF2] text-quiet"}`}>{t.cost}<span className="text-[9px]"> pts</span></span></span>;
+                    })}
+                  </div>
+                )}
+                <div className={`${look === "gumball" ? "mt-2" : "mt-3"} flex gap-2`}>
                   {items.map((t) => (
                     <span key={t.name} className="flex w-[96px] flex-none flex-col items-center">
                       <span className="text-center text-[13px] font-extrabold leading-tight">{t.name}</span>
