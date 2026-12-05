@@ -44,8 +44,8 @@ function Ring({ pct, size = 44 }: { pct: number; size?: number }) {
   );
 }
 
-export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
-  me: Me; nav: React.ReactNode; onOpenPayday: (payday: string) => void; onProfile: () => void; onSettingsChanged: () => void;
+export function Today({ me, nav, onOpenPayday, onProfile, onShop, onSettingsChanged }: {
+  me: Me; nav: React.ReactNode; onOpenPayday: (payday: string) => void; onProfile: () => void; onShop: () => void; onSettingsChanged: () => void;
 }) {
   const settings = me.settings;
   const [today, setToday] = useState<TodayView | null>(null);
@@ -57,6 +57,9 @@ export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
   const [justPopped, setJustPopped] = useState<{ id: string; text: string } | null>(null);
   const [undo, setUndo] = useState<{ id: string; name: string } | null>(null);
   const [toast, setToast] = useState<{ title: string; sub?: string } | null>(null);
+  // Points to spend in the shop, as of when we last asked; today's pops since then are added on top
+  const [spend, setSpend] = useState<{ balance: number; at: number | null } | null>(null);
+  useEffect(() => { api.shop().then((s) => setSpend({ balance: s.balance, at: null })).catch(() => {}); }, []);
   const [error, setError] = useState("");
   const [bank, setBank] = useState<BankView | null>(null);
   const undoTimer = useRef<number | null>(null);
@@ -278,14 +281,9 @@ export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
       )}
 
       <div className={`grid gap-2.5 ${paysMoney(settings) ? "grid-cols-2 lg:grid-cols-1" : "grid-cols-1"}`}>
-        <div className="flex items-center gap-2.5 rounded-[18px] bg-card px-3.5 py-3">
-          {today.goalPoints ? <Ring pct={today.pointsToday / today.goalPoints} /> :
-            <span className="flex h-11 w-11 flex-none items-center justify-center rounded-[14px] bg-white text-[13px] font-extrabold">pts</span>}
-          <div className="flex flex-col">
-            <span className="text-base font-extrabold">{today.pointsToday}{today.goalPoints ? <span className="text-[13px] font-bold text-quiet"> / {today.goalPoints} pts</span> : ""}</span>
-            <span className="text-xs font-semibold text-quiet">{today.goalPoints ? "Daily goal" : "Points today"}</span>
-          </div>
-        </div>
+        <PointsCard pointsToday={today.pointsToday} goal={today.goalPoints}
+          toSpend={spend ? spend.balance + (spend.at === null ? 0 : today.pointsToday - spend.at) : null}
+          onSeen={() => spend && spend.at === null && setSpend({ ...spend, at: today.pointsToday })} onShop={onShop} />
         {paysMoney(settings) && (
           <div className="flex items-center gap-2.5 rounded-[18px] bg-card px-3.5 py-3">
             <span className="flex h-11 w-11 flex-none items-center justify-center rounded-[14px] bg-white text-lg font-extrabold">$</span>
@@ -541,6 +539,33 @@ function PickedBar({ items, recs, settings, colourOf, onRemove, watch }: {
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Today's points, in the shop's colours, with what you've got to spend and a door into the shop */
+function PointsCard({ pointsToday, goal, toSpend, onSeen, onShop }: { pointsToday: number; goal: number | null; toSpend: number | null; onSeen: () => void; onShop: () => void }) {
+  useEffect(() => { if (toSpend !== null) onSeen(); }, [toSpend === null]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="flex items-center gap-3 rounded-[20px] bg-[#FFDB94] py-3 pl-3.5 pr-3 shadow-[inset_0_0_0_2px_#F2B53C]">
+      {goal ? <Ring pct={pointsToday / goal} /> :
+        <span className="flex h-11 w-11 flex-none items-center justify-center rounded-[14px] bg-white text-[13px] font-extrabold">pts</span>}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="text-base font-extrabold">{pointsToday}{goal ? <span className="text-[13px] font-bold text-ink/55"> / {goal} pts</span> : <span className="text-[13px] font-bold text-ink/55"> pts today</span>}</span>
+        <span className="truncate text-xs font-bold text-ink/60">{toSpend === null ? (goal ? "Daily goal" : " ") : `${toSpend.toLocaleString("en-NZ")} to spend`}</span>
+      </div>
+      {/* a tiny shopfront: striped awning over the button */}
+      <button type="button" onClick={onShop} aria-label={toSpend === null ? "Go shopping" : `Go shopping, ${toSpend} points to spend`}
+        className="go-shop group flex flex-none flex-col overflow-hidden rounded-[14px] border-0 bg-ink p-0 text-white shadow-[0_3px_0_#000,0_4px_10px_rgba(30,27,46,.18)] active:translate-y-[2px] active:shadow-[0_1px_0_#000]">
+        <span aria-hidden="true" className="block h-[3px] w-full bg-[#C98A1C]" />
+        <span aria-hidden="true" className="flex h-[12px] w-full">{Array.from({ length: 7 }, (_, i) => <span key={i} className={`flex-1 rounded-b-full ${i % 2 ? "bg-white" : "bg-[#F2B53C]"}`} />)}</span>
+        <span className="flex items-center gap-1.5 px-3 pb-2.5 pt-1.5 text-[13px] font-extrabold">
+          <svg width="16" height="16" viewBox="0 0 28 28" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 11h20l-2 11.5a2 2 0 0 1-2 1.5H8a2 2 0 0 1-2-1.5L4 11Z" /><path d="M9.5 11 13 4M18.5 11 15 4" />
+          </svg>
+          Go shopping
+        </span>
+      </button>
     </div>
   );
 }
