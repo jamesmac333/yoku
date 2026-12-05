@@ -3,9 +3,11 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import "./styles.css";
 
+import { Mocks } from "./mocks/Mocks.tsx";
+const mock = import.meta.env.DEV ? new URLSearchParams(location.search).get("mock") : null;
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    {mock ? <Mocks which={mock} /> : <App />}
   </StrictMode>,
 );
 
