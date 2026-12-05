@@ -798,7 +798,7 @@ function JarGlass({ t }: { t: (typeof STOCK2)[number] }) {
 
 /* ---------------- Treats that aren't pills ---------------- */
 
-type Look = "lolly" | "icon" | "both";
+type Look = "lolly" | "icon" | "both" | "gumball";
 const ICON: Record<string, string> = {
   // simple drawn icons, 24×24 strokes
   coffee: "M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V9ZM16 11h1.5a2.5 2.5 0 0 1 0 5H16M8 3.5c0 1 1 1.3 1 2.3M11.5 3.5c0 1 1 1.3 1 2.3",
@@ -850,7 +850,8 @@ function LookJar({ t, look }: { t: (typeof LOOKSTOCK)[number]; look: Look }) {
       <span className="absolute left-1/2 top-0 z-10 h-[14px] w-[66%] -translate-x-1/2 rounded-[5px]" style={{ background: deep, boxShadow: "inset 0 -3px 0 rgba(0,0,0,.12)" }} />
       <span className="absolute inset-x-0 bottom-0 top-[10px] overflow-hidden rounded-t-[16px] rounded-b-[20px] border-[3px] border-white"
         style={{ background: look === "icon" ? light : `linear-gradient(170deg, ${light}99, ${light})`, boxShadow: "0 5px 12px rgba(30,27,46,.13)" }}>
-        {look !== "icon" && (
+        {look === "gumball" && <GumballFill colour={t.colour} />}
+        {(look === "lolly" || look === "both") && (
           <>
             <span className="absolute bottom-[3%] left-[2%]"><Lolly colour={t.colour} size={40} rot={-14} /></span>
             <span className="absolute bottom-[5%] right-[0%]"><Lolly colour={t.colour} size={38} rot={20} /></span>
@@ -858,7 +859,7 @@ function LookJar({ t, look }: { t: (typeof LOOKSTOCK)[number]; look: Look }) {
             {look === "lolly" && <span className="absolute bottom-[46%] left-[8%]"><Lolly colour={t.colour} size={34} rot={-30} /></span>}
           </>
         )}
-        {look !== "lolly" && (
+        {(look === "icon" || look === "both") && (
           <span className={`absolute left-1/2 flex -translate-x-1/2 items-center justify-center rounded-[10px] bg-white shadow-[0_1px_3px_rgba(30,27,46,.12)] ${look === "icon" ? "top-1/2 h-[46px] w-[46px] -translate-y-1/2 rounded-full" : "top-[18%] h-8 w-[56%]"}`}
             style={{ boxShadow: `inset 0 0 0 1.5px ${deep}` }}>
             <TreatIcon name={t.icon} size={look === "icon" ? 26 : 18} />
@@ -872,6 +873,28 @@ function LookJar({ t, look }: { t: (typeof LOOKSTOCK)[number]; look: Look }) {
       </span>
       {t.inBasket && <span className="absolute -left-1.5 top-[4px] z-20 flex h-6 min-w-6 items-center justify-center rounded-full bg-ink px-1 text-[11px] font-extrabold text-white shadow-[0_0_0_2px_white]">{t.inBasket}</span>}
     </span>
+  );
+}
+
+/** A jar filled with gumballs in one colour: a soft pile, lighter and darker balls mixed */
+function GumballFill({ colour }: { colour: ColourKey }) {
+  const [light, deep] = COLOUR[colour];
+  // rows from the bottom: [left %, bottom %, size px, dark?]
+  const balls: [number, number, number, boolean][] = [
+    [-4, -6, 28, true], [22, -8, 28, false], [48, -6, 28, true], [72, -4, 26, false],
+    [6, 18, 26, false], [32, 17, 28, true], [58, 19, 26, false], [80, 20, 22, true],
+    [14, 41, 24, true], [40, 40, 26, false], [64, 42, 24, true],
+  ];
+  return (
+    <>
+      {balls.map(([x, y, d, dark], i) => (
+        <span key={i} className="absolute rounded-full" style={{
+          left: `${x}%`, bottom: `${y}%`, width: d, height: d,
+          background: dark ? deep : `color-mix(in srgb, ${deep} 55%, ${light})`,
+          boxShadow: "inset -3px -4px 0 rgba(0,0,0,.10), inset 3px 3px 0 rgba(255,255,255,.45)",
+        }} />
+      ))}
+    </>
   );
 }
 
@@ -972,7 +995,7 @@ function StockTreat() {
 }
 
 export function Mocks({ which }: { which: string }) {
-  const M: Record<string, () => ReactNode> = { lolly: () => <LookShop look="lolly" />, icon: () => <LookShop look="icon" />, both: () => <LookShop look="both" />, stock: StockTreat, shopA2: ShopA2, shopA: ShopA, shopB: ShopB, shopC: ShopC, checkout: Checkout, dip: DipLocked, market: Market, buy: Buy, spin: Spin, rewards: Rewards, claim: Claim, "new-reward": NewReward, wrap1: Wrap1, wrap2: Wrap2, wrap3: Wrap3, "wrap-card": WrapCard };
+  const M: Record<string, () => ReactNode> = { gumball: () => <LookShop look="gumball" />, lolly: () => <LookShop look="lolly" />, icon: () => <LookShop look="icon" />, both: () => <LookShop look="both" />, stock: StockTreat, shopA2: ShopA2, shopA: ShopA, shopB: ShopB, shopC: ShopC, checkout: Checkout, dip: DipLocked, market: Market, buy: Buy, spin: Spin, rewards: Rewards, claim: Claim, "new-reward": NewReward, wrap1: Wrap1, wrap2: Wrap2, wrap3: Wrap3, "wrap-card": WrapCard };
   const C = M[which] ?? Rewards;
   return <C />;
 }
