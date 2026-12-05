@@ -396,18 +396,18 @@ function CheckoutSheet({ name, lines, total, balance, onQty, onClose, onPaid, on
   };
   return (
     <Sheet title="Checkout" onClose={onClose} tall bare>
-      <div className="relative z-10 flex flex-col items-center bg-[#E3A52E] px-5 pb-3 pt-3 shadow-[0_6px_10px_-4px_rgba(30,27,46,.25)]">
+      <div className="relative z-10 flex flex-col items-center bg-[#E3A52E] px-5 pt-3">
         <span aria-hidden="true" className="mb-2 h-[5px] w-10 rounded-full bg-white/50" />
         <button type="button" aria-label="Close" onClick={onClose} className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full border-0 bg-white/85 text-ink"><CloseIcon /></button>
         <span className="flex w-[78%] items-center justify-between rounded-[12px] bg-[#2B2440] px-4 py-2.5 font-mono text-[#B9F6C9] shadow-[inset_0_0_0_3px_#3D3457]">
           <span className="text-xs font-bold tracking-[0.15em]">TOTAL</span><span className="text-2xl font-bold">{total} PTS</span>
         </span>
         <span aria-hidden="true" className="mt-3 grid w-[78%] grid-cols-6 gap-1.5">{Array.from({ length: 12 }, (_, i) => <span key={i} className="h-3 rounded-[4px] bg-white/75 shadow-[0_2px_0_rgba(0,0,0,.15)]" />)}</span>
-        {/* the slot the receipt feeds out of: a dark slit with the till's lip below it */}
-        <span aria-hidden="true" className="mt-4 h-2.5 w-[88%] rounded-full bg-[#2B2440] shadow-[inset_0_2px_3px_rgba(0,0,0,.55)]" />
+        {/* the paper slot along the till's bottom edge; the receipt comes out just under it */}
+        <span aria-hidden="true" className="mt-4 h-3 w-[86%] rounded-t-[6px] bg-[#2B2440]" />
       </div>
       <div className="flex flex-1 flex-col bg-page">
-        <div style={{ background: "linear-gradient(rgba(30,27,46,.16), transparent 18px), #fff" }} className="receipt-in relative -mt-[14px] mx-auto w-[82%] px-5 pb-8 pt-8 font-mono text-[13px] text-ink shadow-[0_10px_24px_rgba(30,27,46,.12)] [mask-image:linear-gradient(#000,#000),radial-gradient(circle_at_7px_0,transparent_6.5px,#000_7px)] [mask-position:top,bottom] [mask-repeat:no-repeat,repeat-x] [mask-size:100%_calc(100%-7px),14px_7px]">
+        <div className="receipt-in relative mx-auto w-[82%] bg-white px-5 pb-8 pt-5 font-mono text-[13px] text-ink shadow-[0_10px_24px_rgba(30,27,46,.12)] [mask-image:linear-gradient(#000,#000),radial-gradient(circle_at_7px_0,transparent_6.5px,#000_7px)] [mask-position:top,bottom] [mask-repeat:no-repeat,repeat-x] [mask-size:100%_calc(100%-7px),14px_7px]">
           <span className="block text-center text-[15px] font-bold uppercase tracking-[0.12em]">{name}'s Treat Shop</span>
           <span className="block text-center text-[11px] text-quiet">{when} · till 1</span>
           <span aria-hidden="true" className="my-3 block border-t-2 border-dashed border-ink/25" />
@@ -427,7 +427,7 @@ function CheckoutSheet({ name, lines, total, balance, onQty, onClose, onPaid, on
             </div>
           ))}
           <span aria-hidden="true" className="my-3 block border-t-2 border-dashed border-ink/25" />
-          <div className="flex justify-between"><span>YOUR POINTS</span><span>{balance.toLocaleString("en-NZ")}</span></div>
+          <div className="flex justify-between"><span>IN YOUR JAR</span><span>{balance.toLocaleString("en-NZ")}</span></div>
           <div className="flex justify-between"><span>BASKET</span><span>−{total.toLocaleString("en-NZ")}</span></div>
           <div className="mt-2 flex justify-between border-t-2 border-ink pt-2 text-base font-bold"><span>LEFT</span><span>{(balance - total).toLocaleString("en-NZ")}</span></div>
           <span className="mt-4 block text-center text-[11px] leading-relaxed text-quiet">** THANK YOU FOR SHOPPING **<br />Your treats go in My treats.<br />Enjoy them whenever you like.</span>
