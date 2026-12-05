@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import type { DayTotals, Me, MonthTotals, ProfileStats } from "../../shared/model.ts";
 import { formatCents, paysMoney } from "../../shared/rules.ts";
-import { api } from "../api.ts";
+import { api, peek, remember } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
 import { ChevronIcon } from "../components/ui.tsx";
 
@@ -19,7 +19,7 @@ export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
 /** Your stats: totals, the last week, and what you pop most. No streaks to lose. */
 export function Profile({ me, nav, onSettings }: { me: Me; nav: ReactNode; onSettings: () => void }) {
   const s = me.settings;
-  const [p, setP] = useState<ProfileStats | null>(null);
+  const [p, setP] = useState<ProfileStats | null>(() => peek<ProfileStats>("/stats/profile") ?? null);
   const [error, setError] = useState("");
   useEffect(() => { api.profile().then(setP).catch((e) => setError((e as Error).message)); }, []);
 

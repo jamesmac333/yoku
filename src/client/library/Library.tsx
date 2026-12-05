@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { LEVELS, type Group, type GroupStats, type Level, type Me, type Settings, type Side, type Task } from "../../shared/model.ts";
 import { formatCents, paysMoney, takesDay } from "../../shared/rules.ts";
-import { api } from "../api.ts";
+import { api, peek, remember } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
 import { Chip, PrimaryButton, TextButton, CloseIcon, PlusIcon } from "../components/ui.tsx";
 import { revealOnFocus, useLockedPage, useSlideDownOnClose, useVisibleArea } from "../components/viewport.ts";
@@ -27,9 +27,12 @@ type Open = { kind: "group"; id: string } | { kind: "new"; side: Side; name: str
 export function Library({ me, nav }: { me: Me; nav: ReactNode }) {
   const s = me.settings;
   const sides = (["personal", "household"] as Side[]).filter((k) => (k === "personal" ? s.personalOn : s.householdOn));
-  const [groups, setGroups] = useState<Group[]>([]);
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [stats, setStats] = useState<Record<string, GroupStats>>({});
+  // Open with what was on screen last time; fresh copies load straight after
+  const [groups, setGroups] = useState<Group[]>(() => peek<Group[]>("/groups") ?? []);
+  const [tasks, setTasks] = useState<Task[]>(() => peek<Task[]>("/tasks") ?? []);
+  const [stats, setStats] = useState<Record<string, GroupStats>>(() => peek<Record<string, GroupStats>>("/stats/groups") ?? {});
+  useEffect(() => { remember("/groups", groups); }, [groups]);
+  useEffect(() => { remember("/tasks", tasks); }, [tasks]);
   const [open, setOpen] = useState<Open | null>(null);
   const [showArchived, setShowArchived] = useState<Side | null>(null);
   const [error, setError] = useState("");
