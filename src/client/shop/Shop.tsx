@@ -28,6 +28,9 @@ export function Shop({ me, nav }: { me: Me; nav: ReactNode }) {
   // The note about pocket money turned into points shows until it's closed
   const [convertSeen, setConvertSeen] = useState(() => { try { return localStorage.getItem("yoku.convertSeen") === "1"; } catch { return false; } });
   const seeConvert = () => { setConvertSeen(true); try { localStorage.setItem("yoku.convertSeen", "1"); } catch { /* storage unavailable */ } };
+  // First time in the shop: a nudge to add treats of their own, until they do or close it
+  const [customSeen, setCustomSeen] = useState(() => { try { return localStorage.getItem("yoku.customSeen") === "1"; } catch { return false; } });
+  const seeCustom = () => { setCustomSeen(true); try { localStorage.setItem("yoku.customSeen", "1"); } catch { /* storage unavailable */ } };
   const noteTimer = useRef<number | null>(null);
   const say = (t: string) => { setNote(t); if (noteTimer.current) window.clearTimeout(noteTimer.current); noteTimer.current = window.setTimeout(() => setNote(null), 3200); };
 
@@ -84,6 +87,24 @@ export function Shop({ me, nav }: { me: Me; nav: ReactNode }) {
           </span>
         </section>
       )}
+
+      {!customSeen && shop.treats.length > 0 && shop.treats.length < TREAT_TIERS.length * TREATS_PER_TIER && (() => {
+        // Offer the size with the most room
+        const roomy = [...TREAT_TIERS].sort((a, b) => shop.treats.filter((t) => t.tier === a.key).length - shop.treats.filter((t) => t.tier === b.key).length)[0];
+        return (
+          <section className="added-pop flex flex-col gap-3 rounded-[22px] bg-[#FFDB94] p-4" aria-label="Make it yours">
+            <span className="flex items-start justify-between gap-3">
+              <span className="flex flex-col gap-1">
+                <span className="text-[17px] font-extrabold">Make it yours</span>
+                <span className="text-sm font-semibold leading-snug text-[#7A5207]">Add treats only you would pick: your favourite café, a hobby, a day out.</span>
+              </span>
+              <button type="button" aria-label="Not now" onClick={seeCustom} className="flex h-8 w-8 flex-none items-center justify-center rounded-full border-0 bg-white/60 text-ink"><CloseIcon /></button>
+            </span>
+            <button type="button" onClick={() => { seeCustom(); setSheet({ kind: "stock", tier: roomy.key }); }}
+              className="flex h-12 items-center justify-center gap-2 rounded-[16px] border-0 bg-ink text-[15px] font-extrabold text-white"><PlusIcon size={13} />Stock a treat of your own</button>
+          </section>
+        );
+      })()}
 
       {shop.treats.length === 0 && (
         <p className="m-0 rounded-[18px] bg-white/70 px-4 py-3 text-sm font-semibold leading-relaxed text-quiet">
