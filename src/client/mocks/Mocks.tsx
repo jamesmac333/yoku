@@ -796,8 +796,183 @@ function JarGlass({ t }: { t: (typeof STOCK2)[number] }) {
   );
 }
 
+/* ---------------- Treats that aren't pills ---------------- */
+
+type Look = "lolly" | "icon" | "both";
+const ICON: Record<string, string> = {
+  // simple drawn icons, 24×24 strokes
+  coffee: "M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V9ZM16 11h1.5a2.5 2.5 0 0 1 0 5H16M8 3.5c0 1 1 1.3 1 2.3M11.5 3.5c0 1 1 1.3 1 2.3",
+  bath: "M3 12h18v2a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5v-2ZM6 12V6a2 2 0 0 1 3.6-1.2M7 19l-1 2M17 19l1 2",
+  moon: "M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5ZM16 4l.6 1.4L18 6l-1.4.6L16 8l-.6-1.4L14 6l1.4-.6L16 4Z",
+  takeaway: "M5 8h14l-1.5 12h-11L5 8ZM8 8l1-4h6l1 4M9.5 12.5h5",
+  book: "M4 5.5C6.5 4 9.5 4 12 6c2.5-2 5.5-2 8-.5V19c-2.5-1.5-5.5-1.5-8 .5-2.5-2-5.5-2-8-.5V5.5ZM12 6v13.5",
+  tree: "M12 3 6 12h3l-4 6h14l-4-6h3l-6-9ZM12 18v3",
+  palette: "M12 3a9 9 0 1 0 0 18c1.4 0 2-1 2-2 0-1.5-1.5-1.8-1.5-3s1-2 2.5-2H18a3 3 0 0 0 3-3c0-4.4-4-8-9-8ZM7.5 11.5h.01M10 7.5h.01M15 7.5h.01",
+  film: "M4 5h16v14H4V5ZM8 5v14M16 5v14M4 9h4M4 15h4M16 9h4M16 15h4",
+  bag: "M5 8h14l-1 12H6L5 8ZM9 8V6a3 3 0 0 1 6 0v2",
+};
+const LOOKSTOCK: { name: string; cost: number; colour: ColourKey; icon: string; inBasket?: number }[] = [
+  { name: "Fancy coffee", cost: 80, colour: "pets", icon: "coffee", inBasket: 1 },
+  { name: "Bath & a book", cost: 120, colour: "health", icon: "bath" },
+  { name: "Lie-in", cost: 150, colour: "laundry", icon: "moon" },
+  { name: "Takeaway night", cost: 300, colour: "cooking", icon: "takeaway", inBasket: 1 },
+  { name: "New book", cost: 450, colour: "learning", icon: "book" },
+  { name: "Day trip", cost: 700, colour: "garden", icon: "tree" },
+  { name: "Watercolours", cost: 900, colour: "hobby", icon: "palette" },
+  { name: "Cinema night", cost: 1400, colour: "social", icon: "film" },
+  { name: "Weekend away", cost: 5000, colour: "fitness", icon: "bag" },
+];
+
+/** A twist-wrapped sweet */
+function Lolly({ colour, size, rot = 0 }: { colour: ColourKey; size: number; rot?: number }) {
+  const [light, deep] = COLOUR[colour];
+  return (
+    <svg width={size} height={size * 0.55} viewBox="0 0 44 24" style={{ transform: `rotate(${rot}deg)` }} aria-hidden="true">
+      <path d="M10 12 1 4.5v15L10 12ZM34 12l9-7.5v15L34 12Z" fill={deep} />
+      <ellipse cx="22" cy="12" rx="13" ry="10" fill={light} stroke={deep} strokeWidth="2.2" />
+      <path d="M15 8c3-3 9-3 12-1" stroke="white" strokeWidth="2.4" strokeLinecap="round" fill="none" opacity=".8" />
+      <path d="M17 13c2 3 6 4 10 2" stroke={deep} strokeWidth="1.6" strokeLinecap="round" fill="none" opacity=".5" />
+    </svg>
+  );
+}
+function TreatIcon({ name, size = 26, colour = "#1E1B2E" }: { name: string; size?: number; colour?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={colour} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICON[name]} /></svg>
+  );
+}
+
+function LookJar({ t, look }: { t: (typeof LOOKSTOCK)[number]; look: Look }) {
+  const [light, deep] = COLOUR[t.colour];
+  const can = BALANCE >= t.cost;
+  const w = 84;
+  return (
+    <span className="relative block" style={{ width: w, height: w * 1.12 }}>
+      <span className="absolute left-1/2 top-0 z-10 h-[14px] w-[66%] -translate-x-1/2 rounded-[5px]" style={{ background: deep, boxShadow: "inset 0 -3px 0 rgba(0,0,0,.12)" }} />
+      <span className="absolute inset-x-0 bottom-0 top-[10px] overflow-hidden rounded-t-[16px] rounded-b-[20px] border-[3px] border-white"
+        style={{ background: look === "icon" ? light : `linear-gradient(170deg, ${light}99, ${light})`, boxShadow: "0 5px 12px rgba(30,27,46,.13)" }}>
+        {look !== "icon" && (
+          <>
+            <span className="absolute bottom-[3%] left-[2%]"><Lolly colour={t.colour} size={40} rot={-14} /></span>
+            <span className="absolute bottom-[5%] right-[0%]"><Lolly colour={t.colour} size={38} rot={20} /></span>
+            <span className="absolute bottom-[26%] left-[20%]"><Lolly colour={t.colour} size={40} rot={4} /></span>
+            {look === "lolly" && <span className="absolute bottom-[46%] left-[8%]"><Lolly colour={t.colour} size={34} rot={-30} /></span>}
+          </>
+        )}
+        {look !== "lolly" && (
+          <span className={`absolute left-1/2 flex -translate-x-1/2 items-center justify-center rounded-[10px] bg-white shadow-[0_1px_3px_rgba(30,27,46,.12)] ${look === "icon" ? "top-1/2 h-[46px] w-[46px] -translate-y-1/2 rounded-full" : "top-[18%] h-8 w-[56%]"}`}
+            style={{ boxShadow: `inset 0 0 0 1.5px ${deep}` }}>
+            <TreatIcon name={t.icon} size={look === "icon" ? 26 : 18} />
+          </span>
+        )}
+        <span className="absolute left-[10%] top-[10%] h-[40%] w-[8%] rounded-full bg-white/70" />
+        {!can && <span className="absolute inset-0 bg-white/55" />}
+      </span>
+      <span className="absolute -right-1 top-[18px] z-20 flex rotate-[8deg] items-center">
+        <span className={`rounded-[7px] px-1.5 py-0.5 text-[11px] font-extrabold shadow-[0_1px_3px_rgba(30,27,46,.2)] ${can ? "bg-white text-ink" : "bg-[#EDEBF2] text-quiet"}`}>{t.cost}<span className="text-[9px]"> pts</span></span>
+      </span>
+      {t.inBasket && <span className="absolute -left-1.5 top-[4px] z-20 flex h-6 min-w-6 items-center justify-center rounded-full bg-ink px-1 text-[11px] font-extrabold text-white shadow-[0_0_0_2px_white]">{t.inBasket}</span>}
+    </span>
+  );
+}
+
+/** Gumball machine: round sweets, no pills */
+function Gumballs({ size = 70 }: { size?: number }) {
+  const balls: [ColourKey, number, number][] = [["cooking", 20, 30], ["hobby", 48, 22], ["social", 34, 50], ["fitness", 62, 46], ["laundry", 16, 60], ["garden", 48, 68], ["creative", 72, 66], ["pets", 28, 78], ["learning", 60, 82]];
+  return (
+    <span className="relative block flex-none" style={{ width: size, height: size * 1.25 }} aria-hidden="true">
+      <span className="absolute inset-x-0 top-0 block aspect-square overflow-hidden rounded-full border-[3px] border-white/90 bg-white/45">
+        {balls.map(([c, x, y], i) => <span key={i} className="absolute rounded-full" style={{ left: `${x - 10}%`, top: `${y - 10}%`, width: size * 0.22, height: size * 0.22, background: COLOUR[c][1], boxShadow: "inset -2px -3px 0 rgba(0,0,0,.12), inset 2px 2px 0 rgba(255,255,255,.5)" }} />)}
+        <span className="absolute left-[18%] top-[12%] h-[18%] w-[10%] rotate-[25deg] rounded-full bg-white/80" />
+      </span>
+      <span className="absolute inset-x-[14%] bottom-0 flex h-[30%] items-center justify-center rounded-b-[18px] rounded-t-[8px] bg-[#9C82E6]"><span className="h-[44%] w-[34%] rounded-full bg-[#7D63C9]" /></span>
+    </span>
+  );
+}
+
+function LookShop({ look }: { look: Look }) {
+  const rows: [string, string, typeof LOOKSTOCK][] = [["Little treats", "under 200", LOOKSTOCK.slice(0, 3)], ["Treats", "200–1,000", LOOKSTOCK.slice(3, 7)], ["Big treats", "save up", LOOKSTOCK.slice(7)]];
+  return (
+    <Phone section="you">
+      <main className="flex min-h-screen flex-col gap-4 px-5 pb-32" style={{ background: "#F7F2FF" }}>
+        <Awning2 />
+        <span className="-mt-1 flex flex-col items-start">
+          <span className="ml-8 flex w-[60%] justify-between"><span className="h-3 w-0.5 bg-ink/40" /><span className="h-3 w-0.5 bg-ink/40" /></span>
+          <span className="rounded-[14px] border-[3px] border-ink bg-white px-4 py-1.5 text-xl font-extrabold tracking-[-0.01em] shadow-[3px_3px_0_#1E1B2E]">James's Treat Shop</span>
+        </span>
+        <div className="flex items-center justify-between"><span className="text-sm font-semibold text-quiet">Prices set by the owner.</span><Wallet pts={BALANCE} /></div>
+        <div className="flex flex-col gap-1 rounded-[24px] bg-white/75 p-4">
+          {rows.map(([title, sub, items], ri) => (
+            <div key={title} className="flex flex-col pb-3">
+              <span className="mb-2 flex items-baseline justify-between px-1"><span className="text-[15px] font-extrabold">{title}</span><span className="text-xs font-bold text-quiet">{sub}</span></span>
+              <div className="relative -mx-4 overflow-hidden px-4">
+                <div className="flex items-end gap-2">
+                  {items.map((t, i) => <span key={t.name} className="relative flex w-[96px] flex-none justify-center" style={{ zIndex: 10 - i }}><LookJar t={t} look={look} /></span>)}
+                  {ri === 2 && <span className="flex h-[94px] w-[84px] flex-none items-center justify-center rounded-t-[16px] rounded-b-[20px] border-[2.5px] border-dashed border-[#9C82E6] bg-white/40"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#9C82E6] text-white"><PlusIcon size={13} /></span></span>}
+                </div>
+                <span className="relative z-10 -mx-1 block h-3.5 rounded-[4px] bg-[#D9B48A] shadow-[0_6px_0_#B98F62,0_10px_14px_rgba(30,27,46,.14)]" />
+                <div className="mt-3 flex gap-2">
+                  {items.map((t) => (
+                    <span key={t.name} className="flex w-[96px] flex-none flex-col items-center">
+                      <span className="text-center text-[13px] font-extrabold leading-tight">{t.name}</span>
+                      {BALANCE < t.cost && <span className="text-[11px] font-bold text-quiet">{(t.cost - BALANCE).toLocaleString()} to go</span>}
+                    </span>
+                  ))}
+                  {ri === 2 && <span className="w-[84px] flex-none text-center text-[13px] font-extrabold text-quiet">Stock a treat</span>}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="relative mt-3">
+          <div className="relative z-10 flex items-end justify-between px-3">
+            <span className="flex items-end gap-2"><Gumballs size={70} /><span className="mb-2 flex flex-col"><span className="text-sm font-extrabold">Lucky dip</span><span className="text-xs font-bold text-quiet">250 a go</span></span></span>
+            <span className="mb-1 flex flex-col items-center gap-1">
+              <span className="relative flex h-[58px] w-[54px] items-end justify-center rounded-b-[8px] rounded-t-[4px] bg-[#E8D3B5] pb-2 shadow-[inset_0_-4px_0_rgba(0,0,0,.08)]">
+                <span className="absolute top-0 h-[10px] w-full bg-[repeating-linear-gradient(90deg,#D9BE98_0_6px,#E8D3B5_6px_12px)]" />
+                <span className="rounded-full bg-ink px-1.5 text-[11px] font-extrabold text-white">2</span>
+              </span>
+              <span className="text-xs font-extrabold">Your treats</span>
+            </span>
+          </div>
+          <div className="-mx-5 -mt-1 h-16 rounded-t-[14px] bg-[#D9B48A] shadow-[inset_0_6px_0_#E6C49C]" />
+        </div>
+      </main>
+      <BasketButton n={2} pts={380} />
+    </Phone>
+  );
+}
+
+/** Choosing a look for a new treat: icon picker */
+function StockTreat() {
+  const icons = Object.keys(ICON);
+  return (
+    <>
+      <LookShop look="both" />
+      <SheetFrame>
+        <div className="flex items-start justify-between"><h2 className="m-0 text-xl font-extrabold">Stock a treat</h2><span className="flex h-9 w-9 items-center justify-center rounded-full bg-card"><CloseIcon /></span></div>
+        <div className="flex items-center gap-4">
+          <span className="flex w-[96px] justify-center"><LookJar t={{ name: "Fancy coffee", cost: 80, colour: "pets", icon: "coffee" }} look="both" /></span>
+          <span className="flex flex-1 flex-col gap-2">
+            <span className="rounded-2xl border-[1.5px] border-ink px-4 py-3 text-base font-bold">Fancy coffee</span>
+            <span className="rounded-2xl border-[1.5px] border-line px-4 py-3 text-base font-bold">80 pts</span>
+          </span>
+        </div>
+        <span className="text-lg font-extrabold">Label</span>
+        <div className="grid grid-cols-5 gap-2">{icons.map((k) => (
+          <span key={k} className={`flex aspect-square items-center justify-center rounded-2xl ${k === "coffee" ? "bg-ink" : "bg-card"}`}><TreatIcon name={k} size={22} colour={k === "coffee" ? "#fff" : "#1E1B2E"} /></span>
+        ))}</div>
+        <span className="text-lg font-extrabold">Sweets</span>
+        <div className="flex flex-wrap gap-2">{(["pets", "cooking", "hobby", "social", "garden", "laundry", "learning", "fitness"] as ColourKey[]).map((c) => (
+          <span key={c} className={`flex h-12 w-14 items-center justify-center rounded-2xl ${c === "pets" ? "bg-goal shadow-[inset_0_0_0_2px_#9C82E6]" : "bg-card"}`}><Lolly colour={c} size={36} /></span>
+        ))}</div>
+        <BottomBar><PrimaryButton>Put it on the shelf</PrimaryButton></BottomBar>
+      </SheetFrame>
+    </>
+  );
+}
+
 export function Mocks({ which }: { which: string }) {
-  const M: Record<string, () => ReactNode> = { shopA2: ShopA2, shopA: ShopA, shopB: ShopB, shopC: ShopC, checkout: Checkout, dip: DipLocked, market: Market, buy: Buy, spin: Spin, rewards: Rewards, claim: Claim, "new-reward": NewReward, wrap1: Wrap1, wrap2: Wrap2, wrap3: Wrap3, "wrap-card": WrapCard };
+  const M: Record<string, () => ReactNode> = { lolly: () => <LookShop look="lolly" />, icon: () => <LookShop look="icon" />, both: () => <LookShop look="both" />, stock: StockTreat, shopA2: ShopA2, shopA: ShopA, shopB: ShopB, shopC: ShopC, checkout: Checkout, dip: DipLocked, market: Market, buy: Buy, spin: Spin, rewards: Rewards, claim: Claim, "new-reward": NewReward, wrap1: Wrap1, wrap2: Wrap2, wrap3: Wrap3, "wrap-card": WrapCard };
   const C = M[which] ?? Rewards;
   return <C />;
 }
