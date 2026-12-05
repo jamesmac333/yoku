@@ -69,6 +69,10 @@ export function settingsPatch(body: unknown): Partial<Settings> {
         if (typeof v !== "boolean") throw new BadInput(`${k} must be true or false.`);
         out[k] = v;
         break;
+      case "focus":
+        if (v !== 0 && v !== 1 && v !== 2 && v !== 3 && v !== 4) throw new BadInput("Pick a focus from personal first to household first.");
+        out.focus = v;
+        break;
       case "choreRewards":
         if (v !== "points") throw new BadInput("Pocket money has been replaced by the treat shop. Household habits earn points.");
         out.choreRewards = v;
@@ -146,8 +150,9 @@ export function onboarding(body: unknown) {
   for (const k of Object.keys(money)) {
     if (!["payFrequency", "nextPayday", "payCapCents", "earnGoalCents", "choresPerDay", "goalBonusCents", "pricesCents"].includes(k)) throw new BadInput(`Unexpected setting: ${k}`);
   }
-  // Pocket money is retired: household habits always earn points (1.5×) to spend in the treat shop
+  // Pocket money is retired: household habits always earn points to spend in the treat shop
   const choreRewards = "points" as const;
+  const focus = body.focus === undefined ? 2 : settingsPatch({ focus: body.focus }).focus!;
   return {
     personalOn,
     householdOn,
@@ -163,5 +168,6 @@ export function onboarding(body: unknown) {
       return { ...taskInput(c), category: text(c.category, "Category", 40), colour: colour(c.colour) };
     }),
     money,
+    focus,
   };
 }

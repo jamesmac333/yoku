@@ -6,8 +6,8 @@ import { COLOUR, Pill } from "../components/Pill.tsx";
 import { Dot } from "../components/ui.tsx";
 
 /** What a task earns, as shown on suggestions: "20 pts" or "$4.50" */
-export function valueText(task: Pick<Task, "side" | "level">, _settings?: unknown): string {
-  return `${pointsFor(task)} pts`;
+export function valueText(task: Pick<Task, "side" | "level">, settings?: { focus?: number }): string {
+  return `${pointsFor(task, settings?.focus)} pts`;
 }
 
 /** A plus drawn as two lines, so it sits exactly in the middle of its circle */

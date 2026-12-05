@@ -11,6 +11,8 @@ export interface OnboardingPayload {
   themes: { name: string; colour: ColourKey; steps: StepInput[] }[];
   chores: (StepInput & { category: string; colour: ColourKey })[];
   money: Partial<Pick<Settings, "payFrequency" | "nextPayday" | "payCapCents" | "earnGoalCents" | "choresPerDay" | "goalBonusCents" | "pricesCents">>;
+  /** What matters most, when both kinds of habit are on */
+  focus?: Settings["focus"];
 }
 
 export class ApiError extends Error {

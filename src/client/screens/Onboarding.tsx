@@ -5,6 +5,8 @@ import { appDate, frequencyLabel, takesDay } from "../../shared/rules.ts";
 import { FrequencyPicker } from "../components/FrequencyPicker.tsx";
 import { Gumball, Jar, TreatIcon } from "../shop/Jar.tsx";
 import { Sheet } from "../components/Sheet.tsx";
+import { FocusSlider } from "../components/FocusSlider.tsx";
+import { focusText, type Focus } from "../../shared/rules.ts";
 import { WelcomeStory } from "../components/WelcomeStory.tsx";
 import { revealOnFocus, useLockedPage, useVisibleArea } from "../components/viewport.ts";
 import { api, type StepInput } from "../api.ts";
@@ -26,7 +28,7 @@ interface OpenHabit { side: "personal" | "household"; i: number | null; habit: T
 /** Setup so far, kept on this device so leaving the site part-way through loses nothing */
 interface Draft {
   purpose: "personal" | "household" | "both" | null; screen: Screen; personalHabits: ThemeDraft[]; householdHabits: ThemeDraft[];
-  open: OpenHabit | null; treats?: Partial<Record<Tier, TreatDraft>>;
+  open: OpenHabit | null; treats?: Partial<Record<Tier, TreatDraft>>; focus?: Focus;
 }
 const draftKey = (uid: string) => `yoku:setup:${uid}`;
 function readDraft(uid: string): Partial<Draft> {
@@ -52,6 +54,7 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
   const [purpose, setPurpose] = useState<"personal" | "household" | "both" | null>(draft.purpose ?? null);
   const [screen, setScreen] = useState<Screen>(draft.screen ?? "purpose");
   const [treats, setTreats] = useState<Partial<Record<Tier, TreatDraft>>>(draft.treats ?? {});
+  const [focus, setFocus] = useState<Focus>(draft.focus ?? 2);
   const [picking, setPicking] = useState<Tier | null>(null);
   const [personalHabits, setPersonalHabits] = useState<ThemeDraft[]>(draft.personalHabits ?? []);
   const [householdHabits, setHouseholdHabits] = useState<ThemeDraft[]>(draft.householdHabits ?? []);
@@ -62,8 +65,8 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
   // Which way the last move went, for the slide between steps
   const [dir, setDir] = useState<"fwd" | "back">("fwd");
   useEffect(() => {
-    writeDraft(userId, { purpose, screen, personalHabits, householdHabits, open, treats });
-  }, [userId, purpose, screen, personalHabits, householdHabits, open, treats]);
+    writeDraft(userId, { purpose, screen, personalHabits, householdHabits, open, treats, focus });
+  }, [userId, purpose, screen, personalHabits, householdHabits, open, treats, focus]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -154,6 +157,7 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
         personalOn: personal,
         householdOn: household,
         choreRewards: "points",
+        focus: personal && household ? focus : 2,
         themes: personal ? personalHabits : [],
         chores: household ? chores : [],
         money: {},
@@ -207,12 +211,13 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
           {screen === "purpose" && <Purpose name={name} value={purpose} onChange={setPurpose} />}
           {side && (
             <HabitHome copy={copy} habits={habitsOf(side)} popped={popped} strong={page.strong}
+              focus={personal && household ? focus : 2} onFocus={personal && household && side === "household" ? setFocus : undefined}
               onOpen={(i) => openHabit(side, i)} onStart={(n) => openHabit(side, null, n)} />
           )}
           {screen === "rewards" && (
             <>
               <Eyebrow colour={page.strong}>Rewards · Your treat shop</Eyebrow>
-              <ShopIntro household={household} treats={treats} onAdd={setPicking}
+              <ShopIntro household={household} focus={personal && household ? focus : 2} treats={treats} onAdd={setPicking}
                 onIdea={(tier, t) => setTreats((x) => ({ ...x, [tier]: t }))} />
             </>
           )}
@@ -428,16 +433,17 @@ export function TaskComposer({ copy, habit, taken, onAdd, button }: { copy: Side
 }
 
 /** The one page for each side: every habit as a card, and a way to add another */
-function HabitHome({ copy, habits, popped, strong, onOpen, onStart }: {
-  copy: SideCopy; habits: ThemeDraft[]; popped: string | null; strong: string; onOpen: (i: number | null) => void; onStart: (name: string) => void;
+function HabitHome({ copy, habits, popped, strong, focus, onFocus, onOpen, onStart }: {
+  copy: SideCopy; habits: ThemeDraft[]; popped: string | null; strong: string; focus: Focus; onFocus?: (f: Focus) => void;
+  onOpen: (i: number | null) => void; onStart: (name: string) => void;
 }) {
   const taken = (n: string) => habits.some((h) => h.name.toLowerCase() === n.toLowerCase());
   return (
     <>
-      <Eyebrow colour={strong}>{copy.side === "personal" ? "Personal habits · Earns points" : "Household habits · Earns 1.5× points"}</Eyebrow>
+      <Eyebrow colour={strong}>{copy.side === "personal" ? "Personal habits · Earns points" : `Household habits · Earns ${focusText("household", focus)} points`}</Eyebrow>
       <Heading title={habits.length ? copy.listTitle : copy.pickTitle} sub={habits.length ? copy.listSub : copy.pickSub} />
       {copy.side === "household" && (
-        <span className="-mt-3 self-start rounded-full bg-[#FFDB94] px-2.5 py-1 text-[12px] font-extrabold text-[#7A5207]">Household habits earn 1.5× points</span>
+        <span className="-mt-3 self-start rounded-full bg-[#FFDB94] px-2.5 py-1 text-[12px] font-extrabold text-[#7A5207]">Household habits earn {focusText("household", focus)} points</span>
       )}
       <div className="flex flex-col gap-3">
         {habits.map((h, i) => (
@@ -470,6 +476,15 @@ function HabitHome({ copy, habits, popped, strong, onOpen, onStart }: {
           <div className="flex flex-wrap gap-2">
             {copy.starters.filter((st) => !taken(st)).map((st) => <Chip key={st} onClick={() => onStart(st)}>{st}</Chip>)}
           </div>
+        </div>
+      )}
+      {onFocus && (
+        <div className="flex flex-col gap-3 rounded-[22px] bg-white p-4">
+          <span className="flex flex-col gap-0.5">
+            <span className="text-[17px] font-extrabold">What matters most right now?</span>
+            <span className="text-[13px] font-semibold leading-snug text-quiet">Pops on your focus earn more. You can change this any time in Settings.</span>
+          </span>
+          <FocusSlider value={focus} onChange={onFocus} />
         </div>
       )}
     </>
@@ -631,9 +646,9 @@ function SmallJar({ scale, ...j }: { scale: number; icon: Icon; colour: ColourKe
   return <span className="relative block flex-none" style={{ width: 84 * scale, height: 94 * scale }}><span className="absolute left-0 top-0 block origin-top-left" style={{ transform: `scale(${scale})` }}><Jar {...j} /></span></span>;
 }
 
-function ShopIntro({ household, treats, onAdd, onIdea }: { household: boolean; treats: Partial<Record<Tier, TreatDraft>>; onAdd: (t: Tier) => void; onIdea: (tier: Tier, t: TreatDraft) => void }) {
+function ShopIntro({ household, focus, treats, onAdd, onIdea }: { household: boolean; focus: Focus; treats: Partial<Record<Tier, TreatDraft>>; onAdd: (t: Tier) => void; onIdea: (tier: Tier, t: TreatDraft) => void }) {
   const steps: [string, string | null][] = [
-    ["Every habit you pop earns points.", household ? "Household habits earn 1.5× points." : null],
+    ["Every habit you pop earns points.", household ? `Household habits earn ${focusText("household", focus)} points.` : null],
     ["Spend your points in your own treat shop, stocked with treats personal to you.", null],
   ];
   return (

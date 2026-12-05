@@ -454,7 +454,8 @@ export class Yoku {
   }
 
   /**
-   * Your usual day: points over the last 28 days (missed days count, so prices stay realistic).
+   * Your usual day: points over the last 28 days (missed days count, so prices stay realistic),
+   * each pop counted at what it would earn at today's focus, so changing focus keeps prices fair straight away.
    * With less than a week of history it's a guess from your tasks: about four typical tasks a day.
    */
   private async usualDay(s: Settings, byDay: Map<string, DayTotals>): Promise<{ day: number; estimate: boolean }> {
@@ -462,12 +463,13 @@ export class Yoku {
     const joined = appDate(new Date((await this.user()).createdAt), s.timeZone, s.dayStartHour);
     const span = Math.min(28, daysBetween(joined, today) + 1);
     if (span >= 7) {
-      let sum = 0;
-      for (let i = 0; i < span; i++) sum += byDay.get(addDays(today, -i))?.points ?? 0;
+      void byDay;
+      const from = addDays(today, -(span - 1));
+      const sum = (await this.completionsFrom(from)).filter((c) => c.date <= today).reduce((n, c) => n + pointsFor(c, s.focus), 0);
       if (sum > 0) return { day: Math.max(20, Math.round(sum / span)), estimate: false };
     }
     const tasks = (await this.store.list<Task>(P.tasks(this.uid))).filter((t) => !t.archived);
-    const avg = tasks.length ? tasks.reduce((n, t) => n + pointsFor(t), 0) / tasks.length : 15;
+    const avg = tasks.length ? tasks.reduce((n, t) => n + pointsFor(t, s.focus), 0) / tasks.length : 15;
     return { day: Math.max(40, Math.round((s.goalPoints ?? avg * 4))), estimate: true };
   }
 
@@ -476,16 +478,18 @@ export class Yoku {
     const today = this.today(s);
     const fresh = await this.usualDay(s, byDay);
     // First time, or still guessing, or real history has just replaced a guess: take the fresh value as it is
-    if (!s.shopDay || !s.shopDaySetOn || fresh.estimate || s.shopDayGuess) {
-      if (fresh.day !== s.shopDay || s.shopDayGuess !== fresh.estimate) {
-        await this.store.update<Settings>(P.settings(this.uid), (cur) => ({ ...DEFAULT_SETTINGS, ...cur, shopDay: fresh.day, shopDaySetOn: today, shopDayGuess: fresh.estimate }));
+    // A new focus resets prices straight away, rather than easing towards them week by week
+    const newFocus = (s.shopDayFocus ?? 2) !== (s.focus ?? 2);
+    if (!s.shopDay || !s.shopDaySetOn || fresh.estimate || s.shopDayGuess || newFocus) {
+      if (fresh.day !== s.shopDay || s.shopDayGuess !== fresh.estimate || newFocus) {
+        await this.store.update<Settings>(P.settings(this.uid), (cur) => ({ ...DEFAULT_SETTINGS, ...cur, shopDay: fresh.day, shopDaySetOn: today, shopDayGuess: fresh.estimate, shopDayFocus: s.focus ?? 2 }));
       }
       return fresh;
     }
     if (daysBetween(s.shopDaySetOn, today) < 7) return { day: s.shopDay, estimate: false };
     const change = (fresh.day - s.shopDay) / s.shopDay;
     const day = Math.abs(change) > 0.15 ? Math.round(s.shopDay * (1 + Math.sign(change) * Math.min(0.2, Math.abs(change)))) : s.shopDay;
-    await this.store.update<Settings>(P.settings(this.uid), (cur) => ({ ...DEFAULT_SETTINGS, ...cur, shopDay: day, shopDaySetOn: today, shopDayGuess: false }));
+    await this.store.update<Settings>(P.settings(this.uid), (cur) => ({ ...DEFAULT_SETTINGS, ...cur, shopDay: day, shopDaySetOn: today, shopDayGuess: false, shopDayFocus: s.focus ?? 2 }));
     return { day, estimate: false };
   }
 
@@ -729,6 +733,8 @@ export interface OnboardingInput {
   themes: { name: string; colour: import("../src/shared/model.ts").ColourKey; steps: TaskInput[] }[];
   chores: (TaskInput & { category: string; colour: import("../src/shared/model.ts").ColourKey })[];
   money: Partial<Pick<Settings, "payFrequency" | "nextPayday" | "payCapCents" | "earnGoalCents" | "choresPerDay" | "goalBonusCents" | "pricesCents">>;
+  /** What matters most, when both kinds of habit are on */
+  focus: Settings["focus"];
 }
 export interface TaskInput {
   name: string;
@@ -780,6 +786,7 @@ export async function completeOnboarding(store: Store, uid: string, input: Onboa
     autoPrices: false,
     personalOn: input.personalOn,
     householdOn: input.householdOn,
+    focus: input.personalOn && input.householdOn ? input.focus : 2,
     choreRewards: "points",
     moneyRetired: true,
     onboarded: true,

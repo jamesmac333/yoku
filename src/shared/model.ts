@@ -160,6 +160,10 @@ export interface Settings {
   /** How many household tasks you do on a typical day. Prices assume this many, not every task you keep as an option */
   choresPerDay: number;
   goalEnabled: boolean;
+  /** What matters most right now: 0 personal first … 2 even … 4 household first. Weights what pops earn */
+  focus: 0 | 1 | 2 | 3 | 4;
+  /** The focus the shop's usual day was last worked out at */
+  shopDayFocus?: number;
   goalPoints: number | null; // null until calibrated after 14 days
   goalBonusCents: number;
   /** Price of a chore at each level, in cents */
@@ -193,6 +197,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoPrices: true,
   choresPerDay: 3,
   goalEnabled: true,
+  focus: 2,
   goalPoints: null,
   goalBonusCents: 100,
   pricesCents: [150, 300, 450, 750],

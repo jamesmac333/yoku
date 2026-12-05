@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { LEVELS, type Group, type GroupStats, type Level, type Me, type Settings, type Side, type Task } from "../../shared/model.ts";
-import { takesDay } from "../../shared/rules.ts";
+import { focusText, takesDay } from "../../shared/rules.ts";
 import { api, peek, remember } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
 import { Chip, PrimaryButton, TextButton, CloseIcon, PlusIcon } from "../components/ui.tsx";
@@ -16,7 +16,7 @@ import { valueText } from "../today/Options.tsx";
 
 const SECTION: Record<Side, { bg: string; strong: string; title: string; sub: string }> = {
   personal: { bg: "#EEEAFF", strong: "#7B68D9", title: "Personal habits", sub: "Earns points" },
-  household: { bg: "#FFEADC", strong: "#E98A57", title: "Household habits", sub: "Your jobs at home · 1.5× points" },
+  household: { bg: "#FFEADC", strong: "#E98A57", title: "Household habits", sub: "Your jobs at home" },
 };
 const copyFor = (side: Side): SideCopy => (side === "household" ? HOUSEHOLD_COPY : PERSONAL_COPY);
 const word = (side: Side) => (side === "personal" ? "habit" : "area");
@@ -61,7 +61,7 @@ export function Library({ me, nav }: { me: Me; nav: ReactNode }) {
             <section key={side} aria-label={sec.title} className="flex flex-col gap-3 rounded-[26px] p-4" style={{ background: sec.bg }}>
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-1">
                 <h2 className="m-0 text-xl font-extrabold">{sec.title}</h2>
-                <span className="text-xs font-extrabold uppercase tracking-[0.06em]" style={{ color: sec.strong }}>{sec.sub}</span>
+                <span className="text-xs font-extrabold uppercase tracking-[0.06em]" style={{ color: sec.strong }}>{side === "household" ? `${sec.sub} · ${focusText("household", s.focus)} points` : focusText("personal", s.focus) === "1×" ? sec.sub : `Earns ${focusText("personal", s.focus)} points`}</span>
               </div>
               {active.map((g) => {
                 const list = tasks.filter((t) => t.groupId === g.id && !t.archived);

@@ -3,6 +3,8 @@ import { type Me, type Settings as S } from "../../shared/model.ts";
 import { api } from "../api.ts";
 import { Sheet } from "../components/Sheet.tsx";
 import { canTapFeel } from "../today/feel.ts";
+import { FocusSlider } from "../components/FocusSlider.tsx";
+import { focusText } from "../../shared/rules.ts";
 import { FIELD, PrimaryButton, TextButton, PlusIcon, MinusIcon, Switch } from "../components/ui.tsx";
 
 
@@ -74,13 +76,22 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
       </Section>
 
       <Section title="What you track">
-        <Row label="Personal habits" sub="Small tasks that build your habits, for points">
+        <Row label="Personal habits" sub={`Small tasks that build your habits, for ${focusText("personal", s.focus) === "1×" ? "points" : `${focusText("personal", s.focus)} points`}`}>
           <Switch label="Personal habits" on={s.personalOn} onChange={(v) => save({ personalOn: v })} />
         </Row>
-        <Row label="Household habits" sub="Jobs around the house, for 1.5× points">
+        <Row label="Household habits" sub={`Jobs around the house, for ${focusText("household", s.focus)} points`}>
           <Switch label="Household habits" on={s.householdOn} onChange={(v) => save({ householdOn: v })} />
         </Row>
       </Section>
+
+      {s.personalOn && s.householdOn && (
+        <Section title="What matters most right now">
+          <div className="flex flex-col gap-3 py-4">
+            <span className="text-sm font-semibold leading-snug text-quiet">Pops on your focus earn more. Points you've already earned stay as they are, and treat prices adjust to match.</span>
+            <FocusSlider value={s.focus ?? 2} onChange={(focus) => save({ focus })} />
+          </div>
+        </Section>
+      )}
 
       <Section title="Daily goal">
         <Row label="Daily goal" sub={goalNote}>

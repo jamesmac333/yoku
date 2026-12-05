@@ -6,9 +6,29 @@ export const POINTS: Record<Level, number> = { 0: 10, 1: 20, 2: 35, 3: 50 };
 /** Household habits earn 1.5× (rounded to 5): they help everyone, and they're the ones we put off */
 export const HOUSEHOLD_BONUS = 1.5;
 export const HOUSEHOLD_POINTS: Record<Level, number> = { 0: 15, 1: 30, 2: 55, 3: 75 };
-/** Points a task earns when popped */
-export const pointsFor = (t: { side: "personal" | "household"; level: Level; oneOff?: boolean }) =>
-  t.side === "household" && !t.oneOff ? HOUSEHOLD_POINTS[t.level] : POINTS[t.level];
+/**
+ * What matters most right now, from all-in on personal habits (0) to all-in on household habits (4).
+ * Each step changes what a pop earns. "Even" (2) is the standard: personal 1×, household 1.5×.
+ */
+export type Focus = 0 | 1 | 2 | 3 | 4;
+export const FOCUS: readonly { label: string; personal: number; household: number }[] = [
+  { label: "Personal first", personal: 1.5, household: 0.75 },
+  { label: "Lean personal", personal: 1.25, household: 1 },
+  { label: "Even", personal: 1, household: 1.5 },
+  { label: "Lean household", personal: 0.75, household: 2 },
+  { label: "Household first", personal: 0.5, household: 2.5 },
+];
+const focusOf = (f: number | undefined): Focus => (f === 0 || f === 1 || f === 3 || f === 4 ? f : 2);
+/** "1.5×" or "2×": how a side's points are multiplied at this focus */
+export const focusText = (side: "personal" | "household", focus?: number) => `${FOCUS[focusOf(focus)][side]}×`;
+
+/** Points a task earns when popped. One-offs earn plain points whatever the focus */
+export const pointsFor = (t: { side: "personal" | "household"; level: Level; oneOff?: boolean }, focus?: number) => {
+  if (t.oneOff) return POINTS[t.level];
+  const f = focusOf(focus);
+  if (f === 2) return t.side === "household" ? HOUSEHOLD_POINTS[t.level] : POINTS[t.level];
+  return Math.max(5, Math.round((POINTS[t.level] * FOCUS[f][t.side]) / 5) * 5);
+};
 /** Price weight per level used by the suggested-price formula */
 export const LEVEL_WEIGHT: Record<Level, number> = { 0: 1, 1: 2, 2: 3, 3: 5 };
 /** Expected times per week, for the price formula */
@@ -37,12 +57,12 @@ export function treatPrice(day: number, tier: "little" | "treat" | "big", nudge:
 /** What a pop earns, saved on the completion at pop time */
 export function rewardFor(
   item: { side: "personal" | "household"; level: Level; oneOff: boolean },
-  settings: Pick<Settings, "pricesCents" | "choreRewards">,
+  settings: Pick<Settings, "focus">,
   taskPriceCents: number | null = null,
 ): { points: number; cents: number } {
-  // Pocket money is retired: every pop earns points, household habits 1.5×. (Old pops keep the cents they earned.)
-  void settings; void taskPriceCents;
-  return { points: pointsFor(item), cents: 0 };
+  // Pocket money is retired: every pop earns points, weighted by what matters most right now. (Old pops keep the cents they earned.)
+  void taskPriceCents;
+  return { points: pointsFor(item, settings.focus), cents: 0 };
 }
 
 /**
