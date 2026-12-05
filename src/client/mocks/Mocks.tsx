@@ -2,7 +2,7 @@
 import { useEffect, type ReactNode } from "react";
 import type { ColourKey, Level } from "../../shared/model.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
-import { BottomBar, ChevronIcon, CloseIcon, DashedAdd, PrimaryButton } from "../components/ui.tsx";
+import { BottomBar, ChevronIcon, CloseIcon, DashedAdd, MinusIcon, PlusIcon, PrimaryButton } from "../components/ui.tsx";
 import { Pocket, Popped } from "../today/Pack.tsx";
 
 const BALANCE = 1240;
@@ -242,8 +242,155 @@ function WrapCard() {
   );
 }
 
+
+/* ---------------- Treat market ---------------- */
+
+const SHELF: { name: string; cost: number; colour: ColourKey; level: Level }[] = [
+  { name: "Takeaway night", cost: 300, colour: "cooking", level: 1 },
+  { name: "Lie-in, no alarm", cost: 150, colour: "laundry", level: 0 },
+  { name: "Fancy coffee", cost: 80, colour: "pets", level: 0 },
+  { name: "Watercolour paints", cost: 900, colour: "hobby", level: 2 },
+  { name: "Cinema night", cost: 1400, colour: "social", level: 2 },
+];
+
+const Wallet = ({ pts }: { pts: number }) => (
+  <span className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm font-extrabold shadow-[0_1px_3px_rgba(30,27,46,0.1)]">
+    <span className="h-3.5 w-3.5 rounded-full bg-[#9C82E6] shadow-[inset_0_-2px_0_rgba(0,0,0,.15)]" />{pts.toLocaleString()} pts
+  </span>
+);
+
+/** A gumball-style capsule machine full of little pills */
+function Machine({ size = 120 }: { size?: number }) {
+  const bits: [ColourKey, number, number, number][] = [["cooking", 22, 30, -20], ["hobby", 52, 22, 15], ["social", 36, 52, 40], ["fitness", 64, 48, -35], ["laundry", 18, 58, 70], ["garden", 50, 70, 5], ["creative", 74, 70, -60], ["pets", 30, 78, 25]];
+  return (
+    <span className="relative block flex-none" style={{ width: size, height: size * 1.25 }} aria-hidden="true">
+      <span className="absolute inset-x-0 top-0 block aspect-square overflow-hidden rounded-full border-[3px] border-white/90 bg-white/45 shadow-[inset_0_-8px_16px_rgba(30,27,46,.08)]">
+        {bits.map(([c, x, y, r], i) => <span key={i} className="absolute" style={{ left: `${x - 12}%`, top: `${y - 10}%`, transform: `rotate(${r}deg)` }}><Pill level={(i % 3) as Level} colour={c} width={size * 0.26} /></span>)}
+        <span className="absolute left-[18%] top-[12%] h-[18%] w-[10%] rotate-[25deg] rounded-full bg-white/80" />
+      </span>
+      <span className="absolute inset-x-[14%] bottom-0 flex h-[30%] items-center justify-center rounded-b-[18px] rounded-t-[8px] bg-[#9C82E6]">
+        <span className="h-[44%] w-[34%] rounded-full bg-[#7D63C9] shadow-[inset_0_2px_0_rgba(0,0,0,.2)]" />
+      </span>
+    </span>
+  );
+}
+
+function TreatTile({ t, wallet }: { t: (typeof SHELF)[number]; wallet: number }) {
+  const [light, deep] = COLOUR[t.colour];
+  const can = wallet >= t.cost;
+  return (
+    <div className="flex flex-col gap-2.5 rounded-[22px] bg-card p-3">
+      <span className="relative flex h-[92px] items-center justify-center rounded-[16px]" style={{ background: light }}>
+        <span className={can ? "" : "opacity-50 grayscale-[.4]"}><Pill level={t.level} colour={t.colour} width={84} /></span>
+        <span className="absolute -right-1 -top-1.5 rotate-6 rounded-[10px] px-2 py-1 text-xs font-extrabold text-white shadow-[0_2px_4px_rgba(30,27,46,.18)]" style={{ background: can ? "#1E1B2E" : "#9C98AE" }}>{t.cost} pts</span>
+      </span>
+      <span className="min-h-[38px] px-1 text-sm font-extrabold leading-tight">{t.name}</span>
+      {can
+        ? <span className="flex justify-center rounded-full py-2 text-[13px] font-extrabold" style={{ background: light, boxShadow: `inset 0 0 0 1.5px ${deep}` }}>Buy</span>
+        : <span className="flex justify-center rounded-full bg-chip py-2 text-[13px] font-extrabold text-quiet">{(t.cost - wallet).toLocaleString()} more</span>}
+    </div>
+  );
+}
+
+function Ticket({ name, colour, level, used }: { name: string; colour: ColourKey; level: Level; used?: string }) {
+  const [light, deep] = COLOUR[colour];
+  return (
+    <div className={`relative flex items-stretch overflow-hidden rounded-[18px] ${used ? "opacity-55" : ""}`} style={{ background: light }}>
+      <span className="flex w-[70px] flex-none items-center justify-center border-r-2 border-dashed" style={{ borderColor: deep }}><Pill level={level} colour={colour} width={48} /></span>
+      <span className="flex flex-1 flex-col justify-center px-3.5 py-3"><span className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-ink/55">Treat ticket</span><span className="text-[15px] font-extrabold">{name}</span></span>
+      <span className="flex items-center pr-3.5">{used ? <span className="text-xs font-extrabold text-ink/60">Enjoyed {used}</span> : <span className="rounded-full bg-ink px-3.5 py-2 text-[13px] font-extrabold text-white">Use it</span>}</span>
+      <span className="absolute -top-2 left-[62px] h-4 w-4 rounded-full" style={{ background: "var(--color-page)" }} />
+      <span className="absolute -bottom-2 left-[62px] h-4 w-4 rounded-full" style={{ background: "var(--color-page)" }} />
+    </div>
+  );
+}
+
+function Market() {
+  return (
+    <Phone section="you">
+      <main className="flex flex-col gap-4 px-5 pb-12 pt-8">
+        <div className="flex items-center justify-between"><span className="flex items-center gap-2 text-sm font-bold text-quiet"><ChevronIcon dir="left" /> You</span><Wallet pts={BALANCE} /></div>
+        <h1 className="m-0 text-[34px] font-extrabold leading-none tracking-[-0.02em]">Treat market</h1>
+        <section className="flex items-center gap-4 overflow-hidden rounded-[24px] bg-hero p-4 pr-3">
+          <Machine size={96} />
+          <span className="flex flex-1 flex-col gap-1.5">
+            <span className="text-lg font-extrabold leading-tight">Surprise me</span>
+            <span className="text-xs font-semibold leading-snug text-ink/65">A random treat from your shelf. Could be a big one.</span>
+            <span className="mt-1 self-start rounded-full bg-ink px-3.5 py-2 text-[13px] font-extrabold text-white">Spin · 250 pts</span>
+          </span>
+        </section>
+        <span className="-mb-1 mt-1 flex items-center justify-between text-xs font-extrabold uppercase tracking-[0.06em] text-quiet"><span>Your shelf</span><span className="normal-case tracking-normal">Prices you set</span></span>
+        <div className="grid grid-cols-2 gap-3">
+          {SHELF.map((t) => <TreatTile key={t.name} t={t} wallet={BALANCE} />)}
+          <button type="button" className="flex flex-col items-center justify-center gap-2 rounded-[22px] border-2 border-dashed border-[#9C82E6] bg-white/50 p-3 text-sm font-extrabold text-ink">
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#9C82E6] text-white"><PlusIcon size={14} /></span>Stock a treat
+          </button>
+        </div>
+        <span className="-mb-1 mt-2 text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">Your treats · 2 to use</span>
+        <Ticket name="Takeaway night" colour="cooking" level={1} />
+        <Ticket name="Fancy coffee" colour="pets" level={0} />
+        <Ticket name="Lie-in, no alarm" colour="laundry" level={0} used="29 Nov" />
+      </main>
+    </Phone>
+  );
+}
+
+function Buy() {
+  const t = SHELF[0], [light, deep] = COLOUR[t.colour];
+  return (
+    <>
+      <Market />
+      <SheetFrame>
+        <div className="flex justify-end"><span className="flex h-9 w-9 items-center justify-center rounded-full bg-card"><CloseIcon /></span></div>
+        <div className="-mt-6 flex flex-col items-center gap-2 text-center">
+          <span className="relative flex h-28 w-28 items-center justify-center rounded-full" style={{ background: light, boxShadow: `inset 0 0 0 3px ${deep}` }}>
+            <Pill level={t.level} colour={t.colour} width={84} />
+            <span className="absolute -right-2 top-1 rotate-6 rounded-[10px] bg-ink px-2.5 py-1 text-sm font-extrabold text-white">{t.cost} pts</span>
+          </span>
+          <h2 className="m-0 mt-2 text-[28px] font-extrabold leading-tight">{t.name}</h2>
+          <span className="max-w-[290px] text-sm font-semibold leading-relaxed text-quiet">It goes in Your treats as a ticket. Use it tonight, or save it for whenever.</span>
+        </div>
+        <div className="flex items-center justify-center gap-3 rounded-[20px] bg-card p-4 text-sm font-extrabold">
+          <Wallet pts={BALANCE} /><span className="text-quiet">→</span><Wallet pts={BALANCE - t.cost} />
+        </div>
+        <div className="flex items-center justify-between rounded-[20px] bg-card px-4 py-3">
+          <span className="text-[15px] font-extrabold">How many?</span>
+          <span className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-full border-[1.5px] border-line bg-white"><MinusIcon /></span><span className="w-5 text-center text-[17px] font-extrabold">1</span><span className="flex h-9 w-9 items-center justify-center rounded-full border-[1.5px] border-line bg-white"><PlusIcon /></span></span>
+        </div>
+        <BottomBar><PrimaryButton>Buy for {t.cost} pts</PrimaryButton></BottomBar>
+      </SheetFrame>
+    </>
+  );
+}
+
+function Spin() {
+  const t = SHELF[3], [light, deep] = COLOUR[t.colour];
+  const dots = ["#FFB3C8", "#FFDB94", "#A8DCE6", "#CFE5C3", "#E4DAFA", "#FFCBB0"];
+  return (
+    <Phone section="you">
+      <main className="relative flex min-h-screen flex-col items-center gap-4 overflow-hidden px-5 pb-8 pt-6 text-center">
+        <div className="flex w-full justify-between"><Wallet pts={BALANCE - 250} /><span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/70"><CloseIcon /></span></div>
+        {Array.from({ length: 22 }, (_, i) => <span key={i} className="absolute h-2.5 w-2.5 rounded-full" style={{ background: dots[i % 6], left: `${(i * 37) % 96}%`, top: `${10 + ((i * 53) % 40)}%`, transform: `scale(${0.7 + (i % 3) * 0.3})` }} />)}
+        <span className="mt-6 text-xs font-extrabold uppercase tracking-[0.1em] text-quiet">Out it pops… a big one</span>
+        {/* Capsule cracked open */}
+        <span className="relative mt-2 flex h-[220px] w-[220px] items-center justify-center">
+          <span className="absolute left-2 top-6 h-[100px] w-[180px] -rotate-[24deg] rounded-t-full border-[3px] border-white" style={{ background: "#9C82E6" }} />
+          <span className="absolute bottom-4 right-1 h-[100px] w-[180px] rotate-[14deg] rounded-b-full border-[3px] border-white bg-white/90" />
+          <span className="relative z-10 flex h-[120px] w-[120px] items-center justify-center rounded-full bg-white shadow-[0_10px_30px_rgba(156,130,230,.45)]" style={{ boxShadow: `0 0 0 6px ${light}, 0 12px 30px rgba(156,130,230,.45)` }}>
+            <Pill level={t.level} colour={t.colour} width={96} />
+          </span>
+        </span>
+        <h1 className="m-0 text-[36px] font-extrabold leading-tight tracking-[-0.02em]">{t.name}!</h1>
+        <span className="max-w-[300px] text-sm font-semibold leading-relaxed text-quiet">Worth {t.cost} pts on your shelf, and you got it for 250. It's in Your treats.</span>
+        <span className="rounded-full px-3 py-1.5 text-xs font-extrabold" style={{ background: light, boxShadow: `inset 0 0 0 1.5px ${deep}` }}>Treat ticket added</span>
+        <div className="mt-auto flex w-full flex-col gap-2"><PrimaryButton>Use it now</PrimaryButton><span className="py-2 text-sm font-extrabold">Save it for later</span></div>
+      </main>
+    </Phone>
+  );
+}
+
 export function Mocks({ which }: { which: string }) {
-  const M: Record<string, () => ReactNode> = { rewards: Rewards, claim: Claim, "new-reward": NewReward, wrap1: Wrap1, wrap2: Wrap2, wrap3: Wrap3, "wrap-card": WrapCard };
+  const M: Record<string, () => ReactNode> = { market: Market, buy: Buy, spin: Spin, rewards: Rewards, claim: Claim, "new-reward": NewReward, wrap1: Wrap1, wrap2: Wrap2, wrap3: Wrap3, "wrap-card": WrapCard };
   const C = M[which] ?? Rewards;
   return <C />;
 }
