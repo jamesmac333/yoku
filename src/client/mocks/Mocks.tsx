@@ -1098,13 +1098,14 @@ function ShopV2() {
 }
 
 /** Stocking a treat: pick the size, the price is set for you, nudge it a little */
-function StockV2() {
+function StockV2Over() { return <StockV2 over />; }
+function StockV2({ over }: { over?: boolean } = {}) {
   const icons = Object.keys(ICON);
   const t = { name: "New running shoes", colour: "fitness" as ColourKey, icon: "bag" };
   const price = priceOf(21, 0);
   return (
     <>
-      <ShopV2 />
+      {over ? <ShopV3 /> : <ShopV2 />}
       <SheetFrame>
         <div className="flex items-start justify-between"><h2 className="m-0 text-xl font-extrabold">Stock a treat</h2><span className="flex h-9 w-9 items-center justify-center rounded-full bg-card"><CloseIcon /></span></div>
         <div className="flex items-center gap-4">
@@ -1152,7 +1153,7 @@ function StockV2() {
 const BagChip = ({ n }: { n: number }) => (
   <span className="flex items-center gap-1.5 rounded-full bg-white py-1 pl-1.5 pr-3 text-sm font-extrabold shadow-[0_1px_3px_rgba(30,27,46,0.1)]">
     <span className="relative flex h-6 w-5 items-end justify-center rounded-b-[3px] rounded-t-[2px] bg-[#E8D3B5]"><span className="absolute top-0 h-[5px] w-full bg-[repeating-linear-gradient(90deg,#D9BE98_0_3px,#E8D3B5_3px_6px)]" /></span>
-    {n} to use
+    My treats · {n}
   </span>
 );
 
@@ -1322,8 +1323,105 @@ function StockV3() {
   );
 }
 
+/* ---------------- Checkout pop-up: a receipt printing out of the till ---------------- */
+function TillCheckout() {
+  const items = [
+    { name: "Fancy coffee", colour: "pets" as ColourKey, icon: "coffee", cost: priceOf(2, -0.2), qty: 1 },
+    { name: "Takeaway night", colour: "cooking" as ColourKey, icon: "takeaway", cost: priceOf(7, -0.1), qty: 1 },
+  ];
+  const total = items.reduce((n, t) => n + t.cost * t.qty, 0);
+  return (
+    <>
+      <ShopV3 />
+      <div className="fixed inset-0 z-40 flex items-end">
+        <div className="absolute inset-0 bg-[rgba(30,27,46,0.45)]" />
+        <div className="relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-[28px] bg-[#F7F2FF]">
+          {/* the till, seen from the front */}
+          <div className="relative flex flex-col items-center bg-[#7D63C9] px-5 pb-0 pt-3 shadow-[inset_0_-6px_0_rgba(0,0,0,.12)]">
+            <span className="mb-2 h-[5px] w-10 rounded-full bg-white/40" />
+            <span className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full bg-white/85"><CloseIcon /></span>
+            <span className="flex w-[78%] items-center justify-between rounded-[12px] bg-[#2B2440] px-4 py-2.5 font-mono text-[#B9F6C9] shadow-[inset_0_0_0_3px_#3D3457]">
+              <span className="text-xs font-bold tracking-[0.15em]">TOTAL</span><span className="text-2xl font-bold">{total} PTS</span>
+            </span>
+            <span className="mt-3 grid w-[78%] grid-cols-6 gap-1.5">{Array.from({ length: 12 }, (_, i) => <span key={i} className="h-3 rounded-[4px] bg-white/75 shadow-[0_2px_0_rgba(0,0,0,.15)]" />)}</span>
+            {/* paper slot */}
+            <span className="mt-4 h-3 w-[86%] rounded-t-[6px] bg-[#2B2440]" />
+          </div>
+          {/* the receipt, printed out of the slot */}
+          <div className="relative -mt-1 flex justify-center overflow-y-auto px-5 pb-36">
+            <div className="relative w-[82%] bg-white px-5 pb-8 pt-5 font-mono text-[13px] text-ink shadow-[0_10px_24px_rgba(30,27,46,.12)]"
+              style={{ WebkitMaskImage: "linear-gradient(#000,#000), radial-gradient(circle at 7px 0, transparent 6.5px, #000 7px)", WebkitMaskSize: "100% calc(100% - 7px), 14px 7px", WebkitMaskPosition: "top, bottom", WebkitMaskRepeat: "no-repeat, repeat-x", maskImage: "linear-gradient(#000,#000), radial-gradient(circle at 7px 0, transparent 6.5px, #000 7px)", maskSize: "100% calc(100% - 7px), 14px 7px", maskPosition: "top, bottom", maskRepeat: "no-repeat, repeat-x" }}>
+              <span className="block text-center text-[15px] font-bold tracking-[0.12em]">JAMES'S TREAT SHOP</span>
+              <span className="block text-center text-[11px] text-quiet">Sat 5 Dec · 8:58pm · till 1</span>
+              <span className="my-3 block border-t-2 border-dashed border-ink/25" />
+              {items.map((t) => (
+                <div key={t.name} className="flex items-center gap-2.5 py-2">
+                  <span className="flex h-9 w-9 flex-none items-center justify-center rounded-full" style={{ background: COLOUR[t.colour][0], boxShadow: `inset 0 0 0 1.5px ${COLOUR[t.colour][1]}` }}><TreatIcon name={t.icon} size={18} /></span>
+                  <span className="flex min-w-0 flex-1 flex-col"><span className="truncate font-sans text-sm font-extrabold">{t.name}</span>
+                    <span className="flex items-center gap-1.5 text-[11px] text-quiet"><span className="flex h-5 w-5 items-center justify-center rounded-full border border-line font-sans"><MinusIcon size={8} /></span>{t.qty}<span className="flex h-5 w-5 items-center justify-center rounded-full border border-line font-sans"><PlusIcon size={8} /></span></span></span>
+                  <span className="font-bold">{t.cost * t.qty}</span>
+                </div>
+              ))}
+              <span className="my-3 block border-t-2 border-dashed border-ink/25" />
+              <div className="flex justify-between"><span>IN YOUR JAR</span><span>{BALANCE.toLocaleString()}</span></div>
+              <div className="flex justify-between"><span>BASKET</span><span>−{total}</span></div>
+              <div className="mt-2 flex justify-between border-t-2 border-ink pt-2 text-base font-bold"><span>LEFT</span><span>{(BALANCE - total).toLocaleString()}</span></div>
+              <span className="mt-4 block text-center text-[11px] leading-relaxed text-quiet">** THANK YOU FOR SHOPPING **<br />Your treats go in My treats.<br />Enjoy them whenever you like.</span>
+              {/* barcode */}
+              <span className="mx-auto mt-3 flex h-8 w-[70%] gap-[2px]">{Array.from({ length: 34 }, (_, i) => <span key={i} className="h-full bg-ink" style={{ width: [1, 2, 1, 3, 1, 2][i % 6] }} />)}</span>
+            </div>
+          </div>
+          {/* the till's big key */}
+          <div className="absolute inset-x-0 bottom-0 bg-[linear-gradient(to_top,#F7F2FF_70%,rgba(247,242,255,0))] px-5 pb-8 pt-6">
+            <span className="flex h-[58px] items-center justify-center rounded-[18px] bg-ink text-[17px] font-extrabold text-white shadow-[0_5px_0_#000]">Pay {total} pts</span>
+            <span className="mt-2 block text-center text-xs font-bold text-quiet">Keep shopping</span>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Holding a jar: edit or take it off the shelf */
+function JarHold() {
+  const t = { name: "Takeaway night", colour: "cooking" as ColourKey, icon: "takeaway", cost: priceOf(7, -0.1) };
+  const [light, deep] = COLOUR[t.colour];
+  return (
+    <>
+      <ShopV3 />
+      <SheetFrame>
+        <div className="flex items-center gap-4 rounded-[22px] p-4" style={{ background: light }}>
+          <span className="flex w-[90px] flex-none justify-center"><LookJar t={t} look="gumball" /></span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="text-xs font-extrabold uppercase tracking-[0.06em] text-ink/60">Treat · about a week</span>
+            <span className="text-lg font-extrabold leading-tight">{t.name}</span>
+            <span className="text-sm font-bold text-ink/60">{t.cost} pts · bought 3 times</span>
+          </span>
+          <span className="flex h-9 w-9 flex-none items-center justify-center self-start rounded-full bg-white/70"><CloseIcon /></span>
+        </div>
+        {[
+          { icon: <EditIconMock />, t: "Edit", d: "Name, label, colour, price", danger: false },
+          { icon: <PlusIcon size={14} />, t: "Add to basket", d: `${t.cost} pts`, danger: false },
+          { icon: <MinusIcon size={14} />, t: "Take off the shelf", d: "Frees up a space. Treats you've bought stay in My treats.", danger: true },
+        ].map((o) => (
+          <span key={o.t} className="flex items-center gap-3.5 rounded-[18px] bg-card p-3.5">
+            <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full" style={o.danger ? { background: "#FDE4E4", color: "#C4363B" } : { background: light, boxShadow: `inset 0 0 0 1.5px ${deep}` }}>{o.icon}</span>
+            <span className="flex flex-col gap-0.5"><span className="text-[15px] font-extrabold" style={o.danger ? { color: "#C4363B" } : undefined}>{o.t}</span><span className="text-xs font-semibold text-quiet">{o.d}</span></span>
+          </span>
+        ))}
+      </SheetFrame>
+    </>
+  );
+}
+const EditIconMock = () => <svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M9.5 2.5 11.5 4.5 5 11H3V9L9.5 2.5Z" /></svg>;
+
+/** The earlier stocking sheet (size cards + nudge slider), over the counter shop */
+function StockV2b() {
+  return <StockV2Over />;
+}
+
 export function Mocks({ which }: { which: string }) {
-  const M: Record<string, () => ReactNode> = { shop3: ShopV3, stock3: StockV3, shop2: ShopV2, stock2: StockV2, gumball: () => <LookShop look="gumball" />, lolly: () => <LookShop look="lolly" />, icon: () => <LookShop look="icon" />, both: () => <LookShop look="both" />, stock: StockTreat, shopA2: ShopA2, shopA: ShopA, shopB: ShopB, shopC: ShopC, checkout: Checkout, dip: DipLocked, market: Market, buy: Buy, spin: Spin, rewards: Rewards, claim: Claim, "new-reward": NewReward, wrap1: Wrap1, wrap2: Wrap2, wrap3: Wrap3, "wrap-card": WrapCard };
+  const M: Record<string, () => ReactNode> = { till: TillCheckout, hold: JarHold, stock2b: StockV2b, shop3: ShopV3, stock3: StockV3, shop2: ShopV2, stock2: StockV2, gumball: () => <LookShop look="gumball" />, lolly: () => <LookShop look="lolly" />, icon: () => <LookShop look="icon" />, both: () => <LookShop look="both" />, stock: StockTreat, shopA2: ShopA2, shopA: ShopA, shopB: ShopB, shopC: ShopC, checkout: Checkout, dip: DipLocked, market: Market, buy: Buy, spin: Spin, rewards: Rewards, claim: Claim, "new-reward": NewReward, wrap1: Wrap1, wrap2: Wrap2, wrap3: Wrap3, "wrap-card": WrapCard };
   const C = M[which] ?? Rewards;
   return <C />;
 }
