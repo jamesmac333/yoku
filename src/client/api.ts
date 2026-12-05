@@ -28,6 +28,19 @@ export const peek = <T,>(path: string): T | undefined => last.get(path) as T | u
 export const remember = (path: string, value: unknown) => { if (value !== null && value !== undefined) last.set(path, value); };
 const forget = <T,>(p: Promise<T>) => p.finally(() => last.clear());
 
+/**
+ * Every Today view and shop view carries the points to spend. When either comes back, bring the other
+ * screen's saved copy up to date, so switching tabs never shows an old figure, even for a moment.
+ */
+function syncBalance(data: unknown) {
+  if (!data || typeof data !== "object") return;
+  const d = data as { balance?: unknown; pack?: unknown; treats?: unknown; today?: { balance?: unknown } };
+  const fromToday = d.today && typeof d.today.balance === "number" ? d.today.balance : typeof d.balance === "number" && d.pack ? d.balance : null;
+  const fromShop = typeof d.balance === "number" && d.treats ? d.balance : null;
+  if (fromToday !== null) { const shop = last.get("/shop") as { balance: number } | undefined; if (shop) last.set("/shop", { ...shop, balance: fromToday }); }
+  if (fromShop !== null) { const today = last.get("/today") as { balance: number } | undefined; if (today) last.set("/today", { ...today, balance: fromShop }); }
+}
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method,
@@ -38,6 +51,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(data.error || "Something went wrong.", res.status, data.code);
   if (method === "GET") last.set(path, data);
+  syncBalance(data);
   return data as T;
 }
 

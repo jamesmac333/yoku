@@ -157,3 +157,41 @@ test("retiring pocket money: every pop that earned money becomes points, and unp
     assert.equal((await h.call("GET", "/shop")).body.balance, 150);
   } finally { h.close(); }
 });
+
+test("points to spend on Today match the shop: after a purchase, and after more pops", async () => {
+  const h = harness("2026-12-05T20:00:00Z");
+  try {
+    await h.call("POST", "/auth/google", { credential: "spend" });
+    await h.call("POST", "/onboarding", {
+      personalOn: true, householdOn: true, choreRewards: "points", money: {},
+      themes: [{ name: "Fit", colour: "fitness", steps: [step("Run", 2), step("Read", 1)] }],
+      chores: [{ category: "Kitchen", colour: "cooking", ...step("Dishes", 1) }],
+    });
+    // A few days of running and reading, so there's enough to buy a little treat
+    for (const d of ["05", "06", "07", "08", "09"]) { h.setNow(`2026-12-${d}T20:00:00Z`); await h.popAll(["Run", "Read"]); }
+    let today = (await h.call("GET", "/today")).body;
+    let shop = (await h.call("GET", "/shop")).body;
+    assert.equal(today.balance, 5 * 55);
+    assert.equal(today.balance, shop.balance);
+
+    // Buy something: Today's figure drops straight away
+    shop = (await h.call("POST", "/shop/treats", { name: "Coffee", tier: "little", nudge: 0, icon: "coffee", colour: "pets" })).body;
+    const coffee = shop.treats[0];
+    assert.ok(coffee.price <= shop.balance, `coffee ${coffee.price} vs ${shop.balance}`);
+    const paid = await h.call("POST", "/shop/checkout", { items: [{ treatId: coffee.id, qty: 1 }], total: coffee.price });
+    assert.equal(paid.status, 200, JSON.stringify(paid.body));
+    shop = paid.body.shop;
+    today = (await h.call("GET", "/today")).body;
+    assert.equal(today.balance, 5 * 55 - coffee.price);
+    assert.equal(today.balance, shop.balance);
+    const before = today.balance;
+
+    // Add a task after the pack is done and pop it: the pop's own reply carries the new figure
+    const tasks = (await h.call("GET", "/tasks")).body as { id: string; name: string }[];
+    const added = (await h.call("POST", "/today/items", { items: [{ taskId: tasks.find((t) => t.name === "Dishes")!.id }] })).body;
+    const item = added.pack.items.find((i: { name: string; completionId: string | null }) => i.name === "Dishes" && !i.completionId);
+    const popped = (await h.call("POST", `/today/items/${item.id}/pop`)).body;
+    assert.equal(popped.today.balance, before + 30);
+    assert.equal((await h.call("GET", "/shop")).body.balance, before + 30);
+  } finally { h.close(); }
+});

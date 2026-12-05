@@ -211,6 +211,8 @@ export interface TodayView {
   date: string;
   pack: DayPack;
   pointsToday: number;
+  /** Points to spend in the shop right now: everything earned, less what's been bought */
+  balance: number;
   /** Goal in force today, or null when it's off or not set yet */
   goalPoints: number | null;
   goalReached: boolean;

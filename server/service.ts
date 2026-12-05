@@ -229,7 +229,8 @@ export class Yoku {
 
     const start = s.periodStart ?? (await this.user()).createdAt.slice(0, 10);
     const earnedThisPeriodCents = (await this.earnedBetween(start, addDays(date, 1))).cents;
-    return { date, pack, pointsToday, goalPoints, goalReached: goalPoints !== null && pointsToday >= goalPoints, goalProposal, paydayDue, earnedThisPeriodCents, centsToday };
+    const balance = await this.balance();
+    return { date, pack, pointsToday, balance, goalPoints, goalReached: goalPoints !== null && pointsToday >= goalPoints, goalProposal, paydayDue, earnedThisPeriodCents, centsToday };
   }
 
   private async packItemFor(input: AddInput): Promise<PackItem> {
@@ -601,6 +602,13 @@ export class Yoku {
     const day = Math.abs(change) > 0.15 ? Math.round(s.shopDay * (1 + Math.sign(change) * Math.min(0.2, Math.abs(change)))) : s.shopDay;
     await this.store.update<Settings>(P.settings(this.uid), (cur) => ({ ...DEFAULT_SETTINGS, ...cur, shopDay: day, shopDaySetOn: today, shopDayGuess: false }));
     return { day, estimate: false };
+  }
+
+  /** Points to spend: everything earned, less what's been bought */
+  private async balance(): Promise<number> {
+    const { total } = await this.lifetimePoints();
+    const spent = (await this.store.list<TreatTicket>(P.tickets(this.uid))).reduce((n, t) => n + t.cost, 0);
+    return Math.max(0, total - spent);
   }
 
   async shop(): Promise<ShopView> {

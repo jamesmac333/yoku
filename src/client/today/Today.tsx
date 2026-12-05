@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { BankView, ColourKey, Group, Me, PackItem, Recommendation, Task, TodayView, PopResult, ShopView } from "../../shared/model.ts";
+import type { BankView, ColourKey, Group, Me, PackItem, Recommendation, Task, TodayView, PopResult } from "../../shared/model.ts";
 import { LEVELS } from "../../shared/model.ts";
 import { formatCents, paysMoney, rewardFor } from "../../shared/rules.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
@@ -62,9 +62,6 @@ export function Today({ me, nav, onOpenPayday, onProfile, onShop, onSettingsChan
   const [justPopped, setJustPopped] = useState<{ id: string; text: string } | null>(null);
   const [undo, setUndo] = useState<{ id: string; name: string } | null>(null);
   const [toast, setToast] = useState<{ title: string; sub?: string } | null>(null);
-  // Points to spend in the shop, as of when we last asked; today's pops since then are added on top
-  const [spend, setSpend] = useState<{ balance: number; at: number | null } | null>(() => { const s = peek<ShopView>("/shop"); return s ? { balance: s.balance, at: null } : null; });
-  useEffect(() => { api.shop().then((s) => setSpend({ balance: s.balance, at: null })).catch(() => {}); }, []);
   const [error, setError] = useState("");
   const [bank, setBank] = useState<BankView | null>(null);
   const undoTimer = useRef<number | null>(null);
@@ -287,8 +284,7 @@ export function Today({ me, nav, onOpenPayday, onProfile, onShop, onSettingsChan
 
       <div className={`grid gap-2.5 ${paysMoney(settings) ? "grid-cols-2 lg:grid-cols-1" : "grid-cols-1"}`}>
         <PointsCard pointsToday={today.pointsToday} goal={today.goalPoints}
-          toSpend={spend ? spend.balance + (spend.at === null ? 0 : today.pointsToday - spend.at) : null}
-          onSeen={() => spend && spend.at === null && setSpend({ ...spend, at: today.pointsToday })} onShop={onShop} />
+          toSpend={typeof today.balance === "number" ? today.balance : null} onShop={onShop} />
         {paysMoney(settings) && (
           <div className="flex items-center gap-2.5 rounded-[18px] bg-card px-3.5 py-3">
             <span className="flex h-11 w-11 flex-none items-center justify-center rounded-[14px] bg-white text-lg font-extrabold">$</span>
@@ -549,8 +545,7 @@ function PickedBar({ items, recs, settings, colourOf, onRemove, watch }: {
 }
 
 /** Today's points, in the shop's colours, with what you've got to spend and a door into the shop */
-function PointsCard({ pointsToday, goal, toSpend, onSeen, onShop }: { pointsToday: number; goal: number | null; toSpend: number | null; onSeen: () => void; onShop: () => void }) {
-  useEffect(() => { if (toSpend !== null) onSeen(); }, [toSpend === null]); // eslint-disable-line react-hooks/exhaustive-deps
+function PointsCard({ pointsToday, goal, toSpend, onShop }: { pointsToday: number; goal: number | null; toSpend: number | null; onShop: () => void }) {
   return (
     <div className="flex items-center gap-3 rounded-[20px] bg-[#FFDB94] py-3 pl-3.5 pr-3 shadow-[inset_0_0_0_2px_#F2B53C]">
       {goal ? <Ring pct={pointsToday / goal} /> :
