@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { BankView, ColourKey, Group, Me, PackItem, Recommendation, Task, TodayView, PopResult, ShopView } from "../../shared/model.ts";
+import type { ColourKey, Group, Me, PackItem, Recommendation, Task, TodayView, PopResult } from "../../shared/model.ts";
 import { LEVELS } from "../../shared/model.ts";
-import { formatCents, paysMoney, rewardFor } from "../../shared/rules.ts";
+import { rewardFor } from "../../shared/rules.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
 import { api, peek, remember, type AddItem } from "../api.ts";
 import { Sheet } from "../components/Sheet.tsx";
@@ -44,8 +44,8 @@ function Ring({ pct, size = 44 }: { pct: number; size?: number }) {
   );
 }
 
-export function Today({ me, nav, onOpenPayday, onProfile, onShop, onSettingsChanged }: {
-  me: Me; nav: React.ReactNode; onOpenPayday: (payday: string) => void; onProfile: () => void; onShop: () => void; onSettingsChanged: () => void;
+export function Today({ me, nav, onProfile, onShop, onSettingsChanged }: {
+  me: Me; nav: React.ReactNode; onProfile: () => void; onShop: () => void; onSettingsChanged: () => void;
 }) {
   const settings = me.settings;
   // Open with what was on screen last time; fresh copies load straight after
@@ -62,11 +62,7 @@ export function Today({ me, nav, onOpenPayday, onProfile, onShop, onSettingsChan
   const [justPopped, setJustPopped] = useState<{ id: string; text: string } | null>(null);
   const [undo, setUndo] = useState<{ id: string; name: string } | null>(null);
   const [toast, setToast] = useState<{ title: string; sub?: string } | null>(null);
-  // Points to spend in the shop, as of when we last asked; today's pops since then are added on top
-  const [spend, setSpend] = useState<{ balance: number; at: number | null } | null>(() => { const s = peek<ShopView>("/shop"); return s ? { balance: s.balance, at: null } : null; });
-  useEffect(() => { api.shop().then((s) => setSpend({ balance: s.balance, at: null })).catch(() => {}); }, []);
   const [error, setError] = useState("");
-  const [bank, setBank] = useState<BankView | null>(null);
   const undoTimer = useRef<number | null>(null);
   const calm = prefersCalm(settings.reducedMotion);
   // The all-popped flip: idle (face up), animate (play the turn once), shown (labelled back, no motion)
@@ -94,7 +90,6 @@ export function Today({ me, nav, onOpenPayday, onProfile, onShop, onSettingsChan
       setToday(withQueued(uid, t)); setGroups(g); setTasks(ts); setOffline(false); setError("");
       saveToday(uid, t, g);
       refreshRecs();
-      if (t.paydayDue) api.bank().then(setBank).catch(() => {});
     } catch (e) {
       const saved = isOffline(e) ? savedToday(uid) : null;
       if (saved) {
@@ -115,9 +110,11 @@ export function Today({ me, nav, onOpenPayday, onProfile, onShop, onSettingsChan
   useEffect(() => { load(); }, [load]);
   // A new day starts at 3am: refresh when the app comes back into view
   useEffect(() => {
+    // (and when the window gets focus, so a purchase made on another device shows up here)
     const onVisible = () => { if (document.visibilityState === "visible") load(); };
     document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => { document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("focus", onVisible); };
   }, [load]);
 
   const isAllPopped = !!today && today.pack.items.length > 0 && today.pack.items.every((i) => i.completionId);
@@ -178,7 +175,7 @@ export function Today({ me, nav, onOpenPayday, onProfile, onShop, onSettingsChan
     setToday(res.today);
     saveToday(uid, res.today, groups);
     const c = res.completion;
-    setJustPopped({ id: item.id, text: `${c.cents > 0 ? `+${formatCents(c.cents)}` : `+${c.points} pts`} · ${LEVELS[c.level]}` });
+    setJustPopped({ id: item.id, text: `+${c.points} pts · ${LEVELS[c.level]}` });
     window.setTimeout(() => setJustPopped((j) => (j?.id === item.id ? null : j)), 1800);
     setUndo({ id: item.id, name: item.name });
     if (undoTimer.current) window.clearTimeout(undoTimer.current);
@@ -195,7 +192,7 @@ export function Today({ me, nav, onOpenPayday, onProfile, onShop, onSettingsChan
       flipPending.current = false;
     }
     if (res.goalJustReached) {
-      showToast({ title: "Daily goal reached", sub: res.today.pack.goalBonusCents > 0 ? `+${formatCents(res.today.pack.goalBonusCents)} bonus added` : undefined });
+      showToast({ title: "Daily goal reached" });
     }
     refreshRecs();
   }
@@ -245,9 +242,7 @@ export function Today({ me, nav, onOpenPayday, onProfile, onShop, onSettingsChan
   const items = today.pack.items;
   const left = items.filter((i) => !i.completionId).length;
   const allPopped = items.length > 0 && left === 0;
-  const period = settings.payFrequency === "weekly" ? "This week" : settings.payFrequency === "monthly" ? "This month" : "This fortnight";
   const holdTask = sheet?.kind === "hold" && sheet.item.taskId ? tasks.find((t) => t.id === sheet.item.taskId) : undefined;
-  const ready = bank?.readyToPay[0];
 
   return (
     <main className={`mx-auto flex min-h-full max-w-[560px] flex-col gap-4 px-5 pb-32 pt-8 lg:max-w-[1040px] lg:px-10 lg:pb-12 lg:pt-10 ${calm ? "calm-motion" : ""}`}>
@@ -277,24 +272,9 @@ export function Today({ me, nav, onOpenPayday, onProfile, onShop, onSettingsChan
 
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-8">
       <aside className="flex flex-col gap-4 lg:sticky lg:top-10 lg:col-start-2 lg:row-start-1">
-      {today.paydayDue && ready && (
-        <section className="flex flex-col gap-2.5 rounded-[24px] border-2 border-ink p-5" aria-label="Payday">
-          <span className="self-start rounded-full bg-creative px-2.5 py-1 text-[13px] font-extrabold">It's payday</span>
-          <span className="text-[15px] font-bold">You've got <b>{formatCents(ready.payoutCents)}</b> to pay yourself.</span>
-          <PrimaryButton onClick={() => onOpenPayday(ready.payday)}>Open payday</PrimaryButton>
-        </section>
-      )}
-
-      <div className={`grid gap-2.5 ${paysMoney(settings) ? "grid-cols-2 lg:grid-cols-1" : "grid-cols-1"}`}>
+      <div className="grid grid-cols-1 gap-2.5">
         <PointsCard pointsToday={today.pointsToday} goal={today.goalPoints}
-          toSpend={spend ? spend.balance + (spend.at === null ? 0 : today.pointsToday - spend.at) : null}
-          onSeen={() => spend && spend.at === null && setSpend({ ...spend, at: today.pointsToday })} onShop={onShop} />
-        {paysMoney(settings) && (
-          <div className="flex items-center gap-2.5 rounded-[18px] bg-card px-3.5 py-3">
-            <span className="flex h-11 w-11 flex-none items-center justify-center rounded-[14px] bg-white text-lg font-extrabold">$</span>
-            <div className="flex flex-col"><span className="text-base font-extrabold">{formatCents(today.earnedThisPeriodCents)}</span><span className="text-xs font-semibold text-quiet">{period}</span></div>
-          </div>
-        )}
+          toSpend={typeof today.balance === "number" ? today.balance : null} onShop={onShop} />
       </div>
       <HomeScreenHint />
       </aside>
@@ -309,7 +289,7 @@ export function Today({ me, nav, onOpenPayday, onProfile, onShop, onSettingsChan
       ) : (
         <FlipPack flipped={allPopped && flip !== "idle"} animate={flip === "animate"} colourOf={colourOf}
           onAnimated={onFlipDone}
-          summary={{ name: me.user.name, date: today.date, items, points: today.pointsToday, cents: paysMoney(settings) ? today.centsToday : null, goalReached: today.goalReached }}
+          summary={{ name: me.user.name, date: today.date, items, points: today.pointsToday, goalReached: today.goalReached }}
           pack={{ items, colourOf, justPopped, highlight: sheet && "item" in sheet ? sheet.item.id : null, fresh: freshId(items, freshName),
             onPop: pop, onHold: (item) => setSheet({ kind: "hold", item }), onAdd: () => setSheet({ kind: "add" }) }} />
       )}
@@ -498,15 +478,9 @@ function useFresh(): [string | null, (name: string) => void] {
 const freshId = (items: PackItem[], name: string | null) =>
   name ? [...items].reverse().find((i) => i.name === name && !i.completionId)?.id ?? null : null;
 
-/** What today's picks are worth, from each task's level and price */
-function pickedValue(items: PackItem[], recs: Recommendation[], settings: Me["settings"]) {
-  let points = 0, cents = 0;
-  for (const i of items) {
-    const price = recs.find((r) => r.task.id === i.taskId)?.task.priceCents ?? null;
-    const v = rewardFor(i, settings, price);
-    points += v.points; cents += v.cents;
-  }
-  return { points, cents };
+/** What today's picks are worth in points */
+function pickedValue(items: PackItem[], settings: Me["settings"]) {
+  return items.reduce((n, i) => n + rewardFor(i, settings, null).points, 0);
 }
 
 /**
@@ -526,8 +500,8 @@ function PickedBar({ items, recs, settings, colourOf, onRemove, watch }: {
     return () => io.disconnect();
   }, [watch, items.length > 0]);
   if (!hidden || !items.length) return null;
-  const { points, cents } = pickedValue(items, recs, settings);
-  const worth = [points ? `${points} pts` : "", cents ? formatCents(cents).replace(/\.00$/, "") : ""].filter(Boolean).join(" · ");
+  const points = pickedValue(items, settings);
+  const worth = points ? `${points} pts` : "";
   return (
     <div className="fixed inset-x-0 top-0 z-30 flex justify-center px-3" style={{ paddingTop: "max(8px, env(safe-area-inset-top))" }}>
       <div className="fade-in flex w-full max-w-[540px] items-center gap-3 rounded-[20px] bg-ink px-3.5 py-2.5 text-white shadow-[0_10px_24px_rgba(30,27,46,0.25)]">
@@ -549,8 +523,7 @@ function PickedBar({ items, recs, settings, colourOf, onRemove, watch }: {
 }
 
 /** Today's points, in the shop's colours, with what you've got to spend and a door into the shop */
-function PointsCard({ pointsToday, goal, toSpend, onSeen, onShop }: { pointsToday: number; goal: number | null; toSpend: number | null; onSeen: () => void; onShop: () => void }) {
-  useEffect(() => { if (toSpend !== null) onSeen(); }, [toSpend === null]); // eslint-disable-line react-hooks/exhaustive-deps
+function PointsCard({ pointsToday, goal, toSpend, onShop }: { pointsToday: number; goal: number | null; toSpend: number | null; onShop: () => void }) {
   return (
     <div className="flex items-center gap-3 rounded-[20px] bg-[#FFDB94] py-3 pl-3.5 pr-3 shadow-[inset_0_0_0_2px_#F2B53C]">
       {goal ? <Ring pct={pointsToday / goal} /> :

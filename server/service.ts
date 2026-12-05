@@ -1,15 +1,15 @@
 import crypto from "crypto";
 import {
-  DEFAULT_SETTINGS, type BankView, type Completion, type DayPack, type Level, type PackItem, type PayPeriod,
+  DEFAULT_SETTINGS, type Completion, type DayPack, type Level, type PackItem, type PayPeriod,
   type PopResult, type Recommendation, type ScheduledOneOff, type Settings, type Task, type TodayView, type User,
 } from "../src/shared/model.ts";
-import { addDays, appDate, calibrateGoal, daysBetween, dueScore, goalReview, isDue, nextPaydayAfter, paysMoney, payout, pointsFor, pricesForGoal, recommendRank, rewardFor, treatPrice } from "../src/shared/rules.ts";
+import { addDays, appDate, calibrateGoal, daysBetween, dueScore, isDue, pointsFor, recommendRank, rewardFor, treatPrice } from "../src/shared/rules.ts";
 import type { Store } from "./store.ts";
 import { BadInput } from "./validate.ts";
 import type { DayTotals, Energy, MonthTotals, ShopView, Treat, TreatIcon, TreatTicket, TreatTier } from "../src/shared/model.ts";
 import { TREAT_TIERS, TREATS_PER_TIER } from "../src/shared/model.ts";
 
-// Yoku's behaviour on the server: the day's pack, pops, undo, pay periods and the bank.
+// Yoku's behaviour on the server: the day's pack, pops, undo, points and the treat shop.
 // Every function works inside one user's space, users/{uid}/…
 
 export class NotFound extends Error {}
@@ -45,6 +45,8 @@ const P = {
   treat: (u: string, id: string) => `users/${u}/treats/${id}`,
   tickets: (u: string) => `users/${u}/tickets`,
   ticket: (u: string, id: string) => `users/${u}/tickets/${id}`,
+  /** Running total spent in the shop, changed only inside a transaction so two checkouts can't both spend the same points */
+  wallet: (u: string) => `users/${u}/meta/wallet`,
 };
 export const paths = P;
 
@@ -65,37 +67,6 @@ export class Yoku {
     const current = await this.settings();
     const next = { ...current, ...patch };
     if (("personalOn" in patch || "householdOn" in patch) && !next.personalOn && !next.householdOn) throw new Conflict("Keep personal or household habits switched on.");
-    // Earning money needs a payday; switching from points to money starts a fresh pay period today
-    const startsPaying = paysMoney(next) && !paysMoney(current);
-    if (startsPaying && (!next.nextPayday || next.nextPayday <= this.today(next))) throw new Conflict("Pick your next payday to earn money for household habits.");
-    if (startsPaying) next.periodStart = this.today(next);
-    // The first payday set starts the first pay period today. It gets the full cap.
-    if (next.nextPayday && !next.periodStart) next.periodStart = this.today(next);
-    if (next.periodStart && next.nextPayday && next.nextPayday <= next.periodStart) {
-      next.periodStart = this.today(next);
-    }
-    // Setting a price by hand means you're choosing prices yourself, so they stop re-balancing
-    if ("pricesCents" in patch && !("autoPrices" in patch)) next.autoPrices = false;
-    await this.store.set(P.settings(this.uid), next);
-    const affectsPrices = ["earnGoalCents", "payFrequency", "autoPrices", "householdOn", "choreRewards", "choresPerDay"].some((k) => k in patch);
-    if (affectsPrices) return (await this.reprice()) ?? next;
-    return next;
-  }
-
-  /**
-   * Re-balance household prices so doing every household task as planned earns about the goal.
-   * Runs whenever household tasks or the goal change, if prices are on auto. Past pops keep what they earned.
-   * Returns the saved settings if prices changed, else null.
-   */
-  async reprice(): Promise<Settings | null> {
-    const s = await this.settings();
-    if (!s.autoPrices || !s.earnGoalCents || !paysMoney(s)) return null;
-    const archivedGroups = new Set((await this.store.list<import("../src/shared/model.ts").Group>(P.groups(this.uid))).filter((g) => g.archived).map((g) => g.id));
-    const tasks = (await this.store.list<Task>(P.tasks(this.uid))).filter((t) => t.side === "household" && !t.archived && !archivedGroups.has(t.groupId));
-    if (!tasks.length) return null;
-    const prices = pricesForGoal(tasks, s.earnGoalCents, s.payFrequency, s.choresPerDay);
-    if (prices.every((c, i) => c === s.pricesCents[i])) return null;
-    const next = { ...s, pricesCents: prices };
     await this.store.set(P.settings(this.uid), next);
     return next;
   }
@@ -124,81 +95,6 @@ export class Yoku {
     return this.store.query<Completion>(P.completions(this.uid), "date", ">=", date);
   }
 
-  // ---------- pay periods
-
-  /**
-   * Close any pay periods whose payday has arrived. The period closes at the start of payday
-   * (the reset hour), and pays the lower of what was earned and the cap.
-   */
-  async closeDuePeriods(): Promise<Settings> {
-    let s = await this.settings();
-    const today = this.today(s);
-    let guard = 0;
-    while (paysMoney(s) && s.nextPayday && today >= s.nextPayday && guard++ < 60) {
-      const start = s.periodStart ?? (await this.user()).createdAt.slice(0, 10);
-      const payday = s.nextPayday;
-      const earned = await this.earnedBetween(start, payday);
-      const existing = await this.store.get<PayPeriod>(P.period(this.uid, payday));
-      if (!existing) {
-        const period: PayPeriod = { id: payday, start, payday, earnedCents: earned.cents, payoutCents: payout(earned.cents, s.payCapCents), paidAt: null };
-        await this.store.set(P.period(this.uid, payday), period);
-      }
-      s = { ...s, periodStart: payday, nextPayday: nextPaydayAfter(payday, s.payFrequency) };
-      await this.store.set(P.settings(this.uid), s);
-    }
-    return s;
-  }
-
-  /** Chore money and goal bonuses for app dates from start (inclusive) to end (exclusive) */
-  private async earnedBetween(start: string, end: string) {
-    const comps = (await this.completionsFrom(start)).filter((c) => c.date < end);
-    const days = (await this.store.query<DayPack>(P.days(this.uid), "date", ">=", start)).filter((d) => d.date < end);
-    const bonus = days.reduce((s, d) => s + (d.goalBonusCents || 0), 0);
-    return {
-      cents: comps.reduce((s, c) => s + c.cents, 0) + bonus,
-      chores: comps.filter((c) => c.side === "household" && c.cents > 0).length,
-      goalDays: days.filter((d) => d.goalBonusCents > 0).length,
-      comps,
-    };
-  }
-
-  async markPaid(periodId: string): Promise<PayPeriod> {
-    const next = await this.store.update<PayPeriod>(P.period(this.uid, periodId), (p) => {
-      if (!p) throw new NotFound("That payday doesn't exist.");
-      return p.paidAt ? p : { ...p, paidAt: this.now().toISOString() };
-    });
-    return next!;
-  }
-
-  async bank(): Promise<BankView> {
-    const s = await this.closeDuePeriods();
-    const today = this.today(s);
-    const start = s.periodStart ?? (await this.user()).createdAt.slice(0, 10);
-    const current = await this.earnedBetween(start, addDays(today, 1));
-    const periods = (await this.store.list<PayPeriod>(P.periods(this.uid))).sort((a, b) => b.payday.localeCompare(a.payday));
-    const recent = (await this.completionsFrom(addDays(today, -30)))
-      .filter((c) => c.cents > 0)
-      .sort((a, b) => b.poppedAt.localeCompare(a.poppedAt))
-      .slice(0, 20);
-
-    let review: BankView["goalReview"] = null;
-    const last = periods[0];
-    if (last && last.payday === today && s.goalEnabled && s.goalPoints) {
-      review = goalReview(await this.dailyPoints(last.start, last.payday), s.goalPoints);
-    }
-    return {
-      earnedThisPeriodCents: current.cents,
-      choresThisPeriod: current.chores,
-      goalDaysThisPeriod: current.goalDays,
-      periodStart: s.periodStart,
-      nextPayday: s.nextPayday,
-      lifetimeCents: periods.filter((p) => p.paidAt).reduce((sum, p) => sum + p.payoutCents, 0),
-      readyToPay: periods.filter((p) => !p.paidAt),
-      recent,
-      goalReview: review,
-    };
-  }
-
   /** Personal points for each app date from start (inclusive) to end (exclusive) */
   private async dailyPoints(start: string, end: string): Promise<number[]> {
     const comps = (await this.completionsFrom(start)).filter((c) => c.date < end);
@@ -211,12 +107,11 @@ export class Yoku {
   // ---------- today
 
   async todayView(): Promise<TodayView> {
-    const s = await this.closeDuePeriods();
+    const s = await this.settings();
     const date = this.today(s);
     const pack = (await this.store.get<DayPack>(P.day(this.uid, date))) || emptyPack(date);
     const todays = await this.completionsOn(date);
     const pointsToday = todays.reduce((sum, c) => sum + c.points, 0);
-    const centsToday = todays.reduce((sum, c) => sum + c.cents, 0) + (pack.goalBonusCents || 0);
     const goalPoints = s.goalEnabled ? s.goalPoints : null;
 
     let goalProposal: number | null = null;
@@ -224,12 +119,8 @@ export class Yoku {
       const since = (await this.user()).createdAt.slice(0, 10);
       if (daysBetween(since, date) >= 14) goalProposal = calibrateGoal(await this.dailyPoints(addDays(date, -14), date));
     }
-    const todaysPayday = await this.store.get<PayPeriod>(P.period(this.uid, date));
-    const paydayDue = !!todaysPayday && !todaysPayday.paidAt;
-
-    const start = s.periodStart ?? (await this.user()).createdAt.slice(0, 10);
-    const earnedThisPeriodCents = (await this.earnedBetween(start, addDays(date, 1))).cents;
-    return { date, pack, pointsToday, goalPoints, goalReached: goalPoints !== null && pointsToday >= goalPoints, goalProposal, paydayDue, earnedThisPeriodCents, centsToday };
+    const balance = await this.balance();
+    return { date, pack, pointsToday, balance, goalPoints, goalReached: goalPoints !== null && pointsToday >= goalPoints, goalProposal };
   }
 
   private async packItemFor(input: AddInput): Promise<PackItem> {
@@ -387,6 +278,10 @@ export class Yoku {
     if (completion && this.now().getTime() - Date.parse(completion.poppedAt) > UNDO_GRACE_MS) {
       throw new Conflict("It's too late to undo that pop.");
     }
+    // Points already spent in the shop can't be taken back
+    if (completion && completion.points > 0 && (await this.lifetimePoints()).total - (await this.spent()) < completion.points) {
+      throw new Conflict("You've already spent these points in the shop, so this pop can't be undone.");
+    }
     const completionId = item.completionId;
 
     await this.store.update<DayPack>(P.day(this.uid, date), (cur) => {
@@ -417,15 +312,9 @@ export class Yoku {
     return points >= s.goalPoints;
   }
 
-  /** Give or take back the day's goal bonus so it always matches today's points */
+  /** Whether today's daily goal is reached */
   private async syncGoalBonus(date: string, s: Settings): Promise<boolean> {
-    const reached = await this.goalState(date, s);
-    const bonus = reached && paysMoney(s) ? s.goalBonusCents : 0;
-    await this.store.update<DayPack>(P.day(this.uid, date), (cur) => {
-      const pack = cur || emptyPack(date);
-      return pack.goalBonusCents === bonus ? pack : { ...pack, goalBonusCents: bonus };
-    });
-    return reached;
+    return this.goalState(date, s);
   }
 
   /** After a task is edited, unpopped pills for it in today's pack update straight away */
@@ -504,8 +393,6 @@ export class Yoku {
     const recent = await this.completionsFrom(from30);
     const tasks = new Map((await this.store.list<Task>(P.tasks(this.uid))).map((t) => [t.id, t]));
     const groups = new Map((await this.store.list<import("../src/shared/model.ts").Group>(P.groups(this.uid))).map((g) => [g.id, g]));
-    const periods = await this.store.list<PayPeriod>(P.periods(this.uid));
-
     const week = Array.from({ length: 7 }, (_, i) => {
       const date = addDays(today, i - 6);
       return { date, ...(byDay.get(date) ?? { points: 0, cents: 0, pops: 0 }) };
@@ -524,7 +411,6 @@ export class Yoku {
       totalPoints: [...byDay.values()].reduce((n, d) => n + d.points, 0),
       activeDays: byDay.size,
       bestDayPoints: Math.max(0, ...[...byDay.values()].map((d) => d.points)),
-      lifetimeCents: periods.filter((p) => p.paidAt).reduce((n, p) => n + p.payoutCents, 0),
       week,
       activeDaysLast30: [...byDay.keys()].filter((d) => d >= from30 && d <= today).length,
       top: [...counts.values()].sort((a, b) => b.pops - a.pops || a.name.localeCompare(b.name)).slice(0, 5),
@@ -603,13 +489,26 @@ export class Yoku {
     return { day, estimate: false };
   }
 
+  /** Points spent so far: the wallet's running total, or the tickets added up for anyone who bought before it existed */
+  private async spent(): Promise<number> {
+    const w = await this.store.get<{ spent: number }>(P.wallet(this.uid));
+    if (w) return w.spent;
+    return (await this.store.list<TreatTicket>(P.tickets(this.uid))).reduce((n, t) => n + t.cost, 0);
+  }
+
+  /** Points to spend: everything earned, less what's been bought */
+  private async balance(): Promise<number> {
+    const { total } = await this.lifetimePoints();
+    return Math.max(0, total - (await this.spent()));
+  }
+
   async shop(): Promise<ShopView> {
     const s = await this.retireMoney();
     const { total, byDay } = await this.lifetimePoints();
     const { day, estimate } = await this.shopDay(s, byDay);
     const treats = (await this.store.list<Treat>(P.treats(this.uid))).filter((t) => !t.archived).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     const tickets = await this.store.list<TreatTicket>(P.tickets(this.uid));
-    const spent = tickets.reduce((n, t) => n + t.cost, 0);
+    const spent = await this.spent();
     const unused = tickets.filter((t) => !t.usedAt).sort((a, b) => b.boughtAt.localeCompare(a.boughtAt));
     const used = tickets.filter((t) => t.usedAt).sort((a, b) => b.usedAt!.localeCompare(a.usedAt!)).slice(0, 10);
     return {
@@ -661,6 +560,14 @@ export class Yoku {
     }
     if (total !== expectedTotal) throw new Conflict("Prices have just changed. Have another look at your basket.");
     if (total > view.balance) throw new Conflict(`That's ${total - view.balance} points more than you have.`);
+    // Take the points in one transaction: a second checkout at the same moment sees this one's spending
+    const { total: earned } = await this.lifetimePoints();
+    const spentBefore = await this.spent();
+    await this.store.update<{ spent: number }>(P.wallet(this.uid), (cur) => {
+      const spent = cur?.spent ?? spentBefore;
+      if (spent + total > earned) throw new Conflict(`That's ${spent + total - earned} points more than you have.`);
+      return { spent: spent + total };
+    });
     const now = this.now().toISOString();
     const made: TreatTicket[] = [];
     for (const it of items) {
@@ -765,6 +672,7 @@ export class Yoku {
     await col<MonthTotals>(P.months(this.uid), (d) => d.month);
     await col<Treat>(P.treats(this.uid), (d) => d.id);
     await col<TreatTicket>(P.tickets(this.uid), (d) => d.id);
+    await this.store.remove(P.wallet(this.uid));
     await this.store.remove(P.stats(this.uid));
     await this.store.set(P.settings(this.uid), { ...DEFAULT_SETTINGS, timeZone: s.timeZone });
   }
@@ -786,28 +694,6 @@ export class Yoku {
       out[k] = await this.store.list(path(this.uid));
     }
     return out;
-  }
-
-  /** A closed pay period, with chore money broken down by category */
-  async periodDetail(id: string): Promise<import("../src/shared/model.ts").PeriodDetail> {
-    await this.closeDuePeriods();
-    const period = await this.store.get<PayPeriod>(P.period(this.uid, id));
-    if (!period) throw new NotFound("That payday doesn't exist.");
-    const earned = await this.earnedBetween(period.start, period.payday);
-    const tasks = new Map((await this.store.list<Task>(P.tasks(this.uid))).map((t) => [t.id, t]));
-    const groups = new Map((await this.store.list<import("../src/shared/model.ts").Group>(P.groups(this.uid))).map((g) => [g.id, g]));
-    const by = new Map<string, { groupId: string | null; name: string; colour: import("../src/shared/model.ts").ColourKey; cents: number }>();
-    for (const c of earned.comps) {
-      if (c.cents <= 0) continue;
-      const g = c.taskId ? groups.get(tasks.get(c.taskId)?.groupId ?? "") : undefined;
-      const key = g?.id ?? "other";
-      const row = by.get(key) ?? { groupId: g?.id ?? null, name: g?.name ?? "Other household", colour: g?.colour ?? "organising", cents: 0 };
-      row.cents += c.cents;
-      by.set(key, row);
-    }
-    const bonusCents = earned.cents - earned.comps.reduce((s, c) => s + c.cents, 0);
-    const lifetimeCents = (await this.store.list<PayPeriod>(P.periods(this.uid))).filter((p) => p.paidAt).reduce((s, p) => s + p.payoutCents, 0);
-    return { period, byGroup: [...by.values()].sort((a, b) => b.cents - a.cents), bonusCents, chores: earned.chores, goalDays: earned.goalDays, lifetimeCents };
   }
 
   // ---------- recommendations

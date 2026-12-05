@@ -192,7 +192,6 @@ export function createApi(o: ApiOptions) {
       archived: false, priceCents: null, memberId: uid, lastDone: null, createdAt: now(), updatedAt: now(),
     };
     await o.store.set(`${tasksCol(uid)}/${t.id}`, t);
-    if (t.side === "household") await yoku(req).reprice();
     res.status(201).json(t);
   }));
 
@@ -219,9 +218,6 @@ export function createApi(o: ApiOptions) {
       next.priceCents = b.priceCents;
     }
     await o.store.set(docPath, next);
-    // A new household job, or one that's harder, more frequent or gone, moves what each level pays
-    const pricing = ["level", "frequency", "archived", "groupId", "priceCents"].some((k) => k in b);
-    if (pricing && (t.side === "household" || next.side === "household")) await yoku(req).reprice();
     await yoku(req).syncTaskInPack(next);
     res.json(next);
   }));
@@ -236,7 +232,6 @@ export function createApi(o: ApiOptions) {
     if ("colour" in b) next.colour = v.colour(b.colour);
     if ("archived" in b) next.archived = b.archived === true;
     await o.store.set(docPath, next);
-    if (next.side === "household" && next.archived !== g.archived) await yoku(req).reprice();
     res.json(next);
   }));
 
@@ -286,8 +281,6 @@ export function createApi(o: ApiOptions) {
   }));
   api.get("/recommendations", wrap(async (req, res) => res.json(await yoku(req).recommendations())));
 
-  // Money
-  api.get("/bank", wrap(async (req, res) => res.json(await yoku(req).bank())));
   // Treat shop
   const treatId = (req: express.Request) => {
     const id = String(req.params.id);
@@ -347,14 +340,6 @@ export function createApi(o: ApiOptions) {
   }));
 
   api.get("/stats/groups", wrap(async (req, res) => res.json(await yoku(req).groupStats())));
-  api.get("/periods/:id", wrap(async (req, res) => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(req.params.id)) throw new NotFound("That payday doesn't exist.");
-    res.json(await yoku(req).periodDetail(req.params.id));
-  }));
-  api.post("/periods/:id/paid", wrap(async (req, res) => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(req.params.id)) throw new NotFound("That payday doesn't exist.");
-    res.json(await yoku(req).markPaid(req.params.id));
-  }));
 
   api.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof v.BadInput) return res.status(400).json({ error: err.message });

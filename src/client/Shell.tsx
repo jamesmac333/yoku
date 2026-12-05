@@ -2,9 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { flushSync } from "react-dom";
 import { api } from "./api.ts";
 import { LEVELS, type Me } from "../shared/model.ts";
-import { formatCents, paysMoney } from "../shared/rules.ts";
 import { Shop } from "./shop/Shop.tsx";
-import { PaydayFlow } from "./bank/Payday.tsx";
 import { Wordmark } from "./components/Logo.tsx";
 import { Library } from "./library/Library.tsx";
 import { Today } from "./today/Today.tsx";
@@ -80,11 +78,10 @@ function TabBar({ tab, onTab, name }: { tab: Tab; onTab: (t: Tab) => void; name:
   );
 }
 
-/** The signed-in app: four tabs, with Settings under You, plus payday which takes over the screen */
+/** The signed-in app: four tabs, with Settings under You */
 export function Shell({ me, onSignedOut, onSettingsChanged }: { me: Me; onSignedOut: () => void; onSettingsChanged: () => void }) {
   const [tab, setTab] = useState<Tab>("today");
   const [settings, setSettings] = useState(false);
-  const [payday, setPayday] = useState<string | null>(null);
   // Switching tabs: the browser's own cross-fade (where it has one), so the new screen and its colours
   // arrive together instead of in steps. The tab bar is left out of the fade so it stays still.
   const go = (t: Tab) => {
@@ -105,53 +102,21 @@ export function Shell({ me, onSignedOut, onSettingsChanged }: { me: Me; onSigned
   // Shop and You have their own colours; keep the phone's status bar matching.
   // Set before paint, so the colours change in the same frame as the screen.
   useLayoutEffect(() => {
-    const section = payday ? "bank" : tab;
+    const section = tab;
     document.documentElement.dataset.section = section;
-    const page = section === "bank" || section === "shop" ? "#FFF6E2" : section === "you" ? "#F2EEFC" : "#FFFFFF";
+    const page = section === "shop" ? "#FFF6E2" : section === "you" ? "#F2EEFC" : "#FFFFFF";
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", page);
-  }, [tab, payday]);
+  }, [tab]);
   const nav: ReactNode = <TabBar tab={tab} onTab={go} name={me.user.name} />;
 
-  // Changing household tasks can re-balance prices on the server: refresh, and say so if they moved
-  useEffect(() => {
-    const refresh = () => onSettingsChanged();
-    window.addEventListener("yoku:tasks-changed", refresh);
-    return () => window.removeEventListener("yoku:tasks-changed", refresh);
-  }, [onSettingsChanged]);
-  const [repriced, setRepriced] = useState<string | null>(null);
-  const lastPrices = useRef(me.settings.pricesCents.join());
-  useEffect(() => {
-    const now = me.settings.pricesCents.join();
-    const moved = now !== lastPrices.current;
-    lastPrices.current = now;
-    // Changes made in Settings are already on screen there
-    if (!moved || settings || !paysMoney(me.settings) || !me.settings.autoPrices || !me.settings.earnGoalCents) return;
-    setRepriced(LEVELS.map((l, i) => `${l} ${formatCents(me.settings.pricesCents[i]).replace(/\.00$/, "")}`).join(" · "));
-    const t = window.setTimeout(() => setRepriced(null), 5000);
-    return () => window.clearTimeout(t);
-  }, [me.settings, settings]);
-
   let screen: ReactNode;
-  if (payday) screen = <PaydayFlow me={me} payday={payday} onDone={() => { setPayday(null); onSettingsChanged(); }} />;
-  else if (tab === "library") screen = <Library me={me} nav={nav} />;
+  if (tab === "library") screen = <Library me={me} nav={nav} />;
   else if (tab === "shop") screen = <Shop me={me} nav={nav} />;
   else if (tab === "you" && settings) screen = <>{<Settings me={me} onBack={() => { setSettings(false); window.scrollTo(0, 0); }} onChanged={onSettingsChanged} onSignedOut={onSignedOut} />}{nav}</>;
   else if (tab === "you") screen = <Profile me={me} nav={nav} onSettings={() => { setSettings(true); window.scrollTo(0, 0); }} />;
-  else screen = <Today me={me} nav={nav} onOpenPayday={setPayday} onProfile={() => go("you")} onShop={() => go("shop")} onSettingsChanged={onSettingsChanged} />;
+  else screen = <Today me={me} nav={nav} onProfile={() => go("you")} onShop={() => go("shop")} onSettingsChanged={onSettingsChanged} />;
 
-  // Payday and the morning pick are full screen; everything else leaves room for the sidebar on wide screens
-  return (
-    <div className={payday ? "" : "lg:pl-60"}>
-      {screen}
-      {repriced && (
-        <div role="status" className="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center px-4" style={{ paddingTop: "max(12px, env(safe-area-inset-top))" }}>
-          <div className="fade-in flex max-w-[420px] flex-col gap-0.5 rounded-[18px] bg-ink px-4 py-3 text-white shadow-[0_10px_24px_rgba(30,27,46,0.25)]">
-            <span className="text-sm font-extrabold">Prices re-balanced for your {formatCents(me.settings.earnGoalCents ?? 0)} goal</span>
-            <span className="text-xs font-bold text-white/75">{repriced}</span>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+  // Leave room for the sidebar on wide screens
+  return <div className="lg:pl-60">{screen}</div>;
 }
 

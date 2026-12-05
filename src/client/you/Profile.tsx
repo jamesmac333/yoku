@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 import type { DayTotals, Me, MonthTotals, ProfileStats } from "../../shared/model.ts";
-import { formatCents, paysMoney } from "../../shared/rules.ts";
 import { api, peek, remember } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
 import { ChevronIcon } from "../components/ui.tsx";
@@ -23,9 +22,7 @@ export function Profile({ me, nav, onSettings }: { me: Me; nav: ReactNode; onSet
   const [error, setError] = useState("");
   useEffect(() => { api.profile().then(setP).catch((e) => setError((e as Error).message)); }, []);
 
-  // Chart points; if personal habits are off, chart chores money instead
-  const byMoney = !s.personalOn;
-  const val = (d: ProfileStats["week"][number]) => (byMoney ? d.cents : d.points);
+  const val = (d: ProfileStats["week"][number]) => d.points;
   const max = Math.max(1, ...(p?.week.map(val) ?? [1]));
 
   return (
@@ -62,27 +59,21 @@ export function Profile({ me, nav, onSettings }: { me: Me; nav: ReactNode; onSet
                 </div>
               ))}
             </div>
-            {paysMoney(s) && (
-              <div className="flex items-center justify-between rounded-[20px] bg-card p-4">
-                <span className="text-sm font-bold text-quiet">Lifetime household money</span>
-                <span className="text-[22px] font-extrabold">{formatCents(p.lifetimeCents)}</span>
-              </div>
-            )}
 
             <section aria-label="This week" className="flex flex-col gap-3 rounded-[22px] bg-card p-[18px]">
               <div className="flex items-baseline justify-between">
                 <h2 className="m-0 text-lg font-extrabold">The last 7 days</h2>
-                <span className="text-xs font-bold text-quiet">{p.week.reduce((n, d) => n + d.points, 0)} pts{paysMoney(s) ? ` · ${formatCents(p.week.reduce((n, d) => n + d.cents, 0))}` : ""}</span>
+                <span className="text-xs font-bold text-quiet">{p.week.reduce((n, d) => n + d.points, 0)} pts</span>
               </div>
               <div className="flex h-[132px] items-end gap-2" role="img"
-                aria-label={p.week.map((d) => `${new Date(d.date + "T12:00:00Z").toLocaleDateString("en-NZ", { weekday: "long", timeZone: "UTC" })}: ${byMoney ? formatCents(d.cents) : `${d.points} points`}`).join(", ")}>
+                aria-label={p.week.map((d) => `${new Date(d.date + "T12:00:00Z").toLocaleDateString("en-NZ", { weekday: "long", timeZone: "UTC" })}: ${d.points} points`).join(", ")}>
                 {p.week.map((d, i) => {
                   const v = val(d);
                   const today = i === 6;
-                  const [c, deep] = byMoney ? COLOUR.garden : COLOUR.goal;
+                  const [c, deep] = COLOUR.goal;
                   return (
                     <div key={d.date} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
-                      <span className="text-[11px] font-extrabold text-quiet">{v ? (byMoney ? formatCents(v) : v) : ""}</span>
+                      <span className="text-[11px] font-extrabold text-quiet">{v || ""}</span>
                       <span className="w-full max-w-[34px] rounded-[10px]" style={{ height: `${v ? Math.max(8, (v / max) * 78) : 4}%`, background: v ? (today ? deep : c) : "#E4E2EA" }} />
                       <span className={`text-[11px] font-extrabold ${today ? "text-ink" : "text-quiet"}`}>{WEEKDAY[new Date(d.date + "T12:00:00Z").getUTCDay()]}</span>
                     </div>
@@ -93,7 +84,7 @@ export function Profile({ me, nav, onSettings }: { me: Me; nav: ReactNode; onSet
           </div>
 
           <div className="flex flex-col gap-4">
-            <MonthCalendar memberSince={p.memberSince} today={p.week[6].date} money={paysMoney(s)} />
+            <MonthCalendar memberSince={p.memberSince} today={p.week[6].date} />
 
             <section aria-label="Most popped" className="flex flex-col gap-1">
               <span className="text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">Most popped this month</span>
@@ -122,7 +113,7 @@ const shiftMonth = (ym: string, n: number) => {
 const longDay = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
 /** A month of days, each filled in by how much you popped. Tap a day for its totals. */
-function MonthCalendar({ memberSince, today, money }: { memberSince: string; today: string; money: boolean }) {
+function MonthCalendar({ memberSince, today }: { memberSince: string; today: string }) {
   const thisMonth = today.slice(0, 7);
   const first = memberSince.slice(0, 7) < thisMonth ? memberSince.slice(0, 7) : thisMonth;
   const [ym, setYm] = useState(thisMonth);
@@ -175,7 +166,7 @@ function MonthCalendar({ memberSince, today, money }: { memberSince: string; tod
         })}
       </div>
       <span className="min-h-[18px] text-[13px] font-semibold text-quiet" aria-live="polite">
-        {sel ? `${longDay(sel)}: ${selT?.pops ? `${selT.pops} popped · ${selT.points} pts${money && selT.cents ? ` · ${formatCents(selT.cents)}` : ""}` : "nothing popped"}`
+        {sel ? `${longDay(sel)}: ${selT?.pops ? `${selT.pops} popped · ${selT.points} pts` : "nothing popped"}`
           : !month ? "" : active === 0 ? "Nothing popped this month yet." : `${active} day${active === 1 ? "" : "s"} with a pop this month.`}
       </span>
     </section>
