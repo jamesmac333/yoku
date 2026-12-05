@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { BankView, ColourKey, Group, Me, PackItem, Recommendation, Task, TodayView, PopResult } from "../../shared/model.ts";
+import type { BankView, ColourKey, Group, Me, PackItem, Recommendation, Task, TodayView, PopResult, ShopView } from "../../shared/model.ts";
 import { LEVELS } from "../../shared/model.ts";
 import { formatCents, paysMoney, rewardFor } from "../../shared/rules.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
-import { api, type AddItem } from "../api.ts";
+import { api, peek, remember, type AddItem } from "../api.ts";
 import { Sheet } from "../components/Sheet.tsx";
 import { CloseIcon, DashedAdd, EditIcon, PrimaryButton, SwapIcon, TextButton, PlusIcon, MinusIcon } from "../components/ui.tsx";
 import { popFeel, prefersCalm } from "./feel.ts";
@@ -48,17 +48,22 @@ export function Today({ me, nav, onOpenPayday, onProfile, onShop, onSettingsChan
   me: Me; nav: React.ReactNode; onOpenPayday: (payday: string) => void; onProfile: () => void; onShop: () => void; onSettingsChanged: () => void;
 }) {
   const settings = me.settings;
-  const [today, setToday] = useState<TodayView | null>(null);
-  const [groups, setGroups] = useState<Group[]>([]);
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [recs, setRecs] = useState<Recommendation[]>([]);
+  // Open with what was on screen last time; fresh copies load straight after
+  const [today, setToday] = useState<TodayView | null>(() => peek<TodayView>("/today") ?? null);
+  const [groups, setGroups] = useState<Group[]>(() => peek<Group[]>("/groups") ?? []);
+  const [tasks, setTasks] = useState<Task[]>(() => peek<Task[]>("/tasks") ?? []);
+  const [recs, setRecs] = useState<Recommendation[]>(() => peek<Recommendation[]>("/recommendations") ?? []);
+  useEffect(() => { remember("/today", today); }, [today]);
+  useEffect(() => { remember("/groups", groups); }, [groups]);
+  useEffect(() => { remember("/tasks", tasks); }, [tasks]);
+  useEffect(() => { remember("/recommendations", recs); }, [recs]);
   const [sheet, setSheet] = useState<SheetState>(null);
   const [replays, setReplays] = useState(0);
   const [justPopped, setJustPopped] = useState<{ id: string; text: string } | null>(null);
   const [undo, setUndo] = useState<{ id: string; name: string } | null>(null);
   const [toast, setToast] = useState<{ title: string; sub?: string } | null>(null);
   // Points to spend in the shop, as of when we last asked; today's pops since then are added on top
-  const [spend, setSpend] = useState<{ balance: number; at: number | null } | null>(null);
+  const [spend, setSpend] = useState<{ balance: number; at: number | null } | null>(() => { const s = peek<ShopView>("/shop"); return s ? { balance: s.balance, at: null } : null; });
   useEffect(() => { api.shop().then((s) => setSpend({ balance: s.balance, at: null })).catch(() => {}); }, []);
   const [error, setError] = useState("");
   const [bank, setBank] = useState<BankView | null>(null);

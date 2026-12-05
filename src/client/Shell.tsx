@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { api } from "./api.ts";
 import { LEVELS, type Me } from "../shared/model.ts";
 import { formatCents, paysMoney } from "../shared/rules.ts";
 import { Shop } from "./shop/Shop.tsx";
@@ -83,9 +85,26 @@ export function Shell({ me, onSignedOut, onSettingsChanged }: { me: Me; onSigned
   const [tab, setTab] = useState<Tab>("today");
   const [settings, setSettings] = useState(false);
   const [payday, setPayday] = useState<string | null>(null);
-  const go = (t: Tab) => { setTab(t); setSettings(false); window.scrollTo(0, 0); };
-  // Shop and You have their own colours; keep the phone's status bar matching
+  // Switching tabs: the browser's own cross-fade (where it has one), so the new screen and its colours
+  // arrive together instead of in steps. The tab bar is left out of the fade so it stays still.
+  const go = (t: Tab) => {
+    const swap = () => { flushSync(() => { setTab(t); setSettings(false); }); window.scrollTo(0, 0); };
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+    if (t !== tab && doc.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) doc.startViewTransition(swap);
+    else swap();
+  };
+  // Load the other tabs' data in the background once Today is up, so they open with nothing to wait for
   useEffect(() => {
+    const t = window.setTimeout(() => {
+      api.shop().catch(() => {});
+      api.groupStats().catch(() => {});
+      api.profile().catch(() => {});
+    }, 1200);
+    return () => window.clearTimeout(t);
+  }, []);
+  // Shop and You have their own colours; keep the phone's status bar matching.
+  // Set before paint, so the colours change in the same frame as the screen.
+  useLayoutEffect(() => {
     const section = payday ? "bank" : tab;
     document.documentElement.dataset.section = section;
     const page = section === "bank" || section === "shop" ? "#FFF6E2" : section === "you" ? "#F2EEFC" : "#FFFFFF";

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { COLOURS, TREAT_ICONS, TREAT_TIERS, TREATS_PER_TIER, type ColourKey, type Me, type ShopView, type Treat, type TreatIcon as Icon, type TreatTicket, type TreatTier } from "../../shared/model.ts";
 import { formatCents, treatPrice } from "../../shared/rules.ts";
-import { api } from "../api.ts";
+import { api, peek, remember } from "../api.ts";
 import { COLOUR } from "../components/Pill.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { BottomBar, CloseIcon, EditIcon, FIELD, MinusIcon, PlusIcon, PrimaryButton, SheetHeader } from "../components/ui.tsx";
@@ -19,7 +19,8 @@ const firstName = (n: string) => n.trim().split(/\s+/)[0] || "Your";
 
 /** The treat shop: personal and household habits earn points; spend them on treats you've stocked yourself */
 export function Shop({ me, nav }: { me: Me; nav: ReactNode }) {
-  const [shop, setShop] = useState<ShopView | null>(null);
+  const [shop, setShop] = useState<ShopView | null>(() => peek<ShopView>("/shop") ?? null);
+  useEffect(() => { remember("/shop", shop); }, [shop]);
   const [error, setError] = useState("");
   const [basket, setBasketState] = useState<Basket>(loadBasket);
   const [sheet, setSheet] = useState<null | { kind: "stock"; tier: TreatTier } | { kind: "edit" | "hold"; treat: Priced } | { kind: "checkout" } | { kind: "treats" }>(null);
@@ -207,7 +208,7 @@ function Shelf({ title, about, treats, balance, basket, onTap, onHold, onStock }
 }) {
   const empty = TREATS_PER_TIER - treats.length;
   return (
-    <section className="flex flex-col pb-3" aria-label={title}>
+    <section className="flex flex-col pb-3 [contain-intrinsic-size:auto_200px] [content-visibility:auto]" aria-label={title}>
       <span className="mb-2 flex items-baseline justify-between px-1"><h2 className="m-0 text-[15px] font-extrabold">{title}</h2><span className="text-xs font-bold text-quiet">{about}</span></span>
       <div className="relative -mx-4 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div className="flex w-max flex-col">

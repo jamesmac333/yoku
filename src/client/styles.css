@@ -46,6 +46,12 @@ body {
 /* Tab bar colours: the selected tab's icon and label are drawn in its section's colour */
 :root { --tab-today: #1E1B2E; --tab-library: #3D86D6; --tab-shop: #D99A26; --tab-you: #8A6FE0; }
 
+/* Switching tabs: a quick cross-fade; the tab bar stays put */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 160ms; animation-timing-function: ease-out; }
+nav[aria-label="Main"] { view-transition-name: tabbar; }
+::view-transition-group(tabbar), ::view-transition-old(tabbar), ::view-transition-new(tabbar) { animation: none; }
+@media (prefers-reduced-motion: reduce) { ::view-transition-old(root), ::view-transition-new(root) { animation: none; } }
+
 /* Section colours. Bank is honey yellow, You is lavender: a tinted page, white cards, and a bold hero block */
 html[data-section="bank"], html[data-section="shop"] { --color-page: #fff6e2; --color-hero: #ffdb94; --color-accent: #e3a52e; }
 html[data-section="you"] { --color-page: #f2eefc; --color-hero: #e4dafa; --color-accent: #9c82e6; }

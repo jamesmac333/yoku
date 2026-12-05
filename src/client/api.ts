@@ -19,6 +19,15 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * What each screen showed last, kept in memory, so switching tabs shows it straight away
+ * while a fresh copy loads in the background. Cleared on sign out, start over and delete.
+ */
+const last = new Map<string, unknown>();
+export const peek = <T,>(path: string): T | undefined => last.get(path) as T | undefined;
+export const remember = (path: string, value: unknown) => { if (value !== null && value !== undefined) last.set(path, value); };
+const forget = <T,>(p: Promise<T>) => p.finally(() => last.clear());
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method,
@@ -28,6 +37,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(data.error || "Something went wrong.", res.status, data.code);
+  if (method === "GET") last.set(path, data);
   return data as T;
 }
 
@@ -41,7 +51,7 @@ export const api = {
   me: () => call<Me>("GET", "/me"),
   signInWithGoogle: (credential: string) => call<{ ok: true }>("POST", "/auth/google", { credential }),
   signInDev: () => call<{ ok: true }>("POST", "/auth/dev", {}),
-  signOut: () => call<{ ok: true }>("POST", "/auth/signout", {}),
+  signOut: () => forget(call<{ ok: true }>("POST", "/auth/signout", {})),
   updateSettings: (patch: Partial<Settings>) => call<Settings>("PUT", "/settings", patch),
   groups: () => call<Group[]>("GET", "/groups"),
   tasks: () => call<Task[]>("GET", "/tasks"),
@@ -74,8 +84,8 @@ export const api = {
   month: (ym: string) => call<MonthTotals>("GET", `/stats/month/${ym}`),
   profile: () => call<ProfileStats>("GET", "/stats/profile"),
   updateMe: (name: string) => call<User>("PUT", "/me", { name }),
-  deleteAccount: () => call<{ ok: true }>("POST", "/account/delete", { confirm: "delete my account" }),
-  startOver: () => call<{ ok: true }>("POST", "/account/start-over", { confirm: "start over" }),
+  deleteAccount: () => forget(call<{ ok: true }>("POST", "/account/delete", { confirm: "delete my account" })),
+  startOver: () => forget(call<{ ok: true }>("POST", "/account/start-over", { confirm: "start over" })),
   markPaid: (payday: string) => call<PayPeriod>("POST", `/periods/${payday}/paid`, {}),
   completeOnboarding: (p: OnboardingPayload) => call<Settings>("POST", "/onboarding", p),
 };
