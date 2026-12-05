@@ -2,7 +2,7 @@
 import { useEffect, type ReactNode } from "react";
 import type { ColourKey, Level } from "../../shared/model.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
-import { BottomBar, ChevronIcon, CloseIcon, DashedAdd, MinusIcon, PlusIcon, PrimaryButton } from "../components/ui.tsx";
+import { BottomBar, CheckIcon, ChevronIcon, CloseIcon, DashedAdd, MinusIcon, PlusIcon, PrimaryButton } from "../components/ui.tsx";
 import { Pocket, Popped } from "../today/Pack.tsx";
 
 const BALANCE = 1240;
@@ -389,8 +389,242 @@ function Spin() {
   );
 }
 
+/* ---------------- Store directions ---------------- */
+
+const STOCK: { name: string; cost: number; colour: ColourKey; level: Level; tag?: string }[] = [
+  { name: "Takeaway night", cost: 300, colour: "cooking", level: 1 },
+  { name: "Lie-in", cost: 150, colour: "laundry", level: 0 },
+  { name: "Fancy coffee", cost: 80, colour: "pets", level: 0, tag: "In basket" },
+  { name: "Watercolours", cost: 900, colour: "hobby", level: 2 },
+  { name: "Cinema night", cost: 1400, colour: "social", level: 2 },
+  { name: "Bath & a book", cost: 120, colour: "health", level: 0 },
+];
+
+/** Floating basket button with a count, opens checkout */
+const BasketButton = ({ n, pts, dark }: { n: number; pts: number; dark?: boolean }) => (
+  <div className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-[430px] px-5 pb-6 pt-3">
+    <span className={`flex items-center gap-3 rounded-[20px] p-3 pl-4 shadow-[0_8px_24px_rgba(30,27,46,0.25)] ${dark ? "bg-white text-ink" : "bg-ink text-white"}`}>
+      <span className="relative flex h-10 w-10 items-center justify-center">
+        <BasketIcon />
+        <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#FF7FA3] px-1 text-[11px] font-extrabold text-white">{n}</span>
+      </span>
+      <span className="flex flex-1 flex-col"><span className="text-[15px] font-extrabold">Basket · {n} treats</span><span className={`text-xs font-bold ${dark ? "text-quiet" : "text-white/60"}`}>{pts} pts</span></span>
+      <span className={`rounded-full px-4 py-2.5 text-sm font-extrabold ${dark ? "bg-ink text-white" : "bg-white text-ink"}`}>Checkout</span>
+    </span>
+  </div>
+);
+function BasketIcon() {
+  return (
+    <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 11h20l-2 11.5a2 2 0 0 1-2 1.5H8a2 2 0 0 1-2-1.5L4 11Z" /><path d="M9.5 11 13 4M18.5 11 15 4" /><path d="M10.5 15.5v4M14 15.5v4M17.5 15.5v4" />
+    </svg>
+  );
+}
+
+/* A: corner shop: striped awning, sign, wooden shelves, products sitting on them */
+function Awning() {
+  const stripes = Array.from({ length: 10 });
+  return (
+    <div className="relative -mx-5" aria-hidden="true">
+      <div className="flex h-12">{stripes.map((_, i) => <span key={i} className={`flex-1 ${i % 2 ? "bg-white" : "bg-[#9C82E6]"}`} />)}</div>
+      <div className="flex">{stripes.map((_, i) => <span key={i} className={`h-5 flex-1 rounded-b-full ${i % 2 ? "bg-white" : "bg-[#9C82E6]"}`} />)}</div>
+    </div>
+  );
+}
+function Product({ t, size = 76 }: { t: (typeof STOCK)[number]; size?: number }) {
+  const [light, deep] = COLOUR[t.colour];
+  const can = BALANCE >= t.cost;
+  return (
+    <span className="relative flex flex-col items-center">
+      {/* the treat in a little jar */}
+      <span className="relative flex items-center justify-center rounded-t-[14px] rounded-b-[18px] border-[3px] border-white/90 shadow-[0_4px_10px_rgba(30,27,46,.12)]"
+        style={{ width: size, height: size * 1.05, background: `linear-gradient(160deg, ${light}, ${light} 55%, ${deep}33)` }}>
+        <span className="absolute -top-2.5 h-3 w-[70%] rounded-md" style={{ background: deep }} />
+        <span className={can ? "" : "opacity-50"}><Pill level={t.level} colour={t.colour} width={size * 0.62} /></span>
+        <span className="absolute left-[14%] top-[14%] h-[30%] w-[10%] rounded-full bg-white/60" />
+      </span>
+      <span className="absolute -right-2 top-3 rotate-[8deg] rounded-md bg-white px-1.5 py-0.5 text-[11px] font-extrabold text-ink shadow-[0_1px_3px_rgba(30,27,46,.2)]">{t.cost}</span>
+      {t.tag && <span className="absolute -left-1 top-0 flex h-6 w-6 items-center justify-center rounded-full bg-ink text-white"><CheckIcon size={11} /></span>}
+    </span>
+  );
+}
+function Shelf({ items }: { items: (typeof STOCK) }) {
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-end justify-around px-2">{items.map((t) => (
+        <span key={t.name} className="flex w-[30%] flex-col items-center gap-1.5"><Product t={t} /></span>
+      ))}</div>
+      <span className="z-10 -mt-0.5 h-3.5 rounded-[4px] bg-[#D9B48A] shadow-[0_6px_0_#B98F62,0_10px_14px_rgba(30,27,46,.15)]" />
+      <div className="mt-3 flex justify-around px-2">{items.map((t) => <span key={t.name} className="w-[30%] text-center text-[13px] font-extrabold leading-tight">{t.name}</span>)}</div>
+    </div>
+  );
+}
+function ShopA() {
+  return (
+    <Phone section="you">
+      <main className="flex flex-col gap-5 px-5 pb-32" style={{ background: "#F7F2FF" }}>
+        <Awning />
+        <div className="-mt-2 flex items-center justify-between">
+          <span className="rounded-[14px] border-[3px] border-ink bg-white px-4 py-1.5 text-xl font-extrabold tracking-[-0.01em] shadow-[3px_3px_0_#1E1B2E]">James's Treat Shop</span>
+          <Wallet pts={BALANCE} />
+        </div>
+        <span className="-mb-2 text-sm font-semibold text-quiet">Open every day. Prices set by the owner.</span>
+        <div className="flex flex-col gap-6 rounded-[24px] bg-white/70 p-4 pt-6">
+          <Shelf items={STOCK.slice(0, 3)} />
+          <Shelf items={STOCK.slice(3, 6)} />
+        </div>
+        <div className="flex items-center gap-3 rounded-[24px] bg-hero p-4">
+          <Machine size={70} />
+          <span className="flex flex-1 flex-col"><span className="text-base font-extrabold">Lucky dip · 250</span><span className="text-xs font-semibold text-ink/60">By the till. Anything could pop out.</span></span>
+        </div>
+      </main>
+      <BasketButton n={2} pts={380} />
+    </Phone>
+  );
+}
+
+/* B: vending machine: the whole page is the machine, rows with codes, a tray below */
+function ShopB() {
+  const rows = [STOCK.slice(0, 3), STOCK.slice(3, 6)];
+  return (
+    <Phone section="you">
+      <main className="flex min-h-screen flex-col gap-4 px-4 pb-32 pt-6" style={{ background: "#EDE6FB" }}>
+        <div className="flex items-center justify-between px-1"><span className="text-[28px] font-extrabold tracking-[-0.02em]">Treat machine</span><Wallet pts={BALANCE} /></div>
+        <div className="flex flex-col gap-3 rounded-[30px] bg-[#7D63C9] p-3 shadow-[inset_0_-6px_0_rgba(0,0,0,.15)]">
+          <div className="flex items-center justify-between rounded-[16px] bg-[#2B2440] px-4 py-2 font-mono text-sm font-bold text-[#B9F6C9]"><span>INSERT POINTS</span><span>1,240</span></div>
+          <div className="flex flex-col gap-2 rounded-[22px] bg-[linear-gradient(160deg,#F9F7FF,#E7E0F7)] p-3 shadow-[inset_0_2px_10px_rgba(30,27,46,.15)]">
+            {rows.map((r, ri) => (
+              <div key={ri} className="flex flex-col">
+                <div className="flex justify-around">{r.map((t) => {
+                  const [light] = COLOUR[t.colour]; const can = BALANCE >= t.cost;
+                  return (
+                    <span key={t.name} className="flex w-[31%] flex-col items-center gap-1 pb-1">
+                      <span className="relative flex h-[74px] w-full items-center justify-center rounded-[12px]" style={{ background: light }}>
+                        <span className={can ? "" : "opacity-45"}><Pill level={t.level} colour={t.colour} width={50} /></span>
+                        {t.tag && <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-ink text-white"><CheckIcon size={9} /></span>}
+                      </span>
+                      <span className="text-center text-[11px] font-extrabold leading-tight">{t.name}</span>
+                    </span>
+                  );
+                })}</div>
+                {/* spiral rail with codes and prices */}
+                <div className="flex justify-around border-t-[3px] border-[#C9BEE6] pt-1">{r.map((t, i) => (
+                  <span key={t.name} className="flex w-[31%] items-center justify-between rounded-md bg-[#2B2440] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white"><span className="text-[#B9F6C9]">{"AB"[ri]}{i + 1}</span><span>{t.cost}</span></span>
+                ))}</div>
+              </div>
+            ))}
+          </div>
+          <div className="flex gap-3">
+            <div className="flex flex-1 items-center justify-center rounded-[16px] bg-[#2B2440] py-4 text-xs font-extrabold uppercase tracking-[0.12em] text-white/50">Push · tray</div>
+            <div className="grid grid-cols-3 gap-1.5 rounded-[16px] bg-[#6A52B5] p-2">{["A", "B", "1", "2", "3", "OK"].map((k) => <span key={k} className="flex h-7 w-9 items-center justify-center rounded-lg bg-white/90 text-[11px] font-extrabold">{k}</span>)}</div>
+          </div>
+        </div>
+        <span className="px-1 text-sm font-semibold text-quiet">Tap a treat to drop it in your basket. Nothing's spent until checkout.</span>
+      </main>
+      <BasketButton n={2} pts={380} />
+    </Phone>
+  );
+}
+
+/* C: the dispensary: Yoku's own world. Each treat comes on its own blister card; a counter with a till */
+function BlisterCard({ t }: { t: (typeof STOCK)[number] }) {
+  const can = BALANCE >= t.cost;
+  return (
+    <span className="relative flex flex-col overflow-hidden rounded-[18px] bg-white shadow-[0_2px_8px_rgba(30,27,46,.08)]">
+      <span className="flex items-center justify-between px-3 pt-2.5"><span className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-quiet">Treat</span><span className="text-xs font-extrabold">{t.cost} pts</span></span>
+      <span className="bp-foil mx-3 mt-1.5 flex h-[78px] items-center justify-center rounded-[14px] [&_svg]:h-auto [&_svg]:w-[86px]">
+        <span className={can ? "" : "opacity-50 grayscale-[.3]"}><Pocket level={t.level} colour={t.colour} /></span>
+      </span>
+      <span className="px-3 pb-1 pt-2 text-sm font-extrabold leading-tight">{t.name}</span>
+      <span className="px-3 pb-3 text-[11px] font-bold text-quiet">{can ? (t.tag ? "1 in basket" : "Tap to add") : `${t.cost - BALANCE} more pts`}</span>
+      {t.tag && <span className="absolute right-2 top-9 flex h-6 w-6 items-center justify-center rounded-full bg-ink text-white"><CheckIcon size={11} /></span>}
+    </span>
+  );
+}
+function ShopC() {
+  return (
+    <Phone section="you">
+      <main className="flex flex-col gap-4 px-5 pb-32 pt-6">
+        <div className="flex items-center justify-between"><span className="flex items-center gap-2 text-sm font-bold text-quiet"><ChevronIcon dir="left" /> You</span><Wallet pts={BALANCE} /></div>
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-extrabold uppercase tracking-[0.12em] text-quiet">Yoku</span>
+          <h1 className="m-0 text-[36px] font-extrabold leading-none tracking-[-0.02em]">The Treat Counter</h1>
+          <span className="text-sm font-semibold text-quiet">Every treat comes in its own blister. Pop it when you enjoy it.</span>
+        </div>
+        <div className="flex gap-2 overflow-hidden">{["All", "Small", "Big", "Can afford"].map((c, i) => <span key={c} className={`rounded-full px-3.5 py-2 text-[13px] font-extrabold ${i === 0 ? "bg-ink text-white" : "bg-white"}`}>{c}</span>)}</div>
+        <div className="grid grid-cols-2 gap-3">{STOCK.map((t) => <BlisterCard key={t.name} t={t} />)}</div>
+        {/* the counter */}
+        <div className="relative mt-2 flex items-end gap-3 rounded-[24px] bg-hero p-4 pt-5">
+          <Machine size={64} />
+          <span className="flex flex-1 flex-col"><span className="text-base font-extrabold">Lucky dip · 250</span><span className="text-xs font-semibold text-ink/60">Rare treats and Yoku bonuses inside.</span></span>
+        </div>
+      </main>
+      <BasketButton n={2} pts={380} />
+    </Phone>
+  );
+}
+
+/* Checkout: the basket as a receipt */
+function Checkout() {
+  const items = [STOCK[2], STOCK[0]];
+  const total = items.reduce((n, t) => n + t.cost, 0);
+  return (
+    <>
+      <ShopC />
+      <SheetFrame>
+        <div className="flex items-start justify-between"><h2 className="m-0 text-xl font-extrabold">Your basket</h2><span className="flex h-9 w-9 items-center justify-center rounded-full bg-card"><CloseIcon /></span></div>
+        <div className="relative flex flex-col bg-[#FBFAFE] px-4 pb-5 pt-4 font-medium shadow-[0_2px_10px_rgba(30,27,46,.08)]"
+          style={{ maskImage: "radial-gradient(circle at 8px 100%, transparent 7px, #000 7.5px)", maskSize: "16px 100%", WebkitMaskImage: "radial-gradient(circle at 8px 100%, transparent 7px, #000 7.5px)", WebkitMaskSize: "16px 100%" }}>
+          <span className="text-center font-mono text-xs font-bold tracking-[0.2em] text-quiet">* JAMES'S TREAT SHOP *</span>
+          <span className="mb-2 text-center font-mono text-[11px] text-quiet">Sat 5 Dec · 6:52pm</span>
+          {items.map((t) => (
+            <div key={t.name} className="flex items-center gap-3 border-b border-dashed border-line py-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl" style={{ background: COLOUR[t.colour][0] }}><Pill level={t.level} colour={t.colour} width={28} /></span>
+              <span className="flex-1 text-[15px] font-extrabold">{t.name}</span>
+              <span className="flex items-center gap-2"><span className="flex h-7 w-7 items-center justify-center rounded-full border-[1.5px] border-line bg-white"><MinusIcon size={11} /></span><span className="w-3 text-center text-sm font-extrabold">1</span><span className="flex h-7 w-7 items-center justify-center rounded-full border-[1.5px] border-line bg-white"><PlusIcon size={11} /></span></span>
+              <span className="w-12 text-right font-mono text-sm font-bold">{t.cost}</span>
+            </div>
+          ))}
+          <div className="flex justify-between pt-3 font-mono text-sm"><span>Points now</span><span>{BALANCE.toLocaleString()}</span></div>
+          <div className="flex justify-between font-mono text-sm"><span>Basket</span><span>−{total}</span></div>
+          <div className="mt-1 flex justify-between border-t-2 border-ink pt-2 font-mono text-base font-extrabold"><span>LEFT</span><span>{(BALANCE - total).toLocaleString()}</span></div>
+        </div>
+        <span className="text-center text-xs font-semibold text-quiet">Each treat becomes a ticket in Your treats, ready whenever you are.</span>
+        <BottomBar><PrimaryButton>Pay {total} pts</PrimaryButton></BottomBar>
+      </SheetFrame>
+    </>
+  );
+}
+
+/* Lucky dip with too few treats: locked until the shelf has 4 */
+function DipLocked() {
+  return (
+    <Phone section="you">
+      <main className="flex flex-col gap-4 px-5 pt-8">
+        <div className="flex items-center gap-4 rounded-[24px] bg-hero p-4">
+          <span className="opacity-60 grayscale-[.5]"><Machine size={80} /></span>
+          <span className="flex flex-1 flex-col gap-1.5">
+            <span className="text-base font-extrabold">Lucky dip</span>
+            <span className="text-xs font-semibold leading-snug text-ink/65">Stock 2 more treats to fill the machine. Then it mixes in rare treats and Yoku bonuses.</span>
+            <span className="mt-1 flex gap-1">{[1, 1, 0, 0].map((f, i) => <span key={i} className={`h-2 flex-1 rounded-full ${f ? "bg-[#9C82E6]" : "bg-white/70"}`} />)}</span>
+          </span>
+        </div>
+        <span className="text-xs font-extrabold uppercase tracking-[0.06em] text-quiet">What's in the machine</span>
+        <div className="flex flex-col rounded-[20px] bg-card px-4">
+          {[["Your treats", "Most dips", "Cheaper ones more often"], ["A rare one", "About 1 in 6", "A treat worth more than the dip"], ["Points back", "About 1 in 5", "Half your points returned"], ["Double-points day", "About 1 in 10", "Tomorrow's pops count twice"], ["A new pack style", "Rare", "Gold foil, holo, matte black…"]].map(([a, b, c], i) => (
+            <div key={a} className={`flex items-center justify-between gap-3 py-3 ${i ? "border-t border-line" : ""}`}>
+              <span className="flex flex-col"><span className="text-sm font-extrabold">{a}</span><span className="text-xs font-semibold text-quiet">{c}</span></span>
+              <span className="whitespace-nowrap text-xs font-extrabold text-quiet">{b}</span>
+            </div>
+          ))}
+        </div>
+      </main>
+    </Phone>
+  );
+}
+
 export function Mocks({ which }: { which: string }) {
-  const M: Record<string, () => ReactNode> = { market: Market, buy: Buy, spin: Spin, rewards: Rewards, claim: Claim, "new-reward": NewReward, wrap1: Wrap1, wrap2: Wrap2, wrap3: Wrap3, "wrap-card": WrapCard };
+  const M: Record<string, () => ReactNode> = { shopA: ShopA, shopB: ShopB, shopC: ShopC, checkout: Checkout, dip: DipLocked, market: Market, buy: Buy, spin: Spin, rewards: Rewards, claim: Claim, "new-reward": NewReward, wrap1: Wrap1, wrap2: Wrap2, wrap3: Wrap3, "wrap-card": WrapCard };
   const C = M[which] ?? Rewards;
   return <C />;
 }
