@@ -21,7 +21,7 @@ function TabIcon({ tab, on, name }: { tab: Tab; on: boolean; name: string }) {
   const fill = on ? tint(TAB_COLOUR[tab]) : "none";
   if (tab === "you")
     return <span className="flex h-[26px] w-[26px] items-center justify-center rounded-full text-[12px] font-extrabold" aria-hidden="true"
-      style={{ border: `${on ? 2.5 : 2}px solid ${c}`, background: on ? tint(c) : "#fff", color: on ? "#1E1B2E" : c }}>{name.slice(0, 1).toUpperCase()}</span>;
+      style={{ border: `${on ? 2.5 : 2}px solid ${c}`, background: on ? tint(c) : "#fff", color: c }}>{name.slice(0, 1).toUpperCase()}</span>;
   if (tab === "today")
     return (
       <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
@@ -35,11 +35,12 @@ function TabIcon({ tab, on, name }: { tab: Tab; on: boolean; name: string }) {
         {[[3, 3], [14.5, 3], [3, 14.5], [14.5, 14.5]].map(([x, y]) => <rect key={`${x}${y}`} x={x} y={y} width="8.5" height="8.5" rx="3" fill={fill} stroke={c} strokeWidth={w} />)}
       </svg>
     );
-  // Shop: a little shopfront with an awning
+  // Shop: a little shopfront. The awning's scalloped edge is the bottom of the roof shape itself
   return (
-    <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke={c} strokeWidth={w} strokeLinejoin="round" aria-hidden="true">
-      <path d="M5 12v10h16V12" fill={fill} /><path d="M10.5 22v-5.5h5V22" fill={on ? "#fff" : "none"} />
-      <path d="M3 9.5 5 4h16l2 5.5" fill={fill} /><path d="M3 9.5c0 1.6 1.3 2.8 2.8 2.8s2.8-1.2 2.8-2.8c0 1.6 1.3 2.8 2.8 2.8S14.2 11.1 14.2 9.5c0 1.6 1.3 2.8 2.8 2.8s2.8-1.2 2.8-2.8c0 1.6 1.4 2.8 3.2 2.8" strokeLinecap="round" />
+    <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke={c} strokeWidth={w} strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
+      <path d="M5.5 13v9h15v-9" fill={on ? "#fff" : "none"} />
+      <path d="M10.5 22v-5h5v5" />
+      <path d="M5 3.5h16l2.5 6.5a2.6 2.6 0 0 1-5.2 0 2.6 2.6 0 0 1-5.3 0 2.6 2.6 0 0 1-5.3 0 2.6 2.6 0 0 1-5.2 0L5 3.5Z" fill={fill} />
     </svg>
   );
 }
@@ -52,7 +53,7 @@ function TabBar({ tab, onTab, name }: { tab: Tab; onTab: (t: Tab) => void; name:
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const set = () => document.documentElement.style.setProperty("--nav-h", window.matchMedia("(min-width: 1024px)").matches ? "0px" : `${el.offsetHeight}px`);
+    const set = () => document.documentElement.style.setProperty("--nav-h", window.matchMedia("(min-width: 1024px)").matches ? "0px" : `${el.getBoundingClientRect().height}px`);
     set();
     const ro = new ResizeObserver(set);
     ro.observe(el);
@@ -61,7 +62,7 @@ function TabBar({ tab, onTab, name }: { tab: Tab; onTab: (t: Tab) => void; name:
   }, []);
   return (
     <nav ref={ref} aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white/95 pb-[max(env(safe-area-inset-bottom),12px)] backdrop-blur lg:inset-y-0 lg:right-auto lg:w-60 lg:border-r lg:border-t-0 lg:bg-white lg:pb-0">
+      className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white pb-[max(env(safe-area-inset-bottom),12px)] lg:inset-y-0 lg:right-auto lg:w-60 lg:border-r lg:border-t-0 lg:bg-white lg:pb-0">
       <div className="hidden px-7 pb-8 pt-9 lg:block"><Wordmark size={40} /></div>
       <div className="mx-auto flex max-w-[560px] px-4 pt-2.5 lg:max-w-none lg:flex-col lg:gap-1 lg:px-3 lg:pt-0">
         {tabs.map(([t, label]) => (

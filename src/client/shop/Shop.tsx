@@ -262,7 +262,7 @@ function BasketArt({ n }: { n: number }) {
 /** The counter, stuck above the tab bar: basket on the left, the till on the right */
 function Counter({ count, total, onCheckout }: { count: number; total: number; onCheckout: () => void }) {
   return (
-    <div className="sticky bottom-[var(--nav-h,0px)] z-30 -mx-5 mt-auto bg-[linear-gradient(to_top,var(--color-page)_0,var(--color-page)_70%,transparent_100%)] pt-6 lg:-mx-10 lg:bottom-0">
+    <div className="sticky bottom-[calc(var(--nav-h,0px)-1px)] z-30 -mx-5 mt-auto bg-[linear-gradient(to_top,var(--color-page)_0,var(--color-page)_70%,transparent_100%)] pt-6 lg:-mx-10 lg:bottom-0">
       <div className="relative z-10 flex items-end justify-between px-5 lg:px-10">
         <span className="mb-[-2px] flex items-end gap-2.5">
           <BasketArt n={count} />

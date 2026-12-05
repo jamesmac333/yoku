@@ -44,7 +44,7 @@ body {
 }
 
 /* Tab bar colours: the selected tab's icon and label are drawn in its section's colour */
-:root { --tab-today: #F2765A; --tab-library: #2F9FB5; --tab-shop: #D99A26; --tab-you: #8A6FE0; }
+:root { --tab-today: #1E1B2E; --tab-library: #3D86D6; --tab-shop: #D99A26; --tab-you: #8A6FE0; }
 
 /* Section colours. Bank is honey yellow, You is lavender: a tinted page, white cards, and a bold hero block */
 html[data-section="bank"], html[data-section="shop"] { --color-page: #fff6e2; --color-hero: #ffdb94; --color-accent: #e3a52e; }
