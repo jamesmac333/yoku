@@ -146,6 +146,7 @@ export function createApi(o: ApiOptions) {
       res.setHeader("Set-Cookie", clearedSessionCookie(o.secureCookies));
       return res.status(401).json({ error: "Please sign in.", code: "AUTH_REQUIRED" });
     }
+    await yoku(req).retireMoney();
     res.json({ user, settings: await settingsOf(req.userId!) });
   }));
 
@@ -287,6 +288,35 @@ export function createApi(o: ApiOptions) {
 
   // Money
   api.get("/bank", wrap(async (req, res) => res.json(await yoku(req).bank())));
+  // Treat shop
+  const treatId = (req: express.Request) => {
+    const id = String(req.params.id);
+    if (!/^[A-Za-z0-9_-]{6,40}$/.test(id)) throw new v.BadInput("Not found.");
+    return id;
+  };
+  api.get("/shop", wrap(async (req, res) => res.json(await yoku(req).shop())));
+  api.post("/shop/treats", wrap(async (req, res) => {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    res.status(201).json(await yoku(req).stockTreat({ name: v.text(b.name, "Treat", 40), tier: v.tier(b.tier), nudge: v.nudge(b.nudge ?? 0), icon: v.treatIcon(b.icon), colour: v.colour(b.colour) }));
+  }));
+  api.put("/shop/treats/:id", wrap(async (req, res) => {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const patch: Parameters<ReturnType<typeof yoku>["updateTreat"]>[1] = {};
+    if (b.name !== undefined) patch.name = v.text(b.name, "Treat", 40);
+    if (b.tier !== undefined) patch.tier = v.tier(b.tier);
+    if (b.nudge !== undefined) patch.nudge = v.nudge(b.nudge);
+    if (b.icon !== undefined) patch.icon = v.treatIcon(b.icon);
+    if (b.colour !== undefined) patch.colour = v.colour(b.colour);
+    res.json(await yoku(req).updateTreat(treatId(req), patch));
+  }));
+  api.delete("/shop/treats/:id", wrap(async (req, res) => res.json(await yoku(req).removeTreat(treatId(req)))));
+  api.post("/shop/checkout", wrap(async (req, res) => {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    if (!Number.isInteger(b.total) || (b.total as number) < 0) throw new v.BadInput("Total is missing.");
+    res.json(await yoku(req).checkout(v.basket(b.items), b.total as number));
+  }));
+  api.post("/shop/tickets/:id/use", wrap(async (req, res) => res.json(await yoku(req).useTicket(treatId(req)))));
+
   api.get("/stats/week", wrap(async (req, res) => res.json(await yoku(req).weekWrap())));
   api.get("/stats/profile", wrap(async (req, res) => {
     res.json(await yoku(req).profile());

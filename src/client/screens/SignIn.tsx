@@ -96,8 +96,8 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
           <h1 className="m-0 -ml-1 leading-none"><span className="sm:hidden"><Wordmark size={84} /></span><span className="hidden sm:inline lg:hidden"><Wordmark size={108} /></span><span className="hidden lg:inline"><Wordmark size={140} /></span></h1>
           <p className="m-0 pl-1 text-[17px] font-semibold text-[#46425A] lg:text-lg">Pop a little progress every day.</p>
           <p className="m-0 mt-3 max-w-[400px] pl-1 text-sm font-medium leading-relaxed text-quiet">
-            Your day as a blister pack: each small task is a pill you pop when it's done. Personal habits earn points, and household
-            habits earn pocket money you pay yourself on payday. Miss a day? No worries.
+            Your day as a blister pack: each small task is a pill you pop when it's done. Every pop earns points, extra for jobs
+            around the house, to spend on treats in your own little shop. Miss a day? No worries.
           </p>
         </div>
 

@@ -44,10 +44,10 @@ body {
 }
 
 /* Section colours. Bank is honey yellow, You is lavender: a tinted page, white cards, and a bold hero block */
-html[data-section="bank"] { --color-page: #fff6e2; --color-hero: #ffdb94; --color-accent: #e3a52e; }
+html[data-section="bank"], html[data-section="shop"] { --color-page: #fff6e2; --color-hero: #ffdb94; --color-accent: #e3a52e; }
 html[data-section="you"] { --color-page: #f2eefc; --color-hero: #e4dafa; --color-accent: #9c82e6; }
-html[data-section="bank"] main, html[data-section="you"] main { --color-card: #ffffff; --color-chip: var(--color-page); }
-html[data-section="bank"] main { --color-quiet: #6e6046; }
+html[data-section="bank"] main, html[data-section="shop"] main, html[data-section="you"] main { --color-card: #ffffff; --color-chip: var(--color-page); }
+html[data-section="bank"] main, html[data-section="shop"] main { --color-quiet: #6e6046; }
 html[data-section="you"] main { --color-quiet: #625a7d; }
 /* Pop-ups keep the neutral look whatever section opened them */
 [role="dialog"] { --color-card: #f6f5fa; --color-chip: #f3f2f7; --color-quiet: #5f5a73; }
@@ -121,6 +121,14 @@ html[data-section="you"] main { --color-quiet: #625a7d; }
 .pack-fresh { border-radius: 18px; background: rgba(255,255,255,.7); animation: pack-fresh 1.6s ease-in-out 4; box-shadow: 0 0 0 3px #bfa9ee; }
 .pack-fresh-tag { animation: added-pop .35s cubic-bezier(.3,1.4,.5,1) both; }
 @media (prefers-reduced-motion: reduce) { .pack-fresh, .pack-fresh-tag { animation: none; } }
+
+/* Treat shop: a jar wobbles when it goes in the basket; the receipt prints out of the till */
+@keyframes shop-wobble { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-7deg) translateY(-3px); } 55% { transform: rotate(5deg); } 80% { transform: rotate(-2deg); } }
+.shop-jar--wobble { animation: shop-wobble .45s ease-out; transform-origin: 50% 90%; }
+@keyframes receipt-in { from { transform: translateY(-40px); clip-path: inset(0 0 100% 0); } to { transform: none; clip-path: inset(0 0 -20px 0); } }
+.receipt-in { animation: receipt-in .7s cubic-bezier(.2,.8,.2,1) both .1s; }
+.shop-range { accent-color: var(--color-accent); height: 28px; }
+@media (prefers-reduced-motion: reduce) { .shop-jar--wobble, .receipt-in { animation: none; } }
 
 /* Pull-to-refresh spinner */
 @keyframes ptr-spin { to { transform: rotate(360deg); } }

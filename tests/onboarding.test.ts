@@ -33,7 +33,7 @@ test("typed habits pick up the nearest starter habit's ideas", () => {
   }
 });
 
-test("setup saves themes, steps, chores and money in one go, once", async () => {
+test("setup saves themes, steps and household tasks in one go, once, with no pocket money", async () => {
   const store = new MemoryStore();
   const app = express();
   app.use("/api", createApi({
@@ -53,8 +53,6 @@ test("setup saves themes, steps, chores and money in one go, once", async () => 
     await call("POST", "/auth/google", { credential: "james" });
     const bad = await call("POST", "/onboarding", { personalOn: false, householdOn: false });
     assert.equal(bad.status, 400);
-    const noPayday = await call("POST", "/onboarding", { personalOn: false, householdOn: true, chores: [], money: {} });
-    assert.equal(noPayday.status, 400);
 
     const payload = {
       personalOn: true, householdOn: true,
@@ -69,13 +67,10 @@ test("setup saves themes, steps, chores and money in one go, once", async () => 
     const ok = await call("POST", "/onboarding", payload);
     assert.equal(ok.status, 200, JSON.stringify(ok.body));
     assert.equal(ok.body.onboarded, true);
-    assert.equal(ok.body.nextPayday, "2026-12-17");
-    assert.equal(ok.body.periodStart, "2026-12-03"); // the first period starts today and gets the full cap
-    assert.equal(ok.body.earnGoalCents, 6000);
-    // the goal can be changed or cleared later, but not set to nonsense
-    assert.equal((await call("PUT", "/settings", { earnGoalCents: 4000 })).body.earnGoalCents, 4000);
-    assert.equal((await call("PUT", "/settings", { earnGoalCents: -5 })).status, 400);
-    assert.equal((await call("PUT", "/settings", { earnGoalCents: null })).body.earnGoalCents, null);
+    // Pocket money is retired: any money set-up sent by an older app is ignored, and everything earns points
+    assert.equal(ok.body.choreRewards, "points");
+    assert.equal(ok.body.moneyRetired, true);
+    assert.equal(ok.body.nextPayday, null);
 
     const groups = (await call("GET", "/groups")).body;
     assert.deepEqual(groups.map((g: { name: string }) => g.name).sort(), ["Cleaning", "Garden", "Rock climbing"]);

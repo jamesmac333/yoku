@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import type { BankView, Me, PeriodDetail } from "../../shared/model.ts";
+import type { BankView, Me, PeriodDetail, PayFrequency } from "../../shared/model.ts";
 import { formatCents } from "../../shared/rules.ts";
 import { api } from "../api.ts";
 import { AppIcon } from "../components/Logo.tsx";
 import { COLOUR } from "../components/Pill.tsx";
 import { CloseIcon, PrimaryButton, TextButton } from "../components/ui.tsx";
-import { periodWord, shortDate } from "./Bank.tsx";
+const periodWord = (f: PayFrequency) => (f === "weekly" ? "week" : f === "monthly" ? "month" : "fortnight");
+const shortDate = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-NZ", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
 type Step = "summary" | "paid" | "review";
 
@@ -66,10 +67,10 @@ export function PaydayFlow({ me, payday, onDone }: { me: Me; payday: string; onD
       <div className="flex items-center justify-between"><span className="text-sm font-medium text-quiet">{shortDate(p.payday)}</span><button type="button" aria-label="Close" onClick={onDone} className="flex h-9 w-9 items-center justify-center rounded-full border-0 bg-white text-ink"><CloseIcon /></button></div>
       <h1 className="-mt-3 m-0 text-[34px] font-extrabold leading-tight tracking-[-0.02em]">It's payday</h1>
       <section className="flex flex-col gap-1.5 rounded-[26px] bg-hero p-6">
-        <span className="text-sm font-bold">Your pay this {word}</span>
+        <span className="text-sm font-bold">{me.settings.moneyRetired ? "Your last pocket money" : `Your pay this ${word}`}</span>
         <span className="text-[56px] font-extrabold leading-none tracking-[-0.03em]">{formatCents(p.payoutCents)}</span>
         <span className="text-[13px] font-bold text-quiet">
-          {detail.chores} chore{detail.chores === 1 ? "" : "s"} popped{detail.goalDays ? ` · ${detail.goalDays} daily goal${detail.goalDays === 1 ? "" : "s"} reached` : ""}
+          {detail.chores} household task{detail.chores === 1 ? "" : "s"} popped{detail.goalDays ? ` · ${detail.goalDays} daily goal${detail.goalDays === 1 ? "" : "s"} reached` : ""}
         </span>
         {p.earnedCents > p.payoutCents && (
           <span className="text-xs font-semibold text-quiet">You earned {formatCents(p.earnedCents)}; your pay cap is {formatCents(p.payoutCents)}.</span>
@@ -90,9 +91,9 @@ export function PaydayFlow({ me, payday, onDone }: { me: Me; payday: string; onD
       )}
       <section className="flex flex-col gap-2.5 rounded-[22px] bg-card p-5">
         <span className="text-lg font-extrabold">Pay yourself {formatCents(p.payoutCents)}</span>
-        <span className="text-[13px] font-medium leading-relaxed text-quiet">Move it to wherever you keep your fun money, then tick it off. It'll be added to your household money total.</span>
+        <span className="text-[13px] font-medium leading-relaxed text-quiet">Move it to wherever you keep your fun money, then tick it off.</span>
         <PrimaryButton onClick={paid}>I've paid myself</PrimaryButton>
-        <span className="text-center text-xs font-bold text-quiet">Not yet? It'll wait on the Bank tab.</span>
+        <span className="text-center text-xs font-bold text-quiet">Not yet? It'll wait in the Shop.</span>
       </section>
     </main>
   );

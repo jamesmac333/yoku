@@ -80,15 +80,14 @@ test("adding, popping and the reward saved at pop time", async () => {
   assert.equal(pop1.completion.points, 10);
   assert.equal(pop1.completion.cents, 0);
   const pop2 = await c.ok("POST", `/today/items/${find(today, "Vacuum").id}/pop`);
-  assert.deepEqual([pop2.completion.points, pop2.completion.cents], [0, 300]); // Medium chore at the default $3
+  assert.deepEqual([pop2.completion.points, pop2.completion.cents], [30, 0]); // Medium household habit: 20 × 1.5
   const pop3 = await c.ok("POST", `/today/items/${find(today, "Call Nana").id}/pop`);
   assert.deepEqual([pop3.completion.points, pop3.completion.cents], [20, 0]); // one-offs always earn points
-  assert.equal(pop3.today.pointsToday, 30);
+  assert.equal(pop3.today.pointsToday, 60);
 
   // Editing a task later never changes what was already earned
   await c.ok("PUT", `/tasks/${vacuum.id}`, { level: 3 });
-  const bank = await c.ok("GET", "/bank");
-  assert.equal(bank.earnedThisPeriodCents, 300);
+  assert.equal((await c.ok("GET", "/today")).pointsToday, 60);
 
   // A popped pill can't be popped, removed or swapped
   assert.equal((await c.call("POST", `/today/items/${pop1.completion ? find(pop3.today, "5-minute hang", true).id : ""}/pop`)).status, 409);
@@ -129,7 +128,7 @@ test("repeatable tasks puff back up, and undo lets the repeat down", async () =>
   assert.equal(today.pack.items.length, 1);
 });
 
-test("daily goal bonus is given and taken back, and can be switched off", async () => {
+test("the daily goal is reached and taken back, and can be switched off", async () => {
   nz("2026-12-03T13:00:00");
   const { c, hang, gym } = await setUp("dave");
   await c.ok("PUT", "/settings", { goalPoints: 40 });
@@ -139,16 +138,14 @@ test("daily goal bonus is given and taken back, and can be switched off", async 
   pop = await c.ok("POST", `/today/items/${find(pop.today, "Climb at the gym").id}/pop`);
   assert.equal(pop.goalJustReached, true);
   assert.equal(pop.today.goalReached, true);
-  assert.equal(pop.today.pack.goalBonusCents, 100);
-  assert.equal((await c.ok("GET", "/bank")).earnedThisPeriodCents, 100);
+  assert.equal(pop.today.pack.goalBonusCents, 0, "no money bonus any more");
 
   today = await c.ok("POST", `/today/items/${find(pop.today, "Climb at the gym", true).id}/undo`);
-  assert.equal(today.pack.goalBonusCents, 0);
+  assert.equal(today.goalReached, false);
 
   await c.ok("PUT", "/settings", { goalEnabled: false });
   pop = await c.ok("POST", `/today/items/${find(today, "Climb at the gym").id}/pop`);
   assert.equal(pop.today.goalPoints, null);
-  assert.equal(pop.today.pack.goalBonusCents, 0);
 });
 
 test("the day turns over at 3am", async () => {
@@ -161,36 +158,6 @@ test("the day turns over at 3am", async () => {
   const today = await c.ok("GET", "/today");
   assert.equal(today.date, "2026-12-04");
   assert.equal(today.pack.items.length, 0); // leftovers just go; nothing is carried or counted
-});
-
-test("payday closes the period, applies the cap, and waits until ticked", async () => {
-  nz("2026-12-03T09:00:00");
-  const { c, vacuum } = await setUp("fran");
-  await c.ok("PUT", "/settings", { nextPayday: "2026-12-05", payCapCents: 500, payFrequency: "weekly", goalEnabled: false });
-  await c.ok("PUT", `/tasks/${vacuum.id}`, { priceCents: 400 });
-  for (const day of ["2026-12-03", "2026-12-04"]) {
-    nz(`${day}T18:00:00`);
-    const today = await c.ok("POST", "/today/items", { taskId: vacuum.id });
-    await c.ok("POST", `/today/items/${find(today, "Vacuum").id}/pop`);
-  }
-  let bank = await c.ok("GET", "/bank");
-  assert.equal(bank.earnedThisPeriodCents, 800); // nothing is capped or shown during the period
-  assert.equal(bank.readyToPay.length, 0);
-
-  nz("2026-12-05T08:00:00");
-  const today = await c.ok("GET", "/today");
-  assert.equal(today.paydayDue, true);
-  bank = await c.ok("GET", "/bank");
-  assert.equal(bank.readyToPay.length, 1);
-  assert.deepEqual([bank.readyToPay[0].earnedCents, bank.readyToPay[0].payoutCents], [800, 500]);
-  assert.equal(bank.earnedThisPeriodCents, 0);
-  assert.equal(bank.nextPayday, "2026-12-12");
-
-  await c.ok("POST", "/periods/2026-12-05/paid");
-  bank = await c.ok("GET", "/bank");
-  assert.equal(bank.readyToPay.length, 0);
-  assert.equal(bank.lifetimeCents, 500);
-  assert.equal((await c.ok("GET", "/today")).paydayDue, false);
 });
 
 test("recommendations put the most due first, with ad hoc last", async () => {
@@ -246,33 +213,24 @@ test("editing a task updates its unpopped pill today, and archiving takes it off
   assert.equal(find(today, "10-minute hang").name, "10-minute hang");
   assert.equal(today.pack.items[0].level, 1);
   const pop = await c.ok("POST", `/today/items/${find(today, "Vacuum").id}/pop`);
-  assert.equal(pop.today.earnedThisPeriodCents, 300);
+  assert.equal(pop.today.pointsToday, 30);
   await c.ok("PUT", `/tasks/${vacuum.id}`, { name: "Vacuum the house" }); // popped pills keep their name
   await c.ok("PUT", `/tasks/${hang.id}`, { archived: true });
   today = await c.ok("GET", "/today");
   assert.deepEqual(today.pack.items.map((i: { name: string }) => i.name), ["Vacuum"]);
 });
 
-test("theme stats and the payday breakdown by category", async () => {
+test("theme stats", async () => {
   nz("2026-12-03T09:00:00");
   const { c, hang, vacuum, dishes } = await setUp("lena");
-  await c.ok("PUT", "/settings", { nextPayday: "2026-12-05", payFrequency: "weekly", goalEnabled: false });
-  const today = await c.ok("POST", "/today/items", { items: [{ taskId: hang.id }, { taskId: vacuum.id }, { taskId: dishes.id }] });
+  await c.ok("POST", "/today/items", { items: [{ taskId: hang.id }, { taskId: vacuum.id }, { taskId: dishes.id }] });
   for (const n of ["5-minute hang", "Vacuum", "Dishes"]) {
     const t = await c.ok("GET", "/today");
     await c.ok("POST", `/today/items/${find(t, n).id}/pop`);
   }
   const stats = await c.ok("GET", "/stats/groups");
   assert.deepEqual(stats[hang.groupId], { pops: 1, points: 10, cents: 0 });
-  assert.deepEqual(stats[vacuum.groupId], { pops: 2, points: 0, cents: 450 });
-  void today;
-
-  nz("2026-12-05T08:00:00");
-  const detail = await c.ok("GET", "/periods/2026-12-05");
-  assert.equal(detail.period.payoutCents, 450);
-  assert.deepEqual(detail.byGroup.map((g: { name: string; cents: number }) => [g.name, g.cents]), [["Cleaning", 450]]);
-  assert.equal(detail.chores, 2);
-  assert.equal((await c.call("GET", "/periods/2026-13-99")).status, 404);
+  assert.deepEqual(stats[vacuum.groupId], { pops: 2, points: 45, cents: 0 }); // 30 + 15
 });
 
 test("profile stats and data export", async () => {
@@ -289,12 +247,12 @@ test("profile stats and data export", async () => {
 
   const p = await c.ok("GET", "/stats/profile");
   assert.equal(p.totalPops, 3);
-  assert.equal(p.totalPoints, 20);
+  assert.equal(p.totalPoints, 50);
   assert.equal(p.activeDays, 2);
-  assert.equal(p.bestDayPoints, 10);
+  assert.equal(p.bestDayPoints, 40);
   assert.equal(p.week.length, 7);
   assert.equal(p.week[6].date, "2026-12-04");
-  assert.equal(p.week[5].cents, 300);
+  assert.equal(p.week[5].points, 40);
   assert.equal(p.top[0].name, "5-minute hang");
   assert.equal(p.top[0].pops, 2);
 
@@ -335,7 +293,7 @@ test("monthly totals: kept on pop and undo, built once from older pops, and the 
   await c.ok("POST", `/today/items/${find(t, "5-minute hang").id}/pop`);
   let p = await c.ok("GET", "/stats/profile");
   assert.equal(p.totalPops, 3, "older pops counted once, newer pop not double-counted");
-  assert.equal(p.totalPoints, 20);
+  assert.equal(p.totalPoints, 50);
   assert.equal(p.activeDays, 2);
 
   // Undo takes it back off
@@ -346,7 +304,7 @@ test("monthly totals: kept on pop and undo, built once from older pops, and the 
   assert.equal(p.totalPops, 3);
 
   const nov = await c.ok("GET", "/stats/month/2026-11");
-  assert.deepEqual(nov.days["2026-11-30"], { points: 10, cents: 300, pops: 2 });
+  assert.deepEqual(nov.days["2026-11-30"], { points: 40, cents: 0, pops: 2 });
   const dec = await c.ok("GET", "/stats/month/2026-12");
   assert.deepEqual(Object.keys(dec.days), ["2026-12-01"]);
   assert.equal((await c.call("GET", "/stats/month/2026-13")).status, 400);
@@ -369,38 +327,22 @@ test("a pop saved offline counts for the day it happened, even if sent after 3am
   assert.equal((await c.call("POST", `/today/items/${id}/pop`, { at: new Date("2026-12-06T10:00:00+13:00").toISOString() })).status, 409);
 });
 
-test("chores can earn points instead of money", async () => {
+test("household habits earn 1.5× points, and pocket money can't be switched back on", async () => {
   nz("2026-12-04T10:00:00");
   const c = client();
   await c.ok("POST", "/auth/google", { credential: "pip" });
-  // No payday needed when chores earn points
   await c.ok("POST", "/onboarding", {
     personalOn: false, householdOn: true, choreRewards: "points",
     chores: [{ name: "Vacuum", level: 1, frequency: "weekly", preferredDay: null, category: "Cleaning", colour: "cleaning" }],
   });
-  let me = await c.ok("GET", "/me");
+  const me = await c.ok("GET", "/me");
   assert.equal(me.settings.choreRewards, "points");
-  assert.equal(me.settings.nextPayday, null);
   const [vac] = await c.ok("GET", "/tasks");
   const t = await c.ok("POST", "/today/items", { taskId: vac.id });
   const r = await c.ok("POST", `/today/items/${find(t, "Vacuum").id}/pop`);
-  assert.equal(r.completion.points, 20, "a Medium chore earns Medium points");
+  assert.equal(r.completion.points, 30, "a Medium household habit earns 1.5× Medium points");
   assert.equal(r.completion.cents, 0);
-
-  // Switching to money needs a future payday, and starts a fresh pay period
-  assert.equal((await c.call("PUT", "/settings", { choreRewards: "money" })).status, 409);
-  me = await c.ok("PUT", "/settings", { choreRewards: "money", nextPayday: "2026-12-18" });
-  assert.equal(me.periodStart, "2026-12-04");
-  const t2 = await c.ok("POST", "/today/items", { taskId: vac.id });
-  const r2 = await c.ok("POST", `/today/items/${find(t2, "Vacuum").id}/pop`);
-  assert.ok(r2.completion.cents > 0);
-  assert.equal(r2.completion.points, 0);
-
-  // Back to points: no pay periods close, even past the payday
-  await c.ok("PUT", "/settings", { choreRewards: "points" });
-  nz("2026-12-20T10:00:00");
-  const bank = await c.ok("GET", "/bank");
-  assert.equal(bank.readyToPay.length, 0);
+  assert.equal((await c.call("PUT", "/settings", { choreRewards: "money", nextPayday: "2026-12-18" })).status, 400);
 });
 
 test("delete my account removes everything, signs out, and a new sign-in starts fresh", async () => {

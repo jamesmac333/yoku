@@ -33,13 +33,13 @@ export function Privacy({ onBack }: { onBack: () => void }) {
         password and asks Google for nothing else.
       </P>
       <P>
-        <b>What you put in:</b> your personal and household habits and their tasks; each pill you pop and when; your daily goal; and your pay settings, if household habits earn money
-        (how often you're paid, your pay cap, task prices and what you've marked as paid). Pocket money in Yoku is a number you set for
-        yourself. Yoku never touches real money or bank details.
+        <b>What you put in:</b> your personal and household habits and their tasks; each pill you pop and when; your daily goal; the treats you stock in your shop, what
+        you buy with points and when you use them; and, if you used pocket money before the shop, your old pay settings and paydays. Points
+        and pocket money in Yoku are numbers you set for yourself. Yoku never touches real money or bank details.
       </P>
 
       <H>Why</H>
-      <P>Only to run the app for you: to sign you in, show your day, work out your points and pocket money, and show your stats. Nothing is used for advertising, profiling or training AI models, and nothing is sold or shared with anyone for their own use.</P>
+      <P>Only to run the app for you: to sign you in, show your day, work out your points and treat prices, and show your stats. Nothing is used for advertising, profiling or training AI models, and nothing is sold or shared with anyone for their own use.</P>
 
       <H>Where it's kept</H>
       <P>

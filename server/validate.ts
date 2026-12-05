@@ -1,4 +1,4 @@
-import { COLOURS, FREQUENCIES, PAY_FREQUENCIES, type Settings } from "../src/shared/model.ts";
+import { COLOURS, FREQUENCIES, PAY_FREQUENCIES, TREAT_ICONS, type Settings, type TreatIcon, type TreatTier } from "../src/shared/model.ts";
 
 // Input checks for everything the app can send. Anything unexpected is rejected, not stored.
 
@@ -33,6 +33,26 @@ export const weekday = (v: unknown) => {
   if (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 6) return v as 0 | 1 | 2 | 3 | 4 | 5 | 6;
   throw new BadInput("Preferred day isn't valid.");
 };
+export const tier = (v: unknown): TreatTier => {
+  if (v === "little" || v === "treat" || v === "big") return v;
+  throw new BadInput("Pick Little, Treat or Big.");
+};
+export const nudge = (v: unknown): number => {
+  if (typeof v === "number" && Number.isFinite(v) && v >= -0.25 && v <= 0.25) return Math.round(v * 100) / 100;
+  throw new BadInput("The price can only move a quarter either way.");
+};
+export const treatIcon = (v: unknown): TreatIcon => {
+  if (TREAT_ICONS.includes(v as never)) return v as TreatIcon;
+  throw new BadInput("Pick a label from the list.");
+};
+export function basket(v: unknown): { treatId: string; qty: number }[] {
+  if (!Array.isArray(v) || v.length === 0 || v.length > 12) throw new BadInput("Your basket is empty.");
+  return v.map((it) => {
+    if (!isObj(it) || typeof it.treatId !== "string" || !/^[A-Za-z0-9_-]{6,40}$/.test(it.treatId)) throw new BadInput("That treat isn't valid.");
+    if (!Number.isInteger(it.qty) || (it.qty as number) < 1 || (it.qty as number) > 20) throw new BadInput("You can have 1 to 20 of a treat.");
+    return { treatId: it.treatId, qty: it.qty as number };
+  });
+}
 export const colour = (v: unknown) => {
   if (COLOURS.includes(v as never)) return v as (typeof COLOURS)[number];
   throw new BadInput("Colour isn't valid.");
@@ -50,7 +70,7 @@ export function settingsPatch(body: unknown): Partial<Settings> {
         out[k] = v;
         break;
       case "choreRewards":
-        if (v !== "money" && v !== "points") throw new BadInput("Household habits earn money or points.");
+        if (v !== "points") throw new BadInput("Pocket money has been replaced by the treat shop. Household habits earn points.");
         out.choreRewards = v;
         break;
       case "timeZone":
@@ -126,8 +146,8 @@ export function onboarding(body: unknown) {
   for (const k of Object.keys(money)) {
     if (!["payFrequency", "nextPayday", "payCapCents", "earnGoalCents", "choresPerDay", "goalBonusCents", "pricesCents"].includes(k)) throw new BadInput(`Unexpected setting: ${k}`);
   }
-  const choreRewards: "money" | "points" = body.choreRewards === "points" ? "points" : "money";
-  if (householdOn && choreRewards === "money" && !money.nextPayday) throw new BadInput("Pick your next payday.");
+  // Pocket money is retired: household habits always earn points (1.5×) to spend in the treat shop
+  const choreRewards = "points" as const;
   return {
     personalOn,
     householdOn,
