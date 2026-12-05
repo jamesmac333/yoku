@@ -1146,8 +1146,184 @@ function StockV2() {
   );
 }
 
+/* ---------------- Shop counter with a till, and visual pricing ---------------- */
+
+/** Paper bag chip for the header: treats you've bought */
+const BagChip = ({ n }: { n: number }) => (
+  <span className="flex items-center gap-1.5 rounded-full bg-white py-1 pl-1.5 pr-3 text-sm font-extrabold shadow-[0_1px_3px_rgba(30,27,46,0.1)]">
+    <span className="relative flex h-6 w-5 items-end justify-center rounded-b-[3px] rounded-t-[2px] bg-[#E8D3B5]"><span className="absolute top-0 h-[5px] w-full bg-[repeating-linear-gradient(90deg,#D9BE98_0_3px,#E8D3B5_3px_6px)]" /></span>
+    {n} to use
+  </span>
+);
+
+/** A wicker basket sitting on the counter */
+function Basket({ n }: { n: number }) {
+  return (
+    <span className="relative block h-[52px] w-[74px]" aria-hidden="true">
+      <span className="absolute left-[10%] top-0 h-[34px] w-[80%] rounded-t-full border-[4px] border-b-0 border-[#B98F62]" />
+      {/* jars poking out */}
+      <span className="absolute left-[18%] top-[12px] h-5 w-4 rounded-t-[4px] bg-[#F6B7D2] shadow-[inset_0_3px_0_#E58FB5]" />
+      <span className="absolute left-[44%] top-[9px] h-6 w-[18px] rounded-t-[4px] bg-[#FFCBB0] shadow-[inset_0_3px_0_#FF9F6E]" />
+      <span className="absolute bottom-0 h-[30px] w-full rounded-b-[12px] rounded-t-[6px] bg-[repeating-linear-gradient(90deg,#D9B48A_0_7px,#C99E70_7px_9px)] shadow-[inset_0_-4px_0_rgba(0,0,0,.08)]" />
+      <span className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#FF7FA3] px-1 text-xs font-extrabold text-white shadow-[0_0_0_2px_white]">{n}</span>
+    </span>
+  );
+}
+
+/** The counter: wooden top, basket on the left, a till on the right whose big key is Checkout */
+function Counter({ n, pts }: { n: number; pts: number }) {
+  return (
+    <div className="sticky bottom-0 z-30 -mx-5 mt-auto bg-[linear-gradient(to_top,#F7F2FF_0,#F7F2FF_70%,rgba(247,242,255,0)_100%)] pt-6">
+      <div className="relative z-10 flex items-end justify-between px-5">
+        <span className="mb-[-2px] flex items-end gap-2.5">
+          <Basket n={n} />
+          <span className="mb-1.5 flex flex-col"><span className="text-[13px] font-extrabold">{n} in your basket</span><span className="text-xs font-bold text-ink/55">Tap a jar to add</span></span>
+        </span>
+        {/* the till */}
+        <span className="flex flex-col items-end">
+          <span className="mr-3 flex h-[26px] w-[92px] items-center justify-end rounded-t-[8px] bg-[#2B2440] px-2 font-mono text-[13px] font-bold text-[#B9F6C9] shadow-[inset_0_0_0_2px_#3D3457]">{pts} PTS</span>
+          <span className="flex w-[128px] flex-col gap-1.5 rounded-t-[14px] bg-[#7D63C9] p-2 pb-2.5 shadow-[inset_0_4px_0_#9C82E6]">
+            <span className="grid grid-cols-4 gap-1">{Array.from({ length: 8 }, (_, i) => <span key={i} className="h-2 rounded-[3px] bg-white/80" />)}</span>
+            <span className="flex h-9 items-center justify-center rounded-[10px] bg-ink text-sm font-extrabold text-white shadow-[0_3px_0_#000]">Checkout</span>
+          </span>
+        </span>
+      </div>
+      <div className="h-[34px] rounded-t-[10px] bg-[#D9B48A] pb-[env(safe-area-inset-bottom)] shadow-[inset_0_5px_0_#E6C49C,0_-6px_16px_rgba(30,27,46,.08)]">
+        <span className="block h-full bg-[repeating-linear-gradient(90deg,transparent_0_46px,rgba(0,0,0,.04)_46px_48px)]" />
+      </div>
+    </div>
+  );
+}
+
+function ShopV3() {
+  const used = Object.values(SHOP).reduce((n, l) => n + l.length, 0);
+  return (
+    <Phone section="you">
+      <main className="flex min-h-screen flex-col gap-4 px-5" style={{ background: "#F7F2FF" }}>
+        <Awning2 />
+        <span className="-mt-1 flex flex-col items-start">
+          <span className="ml-8 flex w-[60%] justify-between"><span className="h-3 w-0.5 bg-ink/40" /><span className="h-3 w-0.5 bg-ink/40" /></span>
+          <span className="rounded-[14px] border-[3px] border-ink bg-white px-4 py-1.5 text-xl font-extrabold tracking-[-0.01em] shadow-[3px_3px_0_#1E1B2E]">James's Treat Shop</span>
+        </span>
+        <div className="flex items-center justify-between gap-2"><BagChip n={2} /><Wallet pts={BALANCE} /></div>
+        <div className="flex flex-col gap-1 rounded-[24px] bg-white/75 p-4">
+          {TIERS.map((tier) => {
+            const items = SHOP[tier.key].map((t) => ({ ...t, cost: priceOf(tier.days, t.nudge) }));
+            const empty = 4 - items.length;
+            return (
+              <div key={tier.key} className="flex flex-col pb-3">
+                <span className="mb-2 flex items-baseline justify-between px-1"><span className="text-[15px] font-extrabold">{tier.title}</span><span className="text-xs font-bold text-quiet">{tier.sub}</span></span>
+                <div className="relative -mx-4 overflow-x-auto px-4 [scrollbar-width:none]">
+                  <div className="flex w-max flex-col">
+                    <div className="flex items-end gap-2">
+                      {items.map((t, i) => <span key={t.name} className="relative flex w-[96px] flex-none justify-center" style={{ zIndex: 10 - i }}><LookJar t={t} look="gumball" /></span>)}
+                      {Array.from({ length: empty }, (_, i) => (
+                        <span key={i} className="flex w-[96px] flex-none justify-center">
+                          <span className={`flex h-[94px] w-[84px] items-center justify-center rounded-t-[16px] rounded-b-[20px] border-[2.5px] border-dashed ${i === 0 ? "border-[#9C82E6] bg-white/40" : "border-[#D9D6E2]"}`}>
+                            {i === 0 && <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#9C82E6] text-white"><PlusIcon size={13} /></span>}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                    <span className="relative z-10 -mx-1 block h-3.5 rounded-[4px] bg-[#D9B48A] shadow-[0_6px_0_#B98F62,0_10px_14px_rgba(30,27,46,.14)]" />
+                    <div className="relative z-20 -mt-[11px] flex gap-2">
+                      {items.map((t) => <span key={t.name} className="flex w-[96px] flex-none justify-center"><span className={`rounded-[5px] px-1.5 py-px text-[11px] font-extrabold shadow-[0_1px_2px_rgba(30,27,46,.25)] ${BALANCE >= t.cost ? "bg-white text-ink" : "bg-[#EDEBF2] text-quiet"}`}>{t.cost.toLocaleString()}<span className="text-[9px]"> pts</span></span></span>)}
+                    </div>
+                    <div className="mt-2 flex gap-2">
+                      {items.map((t) => (
+                        <span key={t.name} className="flex w-[96px] flex-none flex-col items-center">
+                          <span className="text-center text-[13px] font-extrabold leading-tight">{t.name}</span>
+                          {BALANCE < t.cost && <span className="text-[11px] font-bold text-quiet">{(t.cost - BALANCE).toLocaleString()} to go</span>}
+                        </span>
+                      ))}
+                      {empty > 0 && <span className="w-[96px] flex-none text-center text-[13px] font-extrabold text-quiet">Stock a treat</span>}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <span className="pb-2 text-center text-xs font-semibold text-quiet">Prices follow your usual pace, about {DAY} points a day.</span>
+        <Counter n={2} pts={priceOf(2, -0.2) + priceOf(7, -0.1)} />
+      </main>
+    </Phone>
+  );
+}
+
+/** An empty-ish jar outline at a given size, for the size picker */
+function SizeJar({ scale, on, colour, balls }: { scale: number; on: boolean; colour: ColourKey; balls: number }) {
+  const [light, deep] = COLOUR[colour];
+  const w = 64 * scale, h = 70 * scale, d = 13 * scale;
+  const perRow = Math.max(2, Math.floor((w - 10) / (d + 2)));
+  return (
+    <span className="relative block" style={{ width: w, height: h }}>
+      <span className="absolute left-1/2 top-0 z-10 h-[9px] w-[66%] -translate-x-1/2 rounded-[4px]" style={{ background: on ? deep : "#D9D6E2" }} />
+      <span className="absolute inset-x-0 bottom-0 top-[6px] flex flex-wrap-reverse content-start justify-center gap-[2px] overflow-hidden rounded-t-[12px] rounded-b-[16px] border-[2.5px] border-white p-[4px]"
+        style={{ background: on ? light : "#F3F2F7", boxShadow: on ? `0 0 0 2.5px ${deep}` : "0 2px 6px rgba(30,27,46,.08)", width: "100%" }}>
+        {Array.from({ length: Math.min(balls, perRow * 4) }, (_, i) => <span key={i} className="block flex-none rounded-full" style={{ width: d, height: d, background: on ? deep : "#D9D6E2" }} />)}
+      </span>
+    </span>
+  );
+}
+
+/** Stocking a treat: the size is a jar size; the price is shown as days of your usual effort */
+function StockV3() {
+  const icons = Object.keys(ICON);
+  const t = { name: "New running shoes", colour: "fitness" as ColourKey, icon: "bag" };
+  const days = 21, nudgeDays = 2, total = days + nudgeDays;
+  const price = nice(DAY * total);
+  return (
+    <>
+      <ShopV3 />
+      <SheetFrame>
+        <div className="flex items-start justify-between"><h2 className="m-0 text-xl font-extrabold">Stock a treat</h2><span className="flex h-9 w-9 items-center justify-center rounded-full bg-card"><CloseIcon /></span></div>
+        <span className="rounded-2xl border-[1.5px] border-ink px-4 py-3.5 text-base font-bold">{t.name}</span>
+        <span className="text-lg font-extrabold">How big a treat?</span>
+        <div className="flex items-end justify-between gap-2 rounded-[22px] bg-card px-4 pb-3 pt-4">
+          {([["Little", 0.7, 3, "little"], ["Treat", 0.95, 8, "treat"], ["Big", 1.2, 16, "big"]] as const).map(([label, sc, balls, key]) => {
+            const on = key === "big";
+            return (
+              <span key={key} className="flex flex-1 flex-col items-center gap-2">
+                <SizeJar scale={sc} on={on} colour={t.colour} balls={balls} />
+                <span className={`text-sm font-extrabold ${on ? "" : "text-quiet"}`}>{label}</span>
+                <span className="-mt-2 text-[11px] font-bold text-quiet">{4 - SHOP[key].length} left</span>
+              </span>
+            );
+          })}
+        </div>
+        {/* price as days of effort */}
+        <div className="flex flex-col gap-3 rounded-[22px] bg-card p-4">
+          <div className="flex items-center justify-between">
+            <span className="flex h-11 w-11 items-center justify-center rounded-full border-[1.5px] border-line bg-white"><MinusIcon /></span>
+            <span className="flex flex-col items-center"><span className="text-[26px] font-extrabold leading-none tracking-[-0.02em]">{price.toLocaleString()} pts</span><span className="mt-1 text-xs font-bold text-quiet">about {total} of your days</span></span>
+            <span className="flex h-11 w-11 items-center justify-center rounded-full border-[1.5px] border-line bg-white"><PlusIcon /></span>
+          </div>
+          <div className="flex flex-col gap-1.5" role="img" aria-label={`${total} days`}>
+            {[0, 1, 2, 3].map((w) => (
+              <span key={w} className="flex gap-1.5">
+                {Array.from({ length: 7 }, (_, d) => {
+                  const n = w * 7 + d;
+                  const filled = n < days, extra = n >= days && n < total;
+                  return <span key={d} className="h-[22px] flex-1 rounded-[7px]" style={{ background: filled ? COLOUR[t.colour][1] : extra ? COLOUR[t.colour][0] : "#ECEAF2", boxShadow: extra ? `inset 0 0 0 2px ${COLOUR[t.colour][1]}` : undefined }} />;
+                })}
+              </span>
+            ))}
+          </div>
+          <span className="text-xs font-semibold leading-relaxed text-quiet">Each square is one of your usual days. A big treat is about 3 weeks; you've added 2 days. You can go up to a quarter more or less.</span>
+        </div>
+        <span className="text-lg font-extrabold">Label</span>
+        <div className="grid grid-cols-5 gap-2">{icons.map((k) => (
+          <span key={k} className={`flex aspect-square items-center justify-center rounded-2xl ${k === t.icon ? "bg-ink" : "bg-card"}`}><TreatIcon name={k} size={26} colour={k === t.icon ? "#fff" : "#1E1B2E"} /></span>
+        ))}</div>
+        <BottomBar><PrimaryButton>Put it on the shelf</PrimaryButton></BottomBar>
+      </SheetFrame>
+    </>
+  );
+}
+
 export function Mocks({ which }: { which: string }) {
-  const M: Record<string, () => ReactNode> = { shop2: ShopV2, stock2: StockV2, gumball: () => <LookShop look="gumball" />, lolly: () => <LookShop look="lolly" />, icon: () => <LookShop look="icon" />, both: () => <LookShop look="both" />, stock: StockTreat, shopA2: ShopA2, shopA: ShopA, shopB: ShopB, shopC: ShopC, checkout: Checkout, dip: DipLocked, market: Market, buy: Buy, spin: Spin, rewards: Rewards, claim: Claim, "new-reward": NewReward, wrap1: Wrap1, wrap2: Wrap2, wrap3: Wrap3, "wrap-card": WrapCard };
+  const M: Record<string, () => ReactNode> = { shop3: ShopV3, stock3: StockV3, shop2: ShopV2, stock2: StockV2, gumball: () => <LookShop look="gumball" />, lolly: () => <LookShop look="lolly" />, icon: () => <LookShop look="icon" />, both: () => <LookShop look="both" />, stock: StockTreat, shopA2: ShopA2, shopA: ShopA, shopB: ShopB, shopC: ShopC, checkout: Checkout, dip: DipLocked, market: Market, buy: Buy, spin: Spin, rewards: Rewards, claim: Claim, "new-reward": NewReward, wrap1: Wrap1, wrap2: Wrap2, wrap3: Wrap3, "wrap-card": WrapCard };
   const C = M[which] ?? Rewards;
   return <C />;
 }
