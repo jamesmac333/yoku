@@ -3,8 +3,9 @@ import { type Me, type Settings as S } from "../../shared/model.ts";
 import { api } from "../api.ts";
 import { Sheet } from "../components/Sheet.tsx";
 import { canTapFeel } from "../today/feel.ts";
-import { FocusSlider } from "../components/FocusSlider.tsx";
-import { focusText } from "../../shared/rules.ts";
+import { SplitPie } from "../components/SplitPie.tsx";
+import { earnsText } from "../../shared/rules.ts";
+import type { SplitView } from "../../shared/model.ts";
 import { FIELD, PrimaryButton, TextButton, PlusIcon, MinusIcon, Switch } from "../components/ui.tsx";
 
 
@@ -50,6 +51,20 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
       onChanged();
     } catch (e) { setS(before); setError((e as Error).message); }
   }
+  // The points split, loaded when both kinds of habit are on
+  const [split, setSplit] = useState<SplitView | null>(null);
+  useEffect(() => { if (s.personalOn && s.householdOn) api.split().then(setSplit).catch(() => {}); }, [s.personalOn, s.householdOn]);
+  async function saveSplit(n: number) {
+    setError("");
+    try {
+      const v = await api.setSplit(n);
+      setSplit(v);
+      setS((x) => ({ ...x, split: v.split, personalX: v.personalX, householdX: v.householdX }));
+      setSaved(true); setTimeout(() => setSaved(false), 1400);
+      onChanged();
+    } catch (e) { setError((e as Error).message); }
+  }
+
   async function saveName() {
     const n = name.trim();
     if (!n || n === me.user.name) { setName(me.user.name); return; }
@@ -76,19 +91,20 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
       </Section>
 
       <Section title="What you track">
-        <Row label="Personal habits" sub={`Small tasks that build your habits, for ${focusText("personal", s.focus) === "1×" ? "points" : `${focusText("personal", s.focus)} points`}`}>
+        <Row label="Personal habits" sub={`Small tasks that build your habits, for ${s.split ? earnsText("personal", s) : "points"}`}>
           <Switch label="Personal habits" on={s.personalOn} onChange={(v) => save({ personalOn: v })} />
         </Row>
-        <Row label="Household habits" sub={`Jobs around the house, for ${focusText("household", s.focus)} points`}>
+        <Row label="Household habits" sub={`Jobs around the house, for ${earnsText("household", s)}`}>
           <Switch label="Household habits" on={s.householdOn} onChange={(v) => save({ householdOn: v })} />
         </Row>
       </Section>
 
       {s.personalOn && s.householdOn && (
-        <Section title="What matters most right now">
+        <Section title="Where your points come from">
           <div className="flex flex-col gap-3 py-4">
-            <span className="text-sm font-semibold leading-snug text-quiet">Pops on your focus earn more. Points you've already earned stay as they are, and treat prices adjust to match.</span>
-            <FocusSlider value={s.focus ?? 2} onChange={(focus) => save({ focus })} />
+            <span className="text-sm font-semibold leading-snug text-quiet">Drag the handle to split your points. Task values change to match what you usually do; points you've already earned stay as they are.</span>
+            {split ? <SplitPie value={split.split} mix={split.mix} onChange={saveSplit} /> : <span className="h-[320px]" />}
+            {split && !split.set && <span className="text-center text-xs font-bold text-quiet">This is what you earn now. Move it to set your own split.</span>}
           </div>
         </Section>
       )}

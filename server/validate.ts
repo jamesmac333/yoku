@@ -58,6 +58,12 @@ export const colour = (v: unknown) => {
   throw new BadInput("Colour isn't valid.");
 };
 
+/** A points split: the personal share, 10% to 90% in steps of 10 */
+export function splitValue(v: unknown): number {
+  if (typeof v !== "number" || !Number.isInteger(v) || v < 10 || v > 90 || v % 10 !== 0) throw new BadInput("Pick a split between 10% and 90%, in steps of 10.");
+  return v;
+}
+
 /** Only known settings, each checked; unknown keys are refused */
 export function settingsPatch(body: unknown): Partial<Settings> {
   if (!isObj(body)) throw new BadInput("Expected an object.");
@@ -68,10 +74,6 @@ export function settingsPatch(body: unknown): Partial<Settings> {
       case "sound": case "haptics": case "reducedMotion":
         if (typeof v !== "boolean") throw new BadInput(`${k} must be true or false.`);
         out[k] = v;
-        break;
-      case "focus":
-        if (v !== 0 && v !== 1 && v !== 2 && v !== 3 && v !== 4) throw new BadInput("Pick a focus from personal first to household first.");
-        out.focus = v;
         break;
       case "choreRewards":
         if (v !== "points") throw new BadInput("Pocket money has been replaced by the treat shop. Household habits earn points.");
@@ -152,7 +154,7 @@ export function onboarding(body: unknown) {
   }
   // Pocket money is retired: household habits always earn points to spend in the treat shop
   const choreRewards = "points" as const;
-  const focus = body.focus === undefined ? 2 : settingsPatch({ focus: body.focus }).focus!;
+  const split = body.split === undefined || body.split === null ? null : splitValue(body.split);
   return {
     personalOn,
     householdOn,
@@ -168,6 +170,6 @@ export function onboarding(body: unknown) {
       return { ...taskInput(c), category: text(c.category, "Category", 40), colour: colour(c.colour) };
     }),
     money,
-    focus,
+    split,
   };
 }

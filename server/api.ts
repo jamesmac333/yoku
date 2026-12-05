@@ -158,6 +158,16 @@ export function createApi(o: ApiOptions) {
     res.json(updated);
   }));
 
+  // The points split
+  api.get("/split", wrap(async (req, res) => res.json(await yoku(req).splitView())));
+  api.put("/split", wrap(async (req, res) => {
+    const body = req.body as { split?: unknown };
+    res.json(await yoku(req).setSplit(v.splitValue(body?.split)));
+  }));
+  api.post("/split/check", wrap(async (req, res) => {
+    const body = req.body as { accept?: unknown };
+    res.json(await yoku(req).answerSplitCheck(body?.accept === true));
+  }));
   api.put("/settings", wrap(async (req, res) => {
     res.json(await yoku(req).saveSettings(v.settingsPatch(req.body)));
   }));

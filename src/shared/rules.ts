@@ -7,28 +7,50 @@ export const POINTS: Record<Level, number> = { 0: 10, 1: 20, 2: 35, 3: 50 };
 export const HOUSEHOLD_BONUS = 1.5;
 export const HOUSEHOLD_POINTS: Record<Level, number> = { 0: 15, 1: 30, 2: 55, 3: 75 };
 /**
- * What matters most right now, from all-in on personal habits (0) to all-in on household habits (4).
- * Each step changes what a pop earns. "Even" (2) is the standard: personal 1×, household 1.5×.
+ * Where your points come from: you pick a split (say 30% personal, 70% household) and each side gets a multiplier
+ * that makes your usual mix of pops earn that split. With no split set, the standard is personal 1×, household 1.5×.
  */
-export type Focus = 0 | 1 | 2 | 3 | 4;
-export const FOCUS: readonly { label: string; personal: number; household: number }[] = [
-  { label: "Personal first", personal: 1.5, household: 0.75 },
-  { label: "Lean personal", personal: 1.25, household: 1 },
-  { label: "Even", personal: 1, household: 1.5 },
-  { label: "Lean household", personal: 0.75, household: 2 },
-  { label: "Household first", personal: 0.5, household: 2.5 },
-];
-const focusOf = (f: number | undefined): Focus => (f === 0 || f === 1 || f === 3 || f === 4 ? f : 2);
-/** "1.5×" or "2×": how a side's points are multiplied at this focus */
-export const focusText = (side: "personal" | "household", focus?: number) => `${FOCUS[focusOf(focus)][side]}×`;
+export interface Weights { personalX?: number | null; householdX?: number | null }
+export const STANDARD = { personal: 1, household: 1.5 } as const;
+/** A side's multiplier, standard if none is set */
+export const multiplierOf = (side: "personal" | "household", w?: Weights | null) =>
+  (side === "household" ? w?.householdX : w?.personalX) ?? STANDARD[side];
 
-/** Points a task earns when popped. One-offs earn plain points whatever the focus */
-export const pointsFor = (t: { side: "personal" | "household"; level: Level; oneOff?: boolean }, focus?: number) => {
+/** Points a task earns when popped. One-offs earn plain points whatever the split */
+export const pointsFor = (t: { side: "personal" | "household"; level: Level; oneOff?: boolean }, w?: Weights | null) => {
   if (t.oneOff) return POINTS[t.level];
-  const f = focusOf(focus);
-  if (f === 2) return t.side === "household" ? HOUSEHOLD_POINTS[t.level] : POINTS[t.level];
-  return Math.max(5, Math.round((POINTS[t.level] * FOCUS[f][t.side]) / 5) * 5);
+  const m = t.side === "household" ? w?.householdX : w?.personalX;
+  if (m == null) return t.side === "household" ? HOUSEHOLD_POINTS[t.level] : POINTS[t.level];
+  return Math.max(5, Math.round((POINTS[t.level] * m) / 5) * 5);
 };
+
+/**
+ * Multipliers that make a mix of pops earn the split. The mix is each side's points before any multiplier.
+ * The day's total stays what it would be at the standard, so only the split moves.
+ * Kept between 0.2× and 5×, to the nearest 0.05. Null if either side has nothing to go on.
+ */
+export function weightsForSplit(split: number, mix: { personal: number; household: number }): { personalX: number; householdX: number } | null {
+  if (!(mix.personal > 0) || !(mix.household > 0)) return null;
+  const total = mix.personal * STANDARD.personal + mix.household * STANDARD.household;
+  const tidy = (x: number) => Math.round(Math.min(5, Math.max(0.2, x)) * 20) / 20;
+  return { personalX: tidy(((split / 100) * total) / mix.personal), householdX: tidy((((100 - split) / 100) * total) / mix.household) };
+}
+/** The personal share (%) a mix earns with these weights */
+export const shareOf = (mix: { personal: number; household: number }, w?: Weights | null) => {
+  const p = mix.personal * multiplierOf("personal", w), h = mix.household * multiplierOf("household", w);
+  return p + h > 0 ? Math.round((p / (p + h)) * 100) : 50;
+};
+/** How a side earns, for labels: "70% of your points" with a split, otherwise the standard multiplier */
+export const earnsText = (side: "personal" | "household", s: Weights & { split?: number | null }) =>
+  s.split ? `${side === "personal" ? s.split : 100 - s.split}% of your points` : `${STANDARD[side]}× points`;
+/** A task list's mix: each task's points times how often it comes round */
+export const mixOfTasks = (tasks: { side: "personal" | "household"; level: Level; frequency: Frequency }[]) => {
+  const mix = { personal: 0, household: 0 };
+  for (const t of tasks) mix[t.side] += POINTS[t.level] * TIMES_PER_WEEK[t.frequency];
+  return mix;
+};
+/** Rounded to the nearest 10%, between 10% and 90% */
+export const tidySplit = (n: number) => Math.min(90, Math.max(10, Math.round(n / 10) * 10));
 /** Price weight per level used by the suggested-price formula */
 export const LEVEL_WEIGHT: Record<Level, number> = { 0: 1, 1: 2, 2: 3, 3: 5 };
 /** Expected times per week, for the price formula */
@@ -57,12 +79,12 @@ export function treatPrice(day: number, tier: "little" | "treat" | "big", nudge:
 /** What a pop earns, saved on the completion at pop time */
 export function rewardFor(
   item: { side: "personal" | "household"; level: Level; oneOff: boolean },
-  settings: Pick<Settings, "focus">,
+  settings: Weights,
   taskPriceCents: number | null = null,
 ): { points: number; cents: number } {
-  // Pocket money is retired: every pop earns points, weighted by what matters most right now. (Old pops keep the cents they earned.)
+  // Pocket money is retired: every pop earns points, weighted by your split. (Old pops keep the cents they earned.)
   void taskPriceCents;
-  return { points: pointsFor(item, settings.focus), cents: 0 };
+  return { points: pointsFor(item, settings), cents: 0 };
 }
 
 /**

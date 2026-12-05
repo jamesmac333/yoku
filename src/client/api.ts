@@ -1,4 +1,4 @@
-import type { ScheduledOneOff, ColourKey, Frequency, Group, GroupStats, Level, Me, PopResult, MonthTotals, ProfileStats, Recommendation, Settings, Side, Task, TodayView, User, Weekday, Energy, WeekWrap, ShopView, Treat, TreatTicket } from "../shared/model.ts";
+import type { ScheduledOneOff, ColourKey, Frequency, Group, GroupStats, Level, Me, PopResult, SplitView, MonthTotals, ProfileStats, Recommendation, Settings, Side, Task, TodayView, User, Weekday, Energy, WeekWrap, ShopView, Treat, TreatTicket } from "../shared/model.ts";
 
 export type AddItem = { taskId: string } | { oneOff: { name: string; level: Level } };
 export interface NewTask { side: Side; groupId: string; name: string; level: Level; frequency: Frequency; preferredDay: Weekday | null; repeatable?: boolean }
@@ -11,8 +11,8 @@ export interface OnboardingPayload {
   themes: { name: string; colour: ColourKey; steps: StepInput[] }[];
   chores: (StepInput & { category: string; colour: ColourKey })[];
   money: Partial<Pick<Settings, "payFrequency" | "nextPayday" | "payCapCents" | "earnGoalCents" | "choresPerDay" | "goalBonusCents" | "pricesCents">>;
-  /** What matters most, when both kinds of habit are on */
-  focus?: Settings["focus"];
+  /** Share of points from personal habits (%), when both kinds of habit are on */
+  split?: number | null;
 }
 
 export class ApiError extends Error {
@@ -96,4 +96,7 @@ export const api = {
   deleteAccount: () => forget(call<{ ok: true }>("POST", "/account/delete", { confirm: "delete my account" })),
   startOver: () => forget(call<{ ok: true }>("POST", "/account/start-over", { confirm: "start over" })),
   completeOnboarding: (p: OnboardingPayload) => call<Settings>("POST", "/onboarding", p),
+  split: () => call<SplitView>("GET", "/split"),
+  setSplit: (split: number) => call<SplitView>("PUT", "/split", { split }),
+  answerSplitCheck: (accept: boolean) => call<Settings>("POST", "/split/check", { accept }),
 };

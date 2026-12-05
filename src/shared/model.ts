@@ -160,10 +160,18 @@ export interface Settings {
   /** How many household tasks you do on a typical day. Prices assume this many, not every task you keep as an option */
   choresPerDay: number;
   goalEnabled: boolean;
-  /** What matters most right now: 0 personal first … 2 even … 4 household first. Weights what pops earn */
-  focus: 0 | 1 | 2 | 3 | 4;
-  /** The focus the shop's usual day was last worked out at */
-  shopDayFocus?: number;
+  /** Share of points (%) you want from personal habits, 10–90 in tens; null for the standard (household 1.5×) */
+  split?: number | null;
+  /** What a pop is multiplied by on each side, worked out from your mix when the split is set, then fixed */
+  personalX?: number | null;
+  householdX?: number | null;
+  /** When the split's values were last worked out, and whether from a guess (your task list) rather than real pops */
+  splitSetOn?: string | null;
+  splitEstimate?: boolean;
+  /** Last day the monthly re-check looked */
+  splitCheckedOn?: string | null;
+  /** The weights the shop's usual day was last worked out at */
+  shopDayWeights?: string;
   goalPoints: number | null; // null until calibrated after 14 days
   goalBonusCents: number;
   /** Price of a chore at each level, in cents */
@@ -197,7 +205,6 @@ export const DEFAULT_SETTINGS: Settings = {
   autoPrices: true,
   choresPerDay: 3,
   goalEnabled: true,
-  focus: 2,
   goalPoints: null,
   goalBonusCents: 100,
   pricesCents: [150, 300, 450, 750],
@@ -223,6 +230,31 @@ export interface TodayView {
   goalReached: boolean;
   /** Offered once, after 14 days, when the goal is on but not set yet */
   goalProposal: number | null;
+  /** Time to check your points split: after the first week from a guess, then monthly if your habits moved it */
+  splitCheck?: SplitCheck | null;
+}
+
+/** A re-check of the points split: what you asked for, what you've been earning, and the values that would fix it */
+export interface SplitCheck {
+  reason: "first-week" | "monthly";
+  split: number;
+  /** Personal share (%) actually earned since the values were set */
+  actual: number;
+  personalX: number;
+  householdX: number;
+}
+
+/** The points split as Settings shows it */
+export interface SplitView {
+  /** The split you set, or the one you're earning now if none is set */
+  split: number;
+  set: boolean;
+  personalX: number;
+  householdX: number;
+  /** Where the values came from: your pops, or a guess from your tasks */
+  estimate: boolean;
+  /** Your usual mix (each side's points before multipliers), so the pie can preview values as it moves */
+  mix: { personal: number; household: number };
 }
 
 export interface PopResult {

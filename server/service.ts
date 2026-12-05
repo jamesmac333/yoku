@@ -3,10 +3,10 @@ import {
   DEFAULT_SETTINGS, type Completion, type DayPack, type Level, type PackItem, type PayPeriod,
   type PopResult, type Recommendation, type ScheduledOneOff, type Settings, type Task, type TodayView, type User,
 } from "../src/shared/model.ts";
-import { addDays, appDate, calibrateGoal, daysBetween, dueScore, isDue, pointsFor, recommendRank, rewardFor, treatPrice } from "../src/shared/rules.ts";
+import { addDays, appDate, calibrateGoal, daysBetween, dueScore, isDue, pointsFor, POINTS, recommendRank, rewardFor, shareOf, tidySplit, TIMES_PER_WEEK, treatPrice, weightsForSplit } from "../src/shared/rules.ts";
 import type { Store } from "./store.ts";
 import { BadInput } from "./validate.ts";
-import type { DayTotals, Energy, MonthTotals, ShopView, Treat, TreatIcon, TreatTicket, TreatTier } from "../src/shared/model.ts";
+import type { DayTotals, Energy, MonthTotals, ShopView, SplitCheck, SplitView, Treat, TreatIcon, TreatTicket, TreatTier } from "../src/shared/model.ts";
 import { TREAT_TIERS, TREATS_PER_TIER } from "../src/shared/model.ts";
 
 // Yoku's behaviour on the server: the day's pack, pops, undo, points and the treat shop.
@@ -120,7 +120,8 @@ export class Yoku {
       if (daysBetween(since, date) >= 14) goalProposal = calibrateGoal(await this.dailyPoints(addDays(date, -14), date));
     }
     const balance = await this.balance();
-    return { date, pack, pointsToday, balance, goalPoints, goalReached: goalPoints !== null && pointsToday >= goalPoints, goalProposal };
+    const splitCheck = s.personalOn && s.householdOn ? await this.splitCheck(s) : null;
+    return { date, pack, pointsToday, balance, goalPoints, goalReached: goalPoints !== null && pointsToday >= goalPoints, goalProposal, splitCheck };
   }
 
   private async packItemFor(input: AddInput): Promise<PackItem> {
@@ -455,7 +456,7 @@ export class Yoku {
 
   /**
    * Your usual day: points over the last 28 days (missed days count, so prices stay realistic),
-   * each pop counted at what it would earn at today's focus, so changing focus keeps prices fair straight away.
+   * each pop counted at what it would earn with today's split, so changing the split keeps prices fair straight away.
    * With less than a week of history it's a guess from your tasks: about four typical tasks a day.
    */
   private async usualDay(s: Settings, byDay: Map<string, DayTotals>): Promise<{ day: number; estimate: boolean }> {
@@ -465,11 +466,11 @@ export class Yoku {
     if (span >= 7) {
       void byDay;
       const from = addDays(today, -(span - 1));
-      const sum = (await this.completionsFrom(from)).filter((c) => c.date <= today).reduce((n, c) => n + pointsFor(c, s.focus), 0);
+      const sum = (await this.completionsFrom(from)).filter((c) => c.date <= today).reduce((n, c) => n + pointsFor(c, s), 0);
       if (sum > 0) return { day: Math.max(20, Math.round(sum / span)), estimate: false };
     }
     const tasks = (await this.store.list<Task>(P.tasks(this.uid))).filter((t) => !t.archived);
-    const avg = tasks.length ? tasks.reduce((n, t) => n + pointsFor(t, s.focus), 0) / tasks.length : 15;
+    const avg = tasks.length ? tasks.reduce((n, t) => n + pointsFor(t, s), 0) / tasks.length : 15;
     return { day: Math.max(40, Math.round((s.goalPoints ?? avg * 4))), estimate: true };
   }
 
@@ -478,19 +479,105 @@ export class Yoku {
     const today = this.today(s);
     const fresh = await this.usualDay(s, byDay);
     // First time, or still guessing, or real history has just replaced a guess: take the fresh value as it is
-    // A new focus resets prices straight away, rather than easing towards them week by week
-    const newFocus = (s.shopDayFocus ?? 2) !== (s.focus ?? 2);
+    // A new split resets prices straight away, rather than easing towards them week by week
+    const weights = `${s.personalX ?? ""}|${s.householdX ?? ""}`;
+    const newFocus = (s.shopDayWeights ?? "|") !== weights;
     if (!s.shopDay || !s.shopDaySetOn || fresh.estimate || s.shopDayGuess || newFocus) {
       if (fresh.day !== s.shopDay || s.shopDayGuess !== fresh.estimate || newFocus) {
-        await this.store.update<Settings>(P.settings(this.uid), (cur) => ({ ...DEFAULT_SETTINGS, ...cur, shopDay: fresh.day, shopDaySetOn: today, shopDayGuess: fresh.estimate, shopDayFocus: s.focus ?? 2 }));
+        await this.store.update<Settings>(P.settings(this.uid), (cur) => ({ ...DEFAULT_SETTINGS, ...cur, shopDay: fresh.day, shopDaySetOn: today, shopDayGuess: fresh.estimate, shopDayWeights: weights }));
       }
       return fresh;
     }
     if (daysBetween(s.shopDaySetOn, today) < 7) return { day: s.shopDay, estimate: false };
     const change = (fresh.day - s.shopDay) / s.shopDay;
     const day = Math.abs(change) > 0.15 ? Math.round(s.shopDay * (1 + Math.sign(change) * Math.min(0.2, Math.abs(change)))) : s.shopDay;
-    await this.store.update<Settings>(P.settings(this.uid), (cur) => ({ ...DEFAULT_SETTINGS, ...cur, shopDay: day, shopDaySetOn: today, shopDayGuess: false, shopDayFocus: s.focus ?? 2 }));
+    await this.store.update<Settings>(P.settings(this.uid), (cur) => ({ ...DEFAULT_SETTINGS, ...cur, shopDay: day, shopDaySetOn: today, shopDayGuess: false, shopDayWeights: weights }));
     return { day, estimate: false };
+  }
+
+  // ---------- the points split
+
+  /** Each side's points before any multiplier, from pops since a date (one-offs left out: they earn plain points) */
+  private async popMix(from: string): Promise<{ personal: number; household: number }> {
+    const mix = { personal: 0, household: 0 };
+    for (const c of await this.completionsFrom(from)) if (!c.oneOff) mix[c.side] += POINTS[c.level];
+    return mix;
+  }
+
+  /** The same, guessed from your task list: each task's points times how often it comes round */
+  private async taskMix(): Promise<{ personal: number; household: number }> {
+    const mix = { personal: 0, household: 0 };
+    for (const t of await this.store.list<Task>(P.tasks(this.uid))) if (!t.archived) mix[t.side] += POINTS[t.level] * TIMES_PER_WEEK[t.frequency];
+    return mix;
+  }
+
+  /** Your usual mix: the last 4 weeks of pops once there's a week of them on both sides, otherwise a guess from your tasks */
+  private async usualMix(s: Settings): Promise<{ mix: { personal: number; household: number }; estimate: boolean }> {
+    const today = this.today(s);
+    const joined = appDate(new Date((await this.user()).createdAt), s.timeZone, s.dayStartHour);
+    if (daysBetween(joined, today) >= 7) {
+      const mix = await this.popMix(addDays(today, -27));
+      if (mix.personal > 0 && mix.household > 0) return { mix, estimate: false };
+    }
+    return { mix: await this.taskMix(), estimate: true };
+  }
+
+  /** The split as Settings shows it: the one you set, or what you're earning now at the standard */
+  async splitView(): Promise<SplitView> {
+    const s = await this.settings();
+    const { mix, estimate } = await this.usualMix(s);
+    if (s.split) return { split: s.split, set: true, personalX: s.personalX ?? 1, householdX: s.householdX ?? 1.5, estimate: !!s.splitEstimate, mix };
+    return { split: tidySplit(shareOf(mix, null)), set: false, personalX: 1, householdX: 1.5, estimate, mix };
+  }
+
+  /** Set the split: work out each side's multiplier from your usual mix, then keep them until the split changes */
+  async setSplit(split: number): Promise<SplitView> {
+    const s = await this.settings();
+    if (!s.personalOn || !s.householdOn) throw new Conflict("A split needs personal and household habits switched on.");
+    const { mix, estimate } = await this.usualMix(s);
+    const w = weightsForSplit(split, mix);
+    if (!w) throw new Conflict("Add a task to both personal and household habits first.");
+    const today = this.today(s);
+    await this.saveSettings({ split, ...w, splitSetOn: today, splitEstimate: estimate, splitCheckedOn: today });
+    return this.splitView();
+  }
+
+  /**
+   * Is it time to check the split? After the first week when the values were a guess,
+   * then monthly, but only if what you've been earning has moved 10% or more from what you asked for.
+   */
+  private async splitCheck(s: Settings): Promise<SplitCheck | null> {
+    if (!s.split || !s.splitSetOn) return null;
+    const today = this.today(s);
+    const age = daysBetween(s.splitSetOn, today);
+    if (s.splitEstimate) {
+      if (age < 7) return null;
+      const since = await this.popMix(s.splitSetOn);
+      const w = weightsForSplit(s.split, since);
+      if (!w) return null; // nothing on one side yet: wait
+      return { reason: "first-week", split: s.split, actual: shareOf(since, s), ...w };
+    }
+    if (age < 28 || daysBetween(s.splitCheckedOn ?? s.splitSetOn, today) < 7) return null;
+    const recent = await this.popMix(addDays(today, -27));
+    const actual = shareOf(recent, s);
+    const w = weightsForSplit(s.split, recent);
+    if (!w || Math.abs(actual - s.split) < 10) {
+      await this.store.update<Settings>(P.settings(this.uid), (cur) => ({ ...DEFAULT_SETTINGS, ...cur, splitCheckedOn: today }));
+      return null;
+    }
+    return { reason: "monthly", split: s.split, actual, ...w };
+  }
+
+  /** Answer a re-check: take the new values, or keep yours and ask again in a month */
+  async answerSplitCheck(accept: boolean): Promise<Settings> {
+    const s = await this.settings();
+    if (!s.split) throw new Conflict("There's no split to check.");
+    const today = this.today(s);
+    if (accept) {
+      const check = await this.splitCheck(s);
+      if (check) return this.saveSettings({ personalX: check.personalX, householdX: check.householdX, splitSetOn: today, splitEstimate: false, splitCheckedOn: today });
+    }
+    return this.saveSettings({ splitSetOn: today, splitEstimate: false, splitCheckedOn: today });
   }
 
   /** Points spent so far: the wallet's running total, or the tickets added up for anyone who bought before it existed */
@@ -733,8 +820,8 @@ export interface OnboardingInput {
   themes: { name: string; colour: import("../src/shared/model.ts").ColourKey; steps: TaskInput[] }[];
   chores: (TaskInput & { category: string; colour: import("../src/shared/model.ts").ColourKey })[];
   money: Partial<Pick<Settings, "payFrequency" | "nextPayday" | "payCapCents" | "earnGoalCents" | "choresPerDay" | "goalBonusCents" | "pricesCents">>;
-  /** What matters most, when both kinds of habit are on */
-  focus: Settings["focus"];
+  /** Personal share of points (%), when both kinds of habit are on */
+  split: number | null;
 }
 export interface TaskInput {
   name: string;
@@ -782,13 +869,17 @@ export async function completeOnboarding(store: Store, uid: string, input: Onboa
     }
   }
   // Everything earns points for the treat shop; there's no pocket money to set up
-  return y.saveSettings({
+  const saved = await y.saveSettings({
     autoPrices: false,
     personalOn: input.personalOn,
     householdOn: input.householdOn,
-    focus: input.personalOn && input.householdOn ? input.focus : 2,
     choreRewards: "points",
     moneyRetired: true,
     onboarded: true,
   });
+  // Their split, worked out from their new task list for now; checked again after the first week
+  if (input.personalOn && input.householdOn && input.split) {
+    try { await y.setSplit(input.split); return y.settings(); } catch { /* no tasks on one side: keep the standard */ }
+  }
+  return saved;
 }

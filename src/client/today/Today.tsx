@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ColourKey, Group, Me, PackItem, Recommendation, Task, TodayView, PopResult } from "../../shared/model.ts";
+import type { ColourKey, Group, Me, PackItem, Recommendation, SplitCheck, Task, TodayView, PopResult } from "../../shared/model.ts";
 import { LEVELS } from "../../shared/model.ts";
-import { rewardFor } from "../../shared/rules.ts";
+import { pointsFor, rewardFor } from "../../shared/rules.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
 import { api, peek, remember, type AddItem } from "../api.ts";
 import { Sheet } from "../components/Sheet.tsx";
@@ -276,6 +276,11 @@ export function Today({ me, nav, onProfile, onShop, onSettingsChanged }: {
         <PointsCard pointsToday={today.pointsToday} goal={today.goalPoints}
           toSpend={typeof today.balance === "number" ? today.balance : null} onShop={onShop} />
       </div>
+      {today.splitCheck && (
+        <SplitCheckCard check={today.splitCheck} onAnswer={async (accept) => {
+          try { await api.answerSplitCheck(accept); onSettingsChanged(); load(); } catch (e) { setError((e as Error).message); }
+        }} />
+      )}
       <HomeScreenHint />
       </aside>
 
@@ -523,6 +528,30 @@ function PickedBar({ items, recs, settings, colourOf, onRemove, watch }: {
 }
 
 /** Today's points, in the shop's colours, with what you've got to spend and a door into the shop */
+/** Time to check the points split: after the first week, then monthly if what you earn has drifted */
+function SplitCheckCard({ check, onAnswer }: { check: SplitCheck; onAnswer: (accept: boolean) => void }) {
+  const [busy, setBusy] = useState(false);
+  const answer = async (accept: boolean) => { setBusy(true); await onAnswer(accept); setBusy(false); };
+  const p = pointsFor({ side: "personal", level: 1 }, check), h = pointsFor({ side: "household", level: 1 }, check);
+  return (
+    <section aria-label="Check your points split" className="added-pop flex flex-col gap-3 rounded-[22px] bg-[#EEEAFF] p-4">
+      <span className="flex flex-col gap-1">
+        <span className="text-[17px] font-extrabold">{check.reason === "first-week" ? "A week in: check your points split" : "Your points split has drifted"}</span>
+        <span className="text-sm font-semibold leading-snug text-[#5B4BA8]">
+          {check.reason === "first-week"
+            ? `Your task values were a guess from your list. Now we know what you do, they can be tuned so you keep ${check.split}% personal, ${100 - check.split}% household.`
+            : `You asked for ${check.split}% personal, but you've been earning ${check.actual}%. New values would put it back.`}
+        </span>
+        <span className="text-[13px] font-extrabold">New values: a Medium personal task {p} pts, a Medium household job {h} pts</span>
+      </span>
+      <span className="flex gap-2">
+        <button type="button" disabled={busy} onClick={() => answer(true)} className="h-11 flex-1 rounded-[14px] border-0 bg-ink text-[15px] font-extrabold text-white disabled:opacity-50">Update values</button>
+        <button type="button" disabled={busy} onClick={() => answer(false)} className="h-11 flex-1 rounded-[14px] border-0 bg-white text-[15px] font-extrabold text-ink disabled:opacity-50">Keep mine</button>
+      </span>
+    </section>
+  );
+}
+
 function PointsCard({ pointsToday, goal, toSpend, onShop }: { pointsToday: number; goal: number | null; toSpend: number | null; onShop: () => void }) {
   return (
     <div className="flex items-center gap-3 rounded-[20px] bg-[#FFDB94] py-3 pl-3.5 pr-3 shadow-[inset_0_0_0_2px_#F2B53C]">
