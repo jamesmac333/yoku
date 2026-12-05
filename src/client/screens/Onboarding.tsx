@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CATEGORY_COLOUR, CHORE_BANK, CHORE_CATEGORIES, colourFor, ideasFor, STARTER_HABITS, type BankTask } from "../../shared/bank.ts";
-import { FREQUENCIES, LEVELS, type ChoreRewards, type TreatIcon as Icon, type ColourKey, type Frequency, type Level, type PayFrequency, type Weekday } from "../../shared/model.ts";
-import { addDays, appDate, frequencyLabel, likelyEarnings, pricesForGoal, takesDay } from "../../shared/rules.ts";
+import { FREQUENCIES, LEVELS, type TreatIcon as Icon, type ColourKey, type Frequency, type Level, type Weekday } from "../../shared/model.ts";
+import { appDate, frequencyLabel, takesDay } from "../../shared/rules.ts";
 import { FrequencyPicker } from "../components/FrequencyPicker.tsx";
 import { Jar } from "../shop/Jar.tsx";
 import { WelcomeStory } from "../components/WelcomeStory.tsx";
@@ -15,10 +15,6 @@ export interface ThemeDraft { name: string; colour: ColourKey; steps: StepInput[
 
 export const FREQ_LABEL = Object.fromEntries(FREQUENCIES.map((f) => [f, frequencyLabel(f)])) as Record<Frequency, string>;
 export const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const dollars = (cents: number) => "$" + (cents / 100).toFixed(2).replace(/\.00$/, "");
-// The daily-goal bonus starts at $1; it and exact prices can be changed later in Settings
-const DEFAULT_BONUS = 100;
-const toCents = (v: string) => Math.round(parseFloat(v.replace(/[^0-9.]/g, "") || "0") * 100);
 
 /** The habit open in the pop-up: a new one (i is null) or one already saved */
 interface OpenHabit { side: "personal" | "household"; i: number | null; habit: ThemeDraft }
@@ -26,7 +22,7 @@ interface OpenHabit { side: "personal" | "household"; i: number | null; habit: T
 /** Setup so far, kept on this device so leaving the site part-way through loses nothing */
 interface Draft {
   purpose: "personal" | "household" | "both" | null; screen: Screen; personalHabits: ThemeDraft[]; householdHabits: ThemeDraft[];
-  open: OpenHabit | null; payFrequency: PayFrequency; nextPayday: string; rewards: ChoreRewards; goal: string; cap: string; capTouched: boolean; perDay: number;
+  open: OpenHabit | null;
 }
 const draftKey = (uid: string) => `yoku:setup:${uid}`;
 function readDraft(uid: string): Partial<Draft> {
@@ -59,21 +55,9 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
   const [popped, setPopped] = useState<string | null>(null);
   // Which way the last move went, for the slide between steps
   const [dir, setDir] = useState<"fwd" | "back">("fwd");
-  const [payFrequency, setPayFrequency] = useState<PayFrequency>(draft.payFrequency ?? "fortnightly");
-  const [nextPayday, setNextPayday] = useState(draft.nextPayday && draft.nextPayday > today ? draft.nextPayday : addDays(today, 14));
-  const [rewards, setRewards] = useState<ChoreRewards>(draft.rewards ?? "money");
-  const [goal, setGoal] = useState(draft.goal ?? "40");
-  const [cap, setCap] = useState(draft.cap ?? "60");
-  // The cap follows the goal (1.5×) until it's changed by hand
-  const [capTouched, setCapTouched] = useState(draft.capTouched ?? false);
-  const [perDay, setPerDay] = useState(draft.perDay ?? 3);
   useEffect(() => {
-    writeDraft(userId, { purpose, screen, personalHabits, householdHabits, open, payFrequency, nextPayday, rewards, goal, cap, capTouched, perDay });
-  }, [userId, purpose, screen, personalHabits, householdHabits, open, payFrequency, nextPayday, rewards, goal, cap, capTouched, perDay]);
-  // Prices are shown with a little reveal once pay is filled in; changing pay hides them again
-  const [revealed, setRevealed] = useState(false);
-  const capCents = toCents(cap);
-  const goalCents = toCents(goal);
+    writeDraft(userId, { purpose, screen, personalHabits, householdHabits, open });
+  }, [userId, purpose, screen, personalHabits, householdHabits, open]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -88,7 +72,6 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
     () => householdHabits.flatMap((h) => h.steps.map((s) => ({ ...s, category: h.name, colour: h.colour }))),
     [householdHabits],
   );
-  const prices = useMemo(() => pricesForGoal(chores, goalCents, payFrequency, perDay), [chores, payFrequency, goalCents, perDay]);
 
   const side = screen === "personal" || screen === "household" ? screen : null;
   const copy = side === "household" ? HOUSEHOLD_COPY : PERSONAL_COPY;
@@ -432,7 +415,7 @@ function HabitHome({ copy, habits, popped, strong, onOpen, onStart }: {
   const taken = (n: string) => habits.some((h) => h.name.toLowerCase() === n.toLowerCase());
   return (
     <>
-      <Eyebrow colour={strong}>{copy.side === "personal" ? "Personal habits · Earns points" : "Household habits · Your jobs at home"}</Eyebrow>
+      <Eyebrow colour={strong}>{copy.side === "personal" ? "Personal habits · Earns points" : "Household habits · Earns 1.5× points"}</Eyebrow>
       <Heading title={habits.length ? copy.listTitle : copy.pickTitle} sub={habits.length ? copy.listSub : copy.pickSub} />
       <div className="flex flex-col gap-3">
         {habits.map((h, i) => (

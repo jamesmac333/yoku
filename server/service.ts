@@ -534,28 +534,27 @@ export class Yoku {
   // ---------- treat shop
 
   /**
-   * Pocket money is retired for the shop: household habits earn points instead (1.5×).
-   * Runs once per person. Money already earned this pay period is closed into a last payday, so nothing owed is lost.
+   * Pocket money is retired for the shop. Runs once per person: every pop that earned money is given the points it
+   * would earn now (household habits 1.5×), as if it had always been points, and any unpaid payday is closed off.
+   * The cents stay on each pop as history.
    */
   async retireMoney(): Promise<Settings> {
     let s = await this.settings();
     if (s.moneyRetired) return s;
-    if (s.onboarded && paysMoney(s)) {
-      s = await this.closeDuePeriods();
-      const today = this.today(s);
-      const start = s.periodStart ?? (await this.user()).createdAt.slice(0, 10);
-      const earned = await this.earnedBetween(start, addDays(today, 1));
-      if (earned.cents > 0) {
-        // Dated tomorrow, so the period runs to the end of today and its breakdown includes today
-        const id = addDays(today, 1);
-        if (!(await this.store.get<PayPeriod>(P.period(this.uid, id)))) {
-          await this.store.set(P.period(this.uid, id), {
-            id, start, payday: id, earnedCents: earned.cents, payoutCents: payout(earned.cents, s.payCapCents), paidAt: null,
-          } satisfies PayPeriod);
-        }
+    let cents = 0, points = 0, pops = 0;
+    for (const c of await this.completionsFrom("2000-01-01")) {
+      if (c.cents > 0 && c.points === 0) {
+        const p = pointsFor(c);
+        await this.store.set(P.completion(this.uid, c.id), { ...c, points: p });
+        cents += c.cents; points += p; pops++;
       }
     }
-    s = { ...s, choreRewards: "points", moneyRetired: true, autoPrices: false };
+    if (pops) await this.store.set(P.stats(this.uid), { monthsBuilt: false }); // rebuild the running totals with the new points
+    const now = this.now().toISOString();
+    for (const p of await this.store.list<PayPeriod>(P.periods(this.uid))) {
+      if (!p.paidAt) await this.store.set(P.period(this.uid, p.id), { ...p, paidAt: now, converted: true });
+    }
+    s = { ...s, choreRewards: "points", moneyRetired: true, autoPrices: false, moneyConverted: pops ? { cents, points, pops } : null };
     await this.store.set(P.settings(this.uid), s);
     return s;
   }
@@ -613,13 +612,12 @@ export class Yoku {
     const spent = tickets.reduce((n, t) => n + t.cost, 0);
     const unused = tickets.filter((t) => !t.usedAt).sort((a, b) => b.boughtAt.localeCompare(a.boughtAt));
     const used = tickets.filter((t) => t.usedAt).sort((a, b) => b.usedAt!.localeCompare(a.usedAt!)).slice(0, 10);
-    const lastPayouts = (await this.store.list<PayPeriod>(P.periods(this.uid))).filter((p) => !p.paidAt).sort((a, b) => a.payday.localeCompare(b.payday));
     return {
       day, dayIsEstimate: estimate,
       balance: Math.max(0, total - spent),
       treats: treats.map((t) => ({ ...t, price: treatPrice(day, t.tier, t.nudge) })),
       tickets: [...unused, ...used],
-      lastPayouts,
+      converted: s.moneyConverted ?? null,
     };
   }
 

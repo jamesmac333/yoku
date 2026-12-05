@@ -106,7 +106,7 @@ export function Shell({ me, onSignedOut, onSettingsChanged }: { me: Me; onSigned
   let screen: ReactNode;
   if (payday) screen = <PaydayFlow me={me} payday={payday} onDone={() => { setPayday(null); onSettingsChanged(); }} />;
   else if (tab === "library") screen = <Library me={me} nav={nav} />;
-  else if (tab === "shop") screen = <Shop me={me} nav={nav} onOpenPayday={setPayday} />;
+  else if (tab === "shop") screen = <Shop me={me} nav={nav} />;
   else if (tab === "you" && settings) screen = <>{<Settings me={me} onBack={() => { setSettings(false); window.scrollTo(0, 0); }} onChanged={onSettingsChanged} onSignedOut={onSignedOut} />}{nav}</>;
   else if (tab === "you") screen = <Profile me={me} nav={nav} onSettings={() => { setSettings(true); window.scrollTo(0, 0); }} />;
   else screen = <Today me={me} nav={nav} onOpenPayday={setPayday} onProfile={() => go("you")} onSettingsChanged={onSettingsChanged} />;

@@ -134,6 +134,8 @@ export interface PayPeriod {
   earnedCents: number; // chores plus goal bonuses, before the cap
   payoutCents: number; // the lower of earned and the cap, worked out on payday
   paidAt: string | null; // when "I've paid myself" was ticked
+  /** Closed off when pocket money was turned into points, instead of being paid */
+  converted?: boolean;
 }
 
 export type ChoreRewards = "money" | "points";
@@ -170,8 +172,10 @@ export interface Settings {
   shopDaySetOn?: string | null;
   /** The stored usual day was a guess (no history yet), so real history replaces it straight away */
   shopDayGuess?: boolean;
-  /** Pocket money was switched off for the shop (any unpaid money got a last payday) */
+  /** Pocket money was switched off for the shop, and every pop that earned money was turned into points */
   moneyRetired?: boolean;
+  /** What that change-over converted, for a one-off note in the shop */
+  moneyConverted?: { cents: number; points: number; pops: number } | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -335,6 +339,6 @@ export interface ShopView {
   treats: (Treat & { price: number })[];
   /** Unused tickets first, then the last few enjoyed */
   tickets: TreatTicket[];
-  /** Pocket money still owed from before the shop */
-  lastPayouts: PayPeriod[];
+  /** Pocket money turned into points when the shop arrived, if there was any */
+  converted: { cents: number; points: number; pops: number } | null;
 }

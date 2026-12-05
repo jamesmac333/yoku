@@ -119,7 +119,7 @@ test("the shop: prices from your usual day, 4 per shelf, checkout, tickets", asy
   } finally { h.close(); }
 });
 
-test("retiring pocket money: money earned this period gets a last payday, then household habits earn points", async () => {
+test("retiring pocket money: every pop that earned money becomes points, and unpaid paydays are closed off", async () => {
   const h = harness("2026-12-01T20:00:00Z"); // Wed 2 Dec
   try {
     await h.call("POST", "/auth/google", { credential: "c" });
@@ -128,31 +128,32 @@ test("retiring pocket money: money earned this period gets a last payday, then h
       chores: [{ category: "Kitchen", colour: "cooking", ...step("Dishes", 1) }],
     });
     const uid = (await h.call("GET", "/me")).body.user.id;
-    // Put this person back in the old world: pocket money, a pay period running since 28 Nov, $6 earned and an old unpaid payday
+    // Put this person back in the old world: pocket money, some money pops, and a payday not yet ticked off
     const sPath = `users/${uid}/meta/settings`;
     const old = await h.store.get<Record<string, unknown>>(sPath);
-    await h.store.set(sPath, { ...old, choreRewards: "money", moneyRetired: false, periodStart: "2026-11-28", nextPayday: "2026-12-12", payCapCents: 500 });
-    const comp = (id: string, date: string, cents: number) => ({ id, date, poppedAt: `${date}T09:00:00.000Z`, taskId: null, name: "Dishes", side: "household", level: 1, oneOff: false, points: 0, cents, memberId: uid, prevLastDone: null });
-    await h.store.set(`users/${uid}/completions/aaaaaaaa1`, comp("aaaaaaaa1", "2026-11-29", 300));
-    await h.store.set(`users/${uid}/completions/aaaaaaaa2`, comp("aaaaaaaa2", "2026-12-01", 300));
+    await h.store.set(sPath, { ...old, choreRewards: "money", moneyRetired: false, moneyConverted: null, periodStart: "2026-11-28", nextPayday: "2026-12-12" });
+    const comp = (id: string, date: string, level: number, cents: number) => ({ id, date, poppedAt: `${date}T09:00:00.000Z`, taskId: null, name: "Dishes", side: "household", level, oneOff: false, points: 0, cents, memberId: uid, prevLastDone: null });
+    await h.store.set(`users/${uid}/completions/aaaaaaaa1`, comp("aaaaaaaa1", "2026-11-14", 0, 150)); // an Easy one, already paid
+    await h.store.set(`users/${uid}/completions/aaaaaaaa2`, comp("aaaaaaaa2", "2026-11-29", 1, 300));
+    await h.store.set(`users/${uid}/completions/aaaaaaaa3`, comp("aaaaaaaa3", "2026-12-01", 3, 1450));
+    await h.store.set(`users/${uid}/periods/2026-11-28`, { id: "2026-11-28", start: "2026-11-14", payday: "2026-11-28", earnedCents: 150, payoutCents: 150, paidAt: null });
 
     const me = (await h.call("GET", "/me")).body; // the change-over runs here, once
     assert.equal(me.settings.choreRewards, "points");
-    assert.equal(me.settings.moneyRetired, true);
     const shop = (await h.call("GET", "/shop")).body;
-    assert.equal(shop.lastPayouts.length, 1);
-    assert.deepEqual([shop.lastPayouts[0].earnedCents, shop.lastPayouts[0].payoutCents, shop.lastPayouts[0].payday], [600, 500, "2026-12-03"]);
-    const detail = (await h.call("GET", `/periods/${shop.lastPayouts[0].id}`)).body;
-    assert.deepEqual(detail.byGroup.map((g: { cents: number }) => g.cents), [600]);
-    // Paying it out clears it
-    assert.equal((await h.call("POST", `/periods/${shop.lastPayouts[0].id}/paid`)).status, 200);
-    assert.equal((await h.call("GET", "/shop")).body.lastPayouts.length, 0);
-    // Running again does nothing
+    // 15 + 30 + 75: what Easy, Medium and Extreme household habits earn now
+    assert.deepEqual(shop.converted, { cents: 1900, points: 120, pops: 3 });
+    assert.equal(shop.balance, 120);
+    assert.equal((await h.call("GET", "/stats/profile")).body.totalPoints, 120);
+    // The unpaid payday is closed off, so nothing asks to be paid
+    assert.equal((await h.call("GET", "/bank")).body.readyToPay.length, 0);
+    assert.equal((await h.call("GET", "/today")).body.paydayDue, false);
+    // Running again doesn't double anything
     await h.call("GET", "/me");
-    assert.equal((await h.call("GET", "/shop")).body.lastPayouts.length, 0);
+    assert.equal((await h.call("GET", "/shop")).body.balance, 120);
 
     // From now on, Dishes earns 30 points
     await h.popAll(["Dishes"]);
-    assert.equal((await h.call("GET", "/today")).body.pointsToday, 30);
+    assert.equal((await h.call("GET", "/shop")).body.balance, 150);
   } finally { h.close(); }
 });

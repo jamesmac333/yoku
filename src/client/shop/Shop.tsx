@@ -18,12 +18,15 @@ const pts = (n: number) => `${n.toLocaleString("en-NZ")} pts`;
 const firstName = (n: string) => n.trim().split(/\s+/)[0] || "Your";
 
 /** The treat shop: personal and household habits earn points; spend them on treats you've stocked yourself */
-export function Shop({ me, nav, onOpenPayday }: { me: Me; nav: ReactNode; onOpenPayday: (payday: string) => void }) {
+export function Shop({ me, nav }: { me: Me; nav: ReactNode }) {
   const [shop, setShop] = useState<ShopView | null>(null);
   const [error, setError] = useState("");
   const [basket, setBasketState] = useState<Basket>(loadBasket);
   const [sheet, setSheet] = useState<null | { kind: "stock"; tier: TreatTier } | { kind: "edit" | "hold"; treat: Priced } | { kind: "checkout" } | { kind: "treats" }>(null);
   const [note, setNote] = useState<string | null>(null);
+  // The note about pocket money turned into points shows until it's closed
+  const [convertSeen, setConvertSeen] = useState(() => { try { return localStorage.getItem("yoku.convertSeen") === "1"; } catch { return false; } });
+  const seeConvert = () => { setConvertSeen(true); try { localStorage.setItem("yoku.convertSeen", "1"); } catch { /* storage unavailable */ } };
   const noteTimer = useRef<number | null>(null);
   const say = (t: string) => { setNote(t); if (noteTimer.current) window.clearTimeout(noteTimer.current); noteTimer.current = window.setTimeout(() => setNote(null), 3200); };
 
@@ -67,13 +70,17 @@ export function Shop({ me, nav, onOpenPayday }: { me: Me; nav: ReactNode; onOpen
         </span>
       </div>
 
-      {shop.lastPayouts.map((p) => (
-        <section key={p.id} className="flex flex-col gap-2 rounded-[22px] border-2 border-ink bg-white p-4" aria-label="Last pocket money">
-          <span className="text-[15px] font-extrabold">Your last pocket money</span>
-          <span className="text-sm font-semibold text-quiet">Pocket money has made way for the shop. You've still got <b className="text-ink">{formatCents(p.payoutCents)}</b> to pay yourself from before. From now on, household habits earn 1.5× points.</span>
-          <PrimaryButton onClick={() => onOpenPayday(p.payday)}>Pay myself {formatCents(p.payoutCents)}</PrimaryButton>
+      {shop.converted && !convertSeen && (
+        <section className="added-pop flex flex-col gap-2 rounded-[22px] border-2 border-ink bg-white p-4" aria-label="Pocket money turned into points">
+          <span className="flex items-start justify-between gap-3">
+            <span className="text-[15px] font-extrabold">Your pocket money is now points</span>
+            <button type="button" aria-label="Got it" onClick={seeConvert} className="flex h-8 w-8 flex-none items-center justify-center rounded-full border-0 bg-card text-ink"><CloseIcon /></button>
+          </span>
+          <span className="text-sm font-semibold leading-relaxed text-quiet">
+            The {formatCents(shop.converted.cents)} you earned from {shop.converted.pops} household task{shop.converted.pops === 1 ? "" : "s"} became <b className="text-ink">{shop.converted.points.toLocaleString("en-NZ")} points</b>, as if household habits had always earned 1.5× points. They're ready to spend.
+          </span>
         </section>
-      ))}
+      )}
 
       {shop.treats.length === 0 && (
         <p className="m-0 rounded-[18px] bg-white/70 px-4 py-3 text-sm font-semibold leading-relaxed text-quiet">
@@ -389,17 +396,18 @@ function CheckoutSheet({ name, lines, total, balance, onQty, onClose, onPaid, on
   };
   return (
     <Sheet title="Checkout" onClose={onClose} tall bare>
-      <div className="relative flex flex-col items-center bg-[#E3A52E] px-5 pt-3 shadow-[inset_0_-6px_0_rgba(0,0,0,.10)]">
+      <div className="relative z-10 flex flex-col items-center bg-[#E3A52E] px-5 pb-3 pt-3 shadow-[0_6px_10px_-4px_rgba(30,27,46,.25)]">
         <span aria-hidden="true" className="mb-2 h-[5px] w-10 rounded-full bg-white/50" />
         <button type="button" aria-label="Close" onClick={onClose} className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full border-0 bg-white/85 text-ink"><CloseIcon /></button>
         <span className="flex w-[78%] items-center justify-between rounded-[12px] bg-[#2B2440] px-4 py-2.5 font-mono text-[#B9F6C9] shadow-[inset_0_0_0_3px_#3D3457]">
           <span className="text-xs font-bold tracking-[0.15em]">TOTAL</span><span className="text-2xl font-bold">{total} PTS</span>
         </span>
         <span aria-hidden="true" className="mt-3 grid w-[78%] grid-cols-6 gap-1.5">{Array.from({ length: 12 }, (_, i) => <span key={i} className="h-3 rounded-[4px] bg-white/75 shadow-[0_2px_0_rgba(0,0,0,.15)]" />)}</span>
-        <span aria-hidden="true" className="mt-4 h-3 w-[86%] rounded-t-[6px] bg-[#2B2440]" />
+        {/* the slot the receipt feeds out of: a dark slit with the till's lip below it */}
+        <span aria-hidden="true" className="mt-4 h-2.5 w-[88%] rounded-full bg-[#2B2440] shadow-[inset_0_2px_3px_rgba(0,0,0,.55)]" />
       </div>
       <div className="flex flex-1 flex-col bg-page">
-        <div className="receipt-in relative -mt-1 mx-auto w-[82%] bg-white px-5 pb-8 pt-5 font-mono text-[13px] text-ink shadow-[0_10px_24px_rgba(30,27,46,.12)] [mask-image:linear-gradient(#000,#000),radial-gradient(circle_at_7px_0,transparent_6.5px,#000_7px)] [mask-position:top,bottom] [mask-repeat:no-repeat,repeat-x] [mask-size:100%_calc(100%-7px),14px_7px]">
+        <div style={{ background: "linear-gradient(rgba(30,27,46,.16), transparent 18px), #fff" }} className="receipt-in relative -mt-[14px] mx-auto w-[82%] px-5 pb-8 pt-8 font-mono text-[13px] text-ink shadow-[0_10px_24px_rgba(30,27,46,.12)] [mask-image:linear-gradient(#000,#000),radial-gradient(circle_at_7px_0,transparent_6.5px,#000_7px)] [mask-position:top,bottom] [mask-repeat:no-repeat,repeat-x] [mask-size:100%_calc(100%-7px),14px_7px]">
           <span className="block text-center text-[15px] font-bold uppercase tracking-[0.12em]">{name}'s Treat Shop</span>
           <span className="block text-center text-[11px] text-quiet">{when} · till 1</span>
           <span aria-hidden="true" className="my-3 block border-t-2 border-dashed border-ink/25" />
