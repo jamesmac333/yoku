@@ -29,6 +29,8 @@ async function main() {
       googleClientId: config.googleClientId,
       devLogin: config.devLogin,
       verifyGoogle: googleVerifier(config.googleClientId),
+      // Local testing only: pretend it's another time (e.g. DEV_NOW=2026-12-06T09:00:00+13:00)
+      ...(config.devLogin && process.env.DEV_NOW ? { now: () => new Date(process.env.DEV_NOW!) } : {}),
     }),
   );
 

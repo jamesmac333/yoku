@@ -83,6 +83,31 @@ export interface DayPack {
   items: PackItem[];
   confirmed: boolean;
   goalBonusCents: number; // bonus earned that day, 0 if the goal wasn't reached
+  /** How you said you felt that day, if you picked */
+  energy?: Energy;
+}
+
+export type Energy = "low" | "steady" | "bright";
+
+/** Sunday's look back at the week (Monday to Sunday) */
+export interface WeekWrap {
+  start: string; // Monday
+  end: string; // Sunday
+  pops: number;
+  points: number;
+  cents: number;
+  days: { date: string; points: number; cents: number; pops: number; energy: Energy | null }[];
+  /** The day with the most points (or pops), null if nothing was popped */
+  bestDay: string | null;
+  topHabit: { name: string; colour: ColourKey; pops: number; topTask: string; topTaskPops: number } | null;
+  /** Tasks popped for the very first time this week */
+  firsts: { name: string; date: string }[];
+  moods: Record<Energy, number>;
+  /** Low days where something still got popped */
+  lowDaysWithPops: number;
+  activeDays: number;
+  /** Up to 12 of the week's pills, for the picture */
+  pills: { colour: ColourKey | "goal"; level: Level }[];
 }
 
 /** A pop. The reward is saved at pop time, so later edits never change history. */

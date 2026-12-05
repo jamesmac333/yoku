@@ -277,10 +277,17 @@ export function createApi(o: ApiOptions) {
   }));
   api.post("/today/items/:itemId/undo", wrap(async (req, res) => res.json(await yoku(req).undo(itemId(req)))));
   api.post("/today/confirm", wrap(async (req, res) => res.json(await yoku(req).confirm())));
+  api.put("/today/energy", wrap(async (req, res) => {
+    const e = (req.body as { energy?: unknown })?.energy;
+    if (e !== "low" && e !== "steady" && e !== "bright") throw new v.BadInput("Pick low, steady or bright.");
+    await yoku(req).setEnergy(e);
+    res.status(204).end();
+  }));
   api.get("/recommendations", wrap(async (req, res) => res.json(await yoku(req).recommendations())));
 
   // Money
   api.get("/bank", wrap(async (req, res) => res.json(await yoku(req).bank())));
+  api.get("/stats/week", wrap(async (req, res) => res.json(await yoku(req).weekWrap())));
   api.get("/stats/profile", wrap(async (req, res) => {
     res.json(await yoku(req).profile());
   }));

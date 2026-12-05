@@ -6,7 +6,7 @@ import {
 import { addDays, appDate, calibrateGoal, daysBetween, dueScore, goalReview, isDue, nextPaydayAfter, paysMoney, payout, pricesForGoal, recommendRank, rewardFor } from "../src/shared/rules.ts";
 import type { Store } from "./store.ts";
 import { BadInput } from "./validate.ts";
-import type { DayTotals, MonthTotals } from "../src/shared/model.ts";
+import type { DayTotals, Energy, MonthTotals } from "../src/shared/model.ts";
 
 // Yoku's behaviour on the server: the day's pack, pops, undo, pay periods and the bank.
 // Every function works inside one user's space, users/{uid}/…
@@ -523,6 +523,73 @@ export class Yoku {
       week,
       activeDaysLast30: [...byDay.keys()].filter((d) => d >= from30 && d <= today).length,
       top: [...counts.values()].sort((a, b) => b.pops - a.pops || a.name.localeCompare(b.name)).slice(0, 5),
+    };
+  }
+
+  /** Save how you feel today (picked on the morning screen or in Add) */
+  async setEnergy(energy: Energy): Promise<void> {
+    const date = this.today(await this.settings());
+    await this.store.update<DayPack>(P.day(this.uid, date), (cur) => ({ ...(cur || emptyPack(date)), energy }));
+  }
+
+  /** The week to look back on: this one on Sunday, last one on the other days */
+  async weekWrap(): Promise<import("../src/shared/model.ts").WeekWrap> {
+    const s = await this.settings();
+    const today = this.today(s);
+    const dow = new Date(today + "T12:00:00Z").getUTCDay(); // 0 = Sunday
+    const end = dow === 0 ? today : addDays(today, -dow);
+    const start = addDays(end, -6);
+    const comps = (await this.completionsFrom(start)).filter((c) => c.date <= end);
+    const tasks = new Map((await this.store.list<Task>(P.tasks(this.uid))).map((t) => [t.id, t]));
+    const groups = new Map((await this.store.list<import("../src/shared/model.ts").Group>(P.groups(this.uid))).map((g) => [g.id, g]));
+    const days = await Promise.all(Array.from({ length: 7 }, async (_, i) => {
+      const date = addDays(start, i);
+      const mine = comps.filter((c) => c.date === date);
+      const pack = await this.store.get<DayPack>(P.day(this.uid, date));
+      return {
+        date, pops: mine.length, points: mine.reduce((n, c) => n + c.points, 0),
+        cents: mine.reduce((n, c) => n + c.cents, 0) + (pack?.goalBonusCents ?? 0), energy: pack?.energy ?? null,
+      };
+    }));
+    const best = [...days].sort((a, b) => b.points - a.points || b.pops - a.pops)[0];
+    // Most popped habit, and its most popped task
+    const byHabit = new Map<string, { pops: number; tasks: Map<string, number> }>();
+    for (const c of comps) {
+      const g = c.taskId ? tasks.get(c.taskId)?.groupId : undefined;
+      if (!g || !groups.has(g)) continue;
+      const h = byHabit.get(g) ?? { pops: 0, tasks: new Map() };
+      h.pops++;
+      h.tasks.set(c.name, (h.tasks.get(c.name) ?? 0) + 1);
+      byHabit.set(g, h);
+    }
+    const topEntry = [...byHabit.entries()].sort((a, b) => b[1].pops - a[1].pops)[0];
+    let topHabit = null;
+    if (topEntry) {
+      const g = groups.get(topEntry[0])!;
+      const [topTask, topTaskPops] = [...topEntry[1].tasks.entries()].sort((a, b) => b[1] - a[1])[0];
+      topHabit = { name: g.name, colour: g.colour, pops: topEntry[1].pops, topTask, topTaskPops };
+    }
+    const seen = new Set<string>();
+    const firsts = comps
+      .filter((c) => c.taskId && c.prevLastDone === null)
+      .sort((a, b) => a.poppedAt.localeCompare(b.poppedAt))
+      .filter((c) => !seen.has(c.taskId!) && seen.add(c.taskId!))
+      .map((c) => ({ name: c.name, date: c.date }));
+    const moods = { low: 0, steady: 0, bright: 0 };
+    for (const d of days) if (d.energy) moods[d.energy]++;
+    return {
+      start, end,
+      pops: comps.length,
+      points: comps.reduce((n, c) => n + c.points, 0),
+      cents: days.reduce((n, d) => n + d.cents, 0),
+      days,
+      bestDay: best && (best.points || best.pops) ? best.date : null,
+      topHabit, firsts, moods,
+      lowDaysWithPops: days.filter((d) => d.energy === "low" && d.pops > 0).length,
+      activeDays: days.filter((d) => d.pops > 0).length,
+      pills: comps.slice(-12).map((c) => ({
+        colour: c.oneOff ? "social" : groups.get(tasks.get(c.taskId ?? "")?.groupId ?? "")?.colour ?? "goal", level: c.level,
+      })),
     };
   }
 
