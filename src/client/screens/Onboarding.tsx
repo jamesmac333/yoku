@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CATEGORY_COLOUR, CHORE_BANK, CHORE_CATEGORIES, colourFor, ideasFor, STARTER_HABITS, type BankTask } from "../../shared/bank.ts";
-import { FREQUENCIES, LEVELS, type TreatIcon as Icon, type ColourKey, type Frequency, type Level, type Weekday } from "../../shared/model.ts";
+import { COLOURS, FREQUENCIES, LEVELS, TREAT_ICONS, type TreatIcon as Icon, type ColourKey, type Frequency, type Level, type Weekday } from "../../shared/model.ts";
 import { appDate, frequencyLabel, takesDay } from "../../shared/rules.ts";
 import { FrequencyPicker } from "../components/FrequencyPicker.tsx";
-import { Jar } from "../shop/Jar.tsx";
+import { Gumball, Jar, TreatIcon } from "../shop/Jar.tsx";
+import { Sheet } from "../components/Sheet.tsx";
 import { WelcomeStory } from "../components/WelcomeStory.tsx";
 import { revealOnFocus, useLockedPage, useVisibleArea } from "../components/viewport.ts";
 import { api, type StepInput } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
-import { Sheet } from "../components/Sheet.tsx";
 import { Card, Chip, Dot, FIELD, Heading, PrimaryButton, TextButton, CloseIcon, PlusIcon, CheckIcon, MinusIcon, SheetHeader, BottomBar } from "../components/ui.tsx";
 
-type Screen = "purpose" | "personal" | "household" | "points" | "treats";
+type Screen = "purpose" | "personal" | "household" | "rewards";
 /** A treat picked in setup, stocked once the account is made */
 interface TreatDraft { name: string; icon: Icon; colour: ColourKey }
 type Tier = "little" | "treat" | "big";
@@ -26,7 +26,7 @@ interface OpenHabit { side: "personal" | "household"; i: number | null; habit: T
 /** Setup so far, kept on this device so leaving the site part-way through loses nothing */
 interface Draft {
   purpose: "personal" | "household" | "both" | null; screen: Screen; personalHabits: ThemeDraft[]; householdHabits: ThemeDraft[];
-  open: OpenHabit | null; treats: Partial<Record<Tier, TreatDraft>>;
+  open: OpenHabit | null; treats?: Partial<Record<Tier, TreatDraft>>;
 }
 const draftKey = (uid: string) => `yoku:setup:${uid}`;
 function readDraft(uid: string): Partial<Draft> {
@@ -41,8 +41,7 @@ const PAGE: Record<Screen, { bg: string; strong: string }> = {
   purpose: { bg: "#FFFFFF", strong: "#1E1B2E" },
   personal: { bg: "#EEEAFF", strong: "#7B68D9" },
   household: { bg: "#FFEADC", strong: "#E98A57" },
-  points: { bg: "#FFF3D6", strong: "#E0A126" },
-  treats: { bg: "#FFF3D6", strong: "#E0A126" },
+  rewards: { bg: "#FFF3D6", strong: "#E0A126" },
 };
 
 const validHabit = (h: ThemeDraft) => !!h.name.trim() && h.steps.length > 0;
@@ -51,7 +50,7 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
   const today = appDate(new Date(), timeZone, 3);
   const [draft] = useState(() => readDraft(userId));
   const [purpose, setPurpose] = useState<"personal" | "household" | "both" | null>(draft.purpose ?? null);
-  const [screen, setScreen] = useState<Screen>(draft.screen && draft.screen in PAGE ? draft.screen : draft.screen ? "points" : "purpose");
+  const [screen, setScreen] = useState<Screen>(draft.screen ?? "purpose");
   const [treats, setTreats] = useState<Partial<Record<Tier, TreatDraft>>>(draft.treats ?? {});
   const [picking, setPicking] = useState<Tier | null>(null);
   const [personalHabits, setPersonalHabits] = useState<ThemeDraft[]>(draft.personalHabits ?? []);
@@ -71,7 +70,7 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
   // Before a choice, count the steps as if both were picked
   const personal = purpose !== "household";
   const household = purpose !== "personal";
-  const flow: Screen[] = ["purpose", ...(personal ? (["personal"] as Screen[]) : []), ...(household ? (["household"] as Screen[]) : []), "points", "treats"];
+  const flow: Screen[] = ["purpose", ...(personal ? (["personal"] as Screen[]) : []), ...(household ? (["household"] as Screen[]) : []), "rewards"];
   const index = flow.indexOf(screen);
   const last = index === flow.length - 1;
 
@@ -159,7 +158,7 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
         chores: household ? chores : [],
         money: {},
       });
-      // Put their picks on the shelves; a treat that doesn't save can be stocked from the Shop
+      // Put their picks on the shelves; one that doesn't save can still be stocked from the Shop
       for (const tier of ["little", "treat", "big"] as Tier[]) {
         const t = treats[tier];
         if (t) await api.stockTreat({ ...t, tier, nudge: 0 }).catch(() => {});
@@ -173,7 +172,7 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
   }
 
   const nextLabel = (s: Screen | undefined) =>
-    s === "personal" ? "Next: personal habits" : s === "household" ? "Next: household habits" : s === "points" ? "Next: points" : s === "treats" ? "Next: stock your shop" : "Continue";
+    s === "personal" ? "Next: personal habits" : s === "household" ? "Next: household habits" : s === "rewards" ? "Next: your treat shop" : "Continue";
 
   // The main button for each step
   let button: { label: string; disabled: boolean; onClick: () => void } | null = null;
@@ -183,11 +182,9 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
     const n = habitsOf(side).length;
     button = last ? { label: saving ? "Saving…" : "Done", disabled: saving || !n, onClick: finish } : { label: nextLabel(flow[index + 1]), disabled: !n, onClick: () => goScreen(1) };
     note = n ? "" : `Add at least one ${side === "personal" ? "habit" : "area"} to carry on`;
-  } else if (screen === "points") button = { label: nextLabel("treats"), disabled: false, onClick: () => goScreen(1) };
-  else if (screen === "treats") {
-    const n = Object.keys(treats).length;
+  } else if (screen === "rewards") {
     button = { label: saving ? "Saving…" : "Fill my first pack", disabled: saving, onClick: finish };
-    note = n === 3 ? "" : "You can stock the rest later";
+    note = "You can stock the shop any time from the Shop tab.";
   }
 
   const page = PAGE[screen];
@@ -210,24 +207,17 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
             <HabitHome copy={copy} habits={habitsOf(side)} popped={popped} strong={page.strong}
               onOpen={(i) => openHabit(side, i)} onStart={(n) => openHabit(side, null, n)} />
           )}
-          {screen === "points" && (
-            <>
-              <Eyebrow colour={page.strong}>Rewards · Points</Eyebrow>
-              <PointsIntro household={household} personal={personal} />
-            </>
-          )}
-          {screen === "treats" && (
+          {screen === "rewards" && (
             <>
               <Eyebrow colour={page.strong}>Rewards · Your treat shop</Eyebrow>
-              <StockShop treats={treats} onPick={setPicking}
-                onIdea={(tier, t) => setTreats((x) => ({ ...x, [tier]: t }))} />
+              <ShopIntro household={household} treats={treats} onAdd={setPicking} />
             </>
           )}
         </div>
 
         {picking && (
-          <TreatPicker tier={picking} current={treats[picking]} onClose={() => setPicking(null)}
-            onPick={(t) => { setTreats((x) => { const y = { ...x }; if (t) y[picking] = t; else delete y[picking]; return y; }); setPicking(null); }} />
+          <TreatSheet tier={picking} current={treats[picking]} onClose={() => setPicking(null)}
+            onSave={(t) => { setTreats((x) => { const y = { ...x }; if (t) y[picking] = t; else delete y[picking]; return y; }); setPicking(null); }} />
         )}
 
         {button && !open && !picking && (
@@ -616,13 +606,13 @@ function HabitSheet({ copy, open, closing, others, onChange, onSave, onCancel, o
 
 // ---------- 4. The treat shop: what points are for
 const TIERS: { key: Tier; title: string; about: string; ideas: TreatDraft[] }[] = [
-  { key: "little", title: "Little", about: "about 2 days", ideas: [
-    { name: "Fancy coffee", icon: "coffee", colour: "pets" }, { name: "Bubble bath", icon: "bath", colour: "cleaning" },
-    { name: "Sleep in", icon: "moon", colour: "learning" }, { name: "Sweet treat", icon: "sweet", colour: "creative" }] },
-  { key: "treat", title: "Medium", about: "about a week", ideas: [
+  { key: "little", title: "Little treat", about: "about 2 days", ideas: [
+    { name: "Fancy coffee", icon: "coffee", colour: "creative" }, { name: "Bubble bath", icon: "bath", colour: "cleaning" },
+    { name: "Sleep in", icon: "moon", colour: "learning" }, { name: "Sweet treat", icon: "sweet", colour: "hobby" }] },
+  { key: "treat", title: "Medium treat", about: "about a week", ideas: [
     { name: "Takeaway night", icon: "takeaway", colour: "cooking" }, { name: "Cinema trip", icon: "film", colour: "social" },
     { name: "New book", icon: "book", colour: "garden" }, { name: "Gaming night", icon: "game", colour: "fitness" }] },
-  { key: "big", title: "Big", about: "about 3 weeks", ideas: [
+  { key: "big", title: "Big treat", about: "about 3 weeks", ideas: [
     { name: "Weekend away", icon: "bag", colour: "fitness" }, { name: "New outfit", icon: "shirt", colour: "creative" },
     { name: "Concert tickets", icon: "music", colour: "learning" }, { name: "Day trip", icon: "tree", colour: "garden" }] },
 ];
@@ -632,60 +622,51 @@ function SmallJar({ scale, ...j }: { scale: number; icon: Icon; colour: ColourKe
   return <span className="relative block flex-none" style={{ width: 84 * scale, height: 94 * scale }}><span className="absolute left-0 top-0 block origin-top-left" style={{ transform: `scale(${scale})` }}><Jar {...j} /></span></span>;
 }
 
-/** How points work, in three lines */
-function PointsIntro({ household, personal }: { household: boolean; personal: boolean }) {
-  const rows: [ReactNode, string, string][] = [
-    ...(personal ? [[<Pill key="p" level={1} colour="learning" width={40} />, "Personal habits", "10–50 pts"] as [ReactNode, string, string]] : []),
-    ...(household ? [[<Pill key="h" level={1} colour="cooking" width={40} />, "Household habits", "1.5× points"] as [ReactNode, string, string]] : []),
-    [<span key="s" className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-[#E0A126] text-white"><CheckIcon size={13} /></span>, "Spend on treats", "in your shop"],
+function ShopIntro({ household, treats, onAdd }: { household: boolean; treats: Partial<Record<Tier, TreatDraft>>; onAdd: (t: Tier) => void }) {
+  const jars: [Icon, ColourKey, string, string][] = [["coffee", "pets", "Fancy coffee", "about 2 days"], ["takeaway", "cooking", "Takeaway night", "about a week"], ["bag", "fitness", "Weekend away", "about 3 weeks"]];
+  const steps: [string, string | null][] = [
+    ["Every habit you pop earns points.", household ? "Household habits earn 1.5× points." : null],
+    ["Spend your points in your own treat shop, stocked with treats you choose.", null],
   ];
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="m-0 text-[30px] font-extrabold leading-[1.1] tracking-[-0.02em]">Pop pills, earn points</h1>
-      <div className="flex flex-col gap-2.5">
-        {rows.map(([icon, what, worth]) => (
-          <span key={what} className="flex items-center gap-3.5 rounded-[20px] bg-white/80 px-4 py-3.5">
-            <span className="flex w-10 flex-none justify-center">{icon}</span>
-            <span className="flex-1 text-[16px] font-extrabold">{what}</span>
-            <span className="rounded-full bg-[#FFDB94] px-2.5 py-1 text-[13px] font-extrabold text-[#7A5207]">{worth}</span>
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** The shopfront from before, with a shelf underneath to fill: one little, one medium and one big treat */
-function StockShop({ treats, onPick, onIdea }: { treats: Partial<Record<Tier, TreatDraft>>; onPick: (t: Tier) => void; onIdea: (tier: Tier, t: TreatDraft) => void }) {
-  return (
-    <div className="flex flex-col gap-5">
-      <h1 className="m-0 text-[30px] font-extrabold leading-[1.1] tracking-[-0.02em]">Stock your shop</h1>
-      <div className="relative overflow-hidden rounded-[24px] bg-white/80 px-4 pb-5 pt-0">
+      <h1 className="m-0 text-[30px] font-extrabold leading-[1.1] tracking-[-0.02em]">Pop pills, earn points, treat yourself</h1>
+      <div className="relative overflow-hidden rounded-[24px] bg-white/80 px-4 pb-4 pt-0">
         <div className="-mx-4 flex h-6" aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <span key={i} className={`flex-1 rounded-b-full ${i % 2 ? "bg-white" : "bg-[#F2B53C]"}`} />)}</div>
-        <p className="m-0 mt-3 text-center text-[13px] font-extrabold text-quiet">Tap an idea, or a +</p>
-        <div className="mt-3 flex items-start justify-around">
-          {TIERS.map((t) => { const idea = t.ideas[0]; const on = treats[t.key]?.name === idea.name; return (
-            <button key={t.key} type="button" onClick={() => onIdea(t.key, idea)} className={`flex w-[30%] flex-col items-center gap-1.5 border-0 bg-transparent p-0 text-center transition-opacity ${on ? "opacity-35" : ""}`}>
-              <SmallJar scale={0.8} icon={idea.icon} colour={idea.colour} />
-              <span className="text-[13px] font-extrabold leading-tight">{idea.name}</span>
-            </button>
-          ); })}
+        <div className="mt-4 flex items-start justify-around">
+          {jars.map(([icon, colour, name, about]) => (
+            <span key={name} className="flex w-[30%] flex-col items-center gap-1.5 text-center">
+              <Jar icon={icon} colour={colour} />
+              <span className="text-[13px] font-extrabold leading-tight">{name}</span>
+              <span className="text-[11px] font-bold text-quiet">{about}</span>
+            </span>
+          ))}
         </div>
-        {/* The shelf: one slot per size, + until filled */}
-        <div className="mt-5 flex justify-around">
+      </div>
+      <ol className="m-0 flex list-none flex-col gap-2.5 p-0">
+        {steps.map(([l, sub], i) => (
+          <li key={l} className="flex items-start gap-3 text-[15px] font-semibold leading-snug">
+            <span aria-hidden="true" className="mt-0.5 flex h-6 w-6 flex-none items-center justify-center rounded-full bg-[#E0A126] text-[13px] font-extrabold text-white">{i + 1}</span>
+            <span className="flex flex-col gap-0.5">{l}{sub && <span className="text-[13px] font-bold text-quiet">{sub}</span>}</span>
+          </li>
+        ))}
+      </ol>
+      {/* Your shelf: a little, a medium and a big treat to start with */}
+      <div className="flex flex-col">
+        <div className="flex items-end justify-around px-1">
           {TIERS.map((t) => { const p = treats[t.key]; return (
-            <button key={t.key} type="button" onClick={() => onPick(t.key)} aria-label={p ? `${t.title} treat: ${p.name}` : `Add a ${t.title.toLowerCase()} treat`}
+            <button key={t.key} type="button" onClick={() => onAdd(t.key)} aria-label={p ? `${t.title}: ${p.name}` : `Add a ${t.title.toLowerCase()}`}
               className="flex w-[30%] justify-center border-0 bg-transparent p-0">
-              {p ? <SmallJar scale={0.8} icon={p.icon} colour={p.colour} /> : (
-                <span className="flex h-[75px] w-[67px] items-center justify-center rounded-t-[14px] rounded-b-[18px] border-[2.5px] border-dashed border-[#E0A126] bg-white/40">
+              {p ? <SmallJar scale={0.85} icon={p.icon} colour={p.colour} /> : (
+                <span className="flex h-[80px] w-[71px] items-center justify-center rounded-t-[14px] rounded-b-[18px] border-[2.5px] border-dashed border-[#E0A126] bg-white/50">
                   <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#E0A126] text-white"><PlusIcon size={13} /></span>
                 </span>
               )}
             </button>
           ); })}
         </div>
-        <span aria-hidden="true" className="relative z-10 -mx-1 block h-3.5 rounded-[4px] bg-[#D9B48A] shadow-[0_6px_0_#B98F62,0_10px_14px_rgba(30,27,46,.14)]" />
-        <div className="mt-4 flex justify-around">
+        <span aria-hidden="true" className="relative z-10 block h-3.5 rounded-[4px] bg-[#D9B48A] shadow-[0_6px_0_#B98F62,0_10px_14px_rgba(30,27,46,.14)]" />
+        <div className="mt-3.5 flex justify-around px-1">
           {TIERS.map((t) => (
             <span key={t.key} className="flex w-[30%] flex-col items-center text-center">
               <span className="text-[13px] font-extrabold leading-tight">{treats[t.key]?.name ?? t.title}</span>
@@ -698,27 +679,48 @@ function StockShop({ treats, onPick, onIdea }: { treats: Partial<Record<Tier, Tr
   );
 }
 
-/** Pick a treat for one size: four ideas, or your own */
-function TreatPicker({ tier, current, onClose, onPick }: { tier: Tier; current?: TreatDraft; onClose: () => void; onPick: (t: TreatDraft | null) => void }) {
+/** The shop's stock-a-treat pop-up, cut down: the size comes from the shelf spot and the price is set later */
+function TreatSheet({ tier, current, onClose, onSave }: { tier: Tier; current?: TreatDraft; onClose: () => void; onSave: (t: TreatDraft | null) => void }) {
   const t = TIERS.find((x) => x.key === tier)!;
-  const [own, setOwn] = useState(current && !t.ideas.some((i) => i.name === current.name) ? current.name : "");
+  const [name, setName] = useState(current?.name ?? "");
+  const [icon, setIcon] = useState<Icon>(current?.icon ?? "gift");
+  const [colour, setColour] = useState<ColourKey>(current?.colour ?? t.ideas[0].colour);
   return (
-    <Sheet title={`${t.title} treat`} onClose={onClose}>
-      <SheetHeader title={`A ${t.title.toLowerCase()} treat`} sub={`Costs ${t.about} of habits`} onClose={onClose} />
-      <div className="mt-4 grid grid-cols-2 gap-2.5">
+    <Sheet title={t.title} onClose={onClose} tall>
+      <SheetHeader title={`Add a ${t.title.toLowerCase()}`} sub={`Costs ${t.about} of habits`} onClose={onClose} />
+      <div className="flex items-center gap-4">
+        <Jar icon={icon} colour={colour} />
+        <label className="flex flex-1 flex-col gap-1.5">
+          <span className="text-sm font-extrabold">What's the treat?</span>
+          <input className={FIELD} value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder={`e.g. ${t.ideas[1].name}`} />
+        </label>
+      </div>
+      <div className="flex flex-wrap gap-2">
         {t.ideas.map((i) => (
-          <button key={i.name} type="button" onClick={() => onPick(i)}
-            className={`flex flex-col items-center gap-1 rounded-[20px] border-2 bg-white px-2 pb-3 pt-2 ${current?.name === i.name ? "border-[#E0A126]" : "border-line"}`}>
-            <SmallJar scale={0.7} icon={i.icon} colour={i.colour} />
-            <span className="text-[14px] font-extrabold">{i.name}</span>
+          <button key={i.name} type="button" onClick={() => { setName(i.name); setIcon(i.icon); setColour(i.colour); }}
+            className={`flex items-center gap-1.5 rounded-full border-0 px-3 py-2 text-[13px] font-extrabold ${name === i.name ? "bg-ink text-white" : "bg-card text-ink"}`}>
+            <TreatIcon name={i.icon} size={16} colour={name === i.name ? "#fff" : "#1E1B2E"} />{i.name}
           </button>
         ))}
       </div>
-      <form className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (own.trim()) onPick({ ...t.ideas[0], name: own.trim().slice(0, 30), icon: "gift" }); }}>
-        <input className={`${FIELD} flex-1`} placeholder="Something else" value={own} onChange={(e) => setOwn(e.target.value)} maxLength={30} />
-        <button type="submit" disabled={!own.trim()} className="rounded-[14px] border-0 bg-ink px-4 text-[15px] font-extrabold text-white disabled:opacity-40">Add</button>
-      </form>
-      {current && <button type="button" onClick={() => onPick(null)} className="mt-3 w-full border-0 bg-transparent py-2 text-[14px] font-extrabold text-quiet">Clear this shelf spot</button>}
+      <span className="text-lg font-extrabold">Label</span>
+      <div className="grid grid-cols-5 gap-2" role="radiogroup" aria-label="Label">
+        {TREAT_ICONS.map((k) => (
+          <button key={k} type="button" role="radio" aria-checked={k === icon} aria-label={k} onClick={() => setIcon(k)}
+            className={`flex aspect-square items-center justify-center rounded-2xl border-0 ${k === icon ? "bg-ink" : "bg-card"}`}>
+            <TreatIcon name={k} size={26} colour={k === icon ? "#fff" : "#1E1B2E"} />
+          </button>
+        ))}
+      </div>
+      <span className="text-lg font-extrabold">Colour</span>
+      <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label="Colour">
+        {COLOURS.map((c) => (
+          <button key={c} type="button" role="radio" aria-checked={c === colour} aria-label={c} onClick={() => setColour(c)}
+            className={`rounded-full border-0 bg-transparent p-0.5 ${c === colour ? "ring-[3px] ring-ink" : ""}`}><Gumball colour={c} size={36} /></button>
+        ))}
+      </div>
+      {current && <TextButton quiet onClick={() => onSave(null)}>Take it off the shelf</TextButton>}
+      <BottomBar><PrimaryButton disabled={!name.trim()} onClick={() => onSave({ name: name.trim().slice(0, 40), icon, colour })}>{current ? "Save" : "Put it on the shelf"}</PrimaryButton></BottomBar>
     </Sheet>
   );
 }
