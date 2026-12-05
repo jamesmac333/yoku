@@ -54,12 +54,14 @@ export function Shop({ me, nav }: { me: Me; nav: ReactNode }) {
   return (
     <main className="mx-auto flex min-h-full max-w-[560px] flex-col gap-4 px-5 pb-[var(--nav-h,0px)] lg:max-w-[760px] lg:px-10 lg:pb-0">
       <Awning />
-      <div className="-mt-1 flex flex-col items-start" aria-hidden="true">
-        <span className="ml-8 flex w-[56%] justify-between"><span className="h-3 w-0.5 bg-ink/40" /><span className="h-3 w-0.5 bg-ink/40" /></span>
+      {/* the shop sign, hanging from the awning on two strings */}
+      <div className="relative -mt-4 self-start pt-6">
+        <span aria-hidden="true" className="absolute left-[18%] top-0 h-6 w-0.5 rounded-full bg-ink/45" />
+        <span aria-hidden="true" className="absolute right-[18%] top-0 h-6 w-0.5 rounded-full bg-ink/45" />
+        <h1 className="m-0 rounded-[14px] border-[3px] border-ink bg-white px-4 py-1.5 text-xl font-extrabold tracking-[-0.01em] shadow-[3px_3px_0_#1E1B2E]">
+          {firstName(me.user.name)}'s Treat Shop
+        </h1>
       </div>
-      <h1 className="-mt-4 m-0 self-start rounded-[14px] border-[3px] border-ink bg-white px-4 py-1.5 text-xl font-extrabold tracking-[-0.01em] shadow-[3px_3px_0_#1E1B2E]">
-        {firstName(me.user.name)}'s Treat Shop
-      </h1>
       <div className="flex items-center justify-between gap-2">
         <button type="button" onClick={() => setSheet({ kind: "treats" })} aria-label={`My treats, ${unused.length} to enjoy`}
           className="flex items-center gap-1.5 rounded-full border-0 bg-white py-1 pl-1.5 pr-3 text-sm font-extrabold text-ink shadow-[0_1px_3px_rgba(30,27,46,0.1)]">
@@ -147,12 +149,16 @@ function Awning() {
   const n = 9;
   return (
     <div className="relative -mx-5 lg:-mx-10" aria-hidden="true">
-      <div className="h-3 bg-[#C98A1C]" />
-      <div className="flex h-11">{Array.from({ length: n }, (_, i) => <span key={i} className={`flex-1 ${i % 2 ? "bg-white" : "bg-[#F2B53C]"}`} style={{ boxShadow: "inset 0 -10px 12px -10px rgba(0,0,0,.12)" }} />)}</div>
-      <div className="flex">{Array.from({ length: n }, (_, i) => <span key={i} className={`h-[22px] flex-1 rounded-b-full ${i % 2 ? "bg-white" : "bg-[#F2B53C]"}`} />)}</div>
-      <span className="absolute right-6 top-[78px] flex flex-col items-center">
-        <span className="h-4 w-[38px] border-x-2 border-t-2 border-ink/50 [clip-path:polygon(0_100%,50%_0,100%_100%)]" />
-        <span className="-mt-px -rotate-3 rounded-lg border-2 border-ink bg-[#CFE5C3] px-2 py-0.5 text-[11px] font-extrabold tracking-[0.08em]">OPEN</span>
+      <div className="relative z-10 h-3 bg-[#C98A1C]" />
+      {/* each stripe is one piece with a rounded bottom, so there's no seam across the canopy */}
+      <div className="flex">{Array.from({ length: n }, (_, i) => <span key={i} className={`h-[66px] flex-1 rounded-b-full ${i % 2 ? "bg-white" : "bg-[#F2B53C]"}`} />)}</div>
+      {/* OPEN sign hanging on a string from a hook under the awning */}
+      <span className="absolute right-7 top-[70px] flex flex-col items-center">
+        <svg width="48" height="22" viewBox="0 0 48 22" fill="none" className="-mb-px">
+          <path d="M24 4 7 21M24 4l17 17" stroke="#1E1B2E" strokeOpacity=".55" strokeWidth="1.6" strokeLinecap="round" />
+          <circle cx="24" cy="4" r="3" fill="#C98A1C" stroke="#1E1B2E" strokeOpacity=".55" strokeWidth="1.4" />
+        </svg>
+        <span className="-rotate-3 rounded-lg border-2 border-ink bg-[#CFE5C3] px-2 py-0.5 text-[11px] font-extrabold tracking-[0.08em]">OPEN</span>
       </span>
     </div>
   );
