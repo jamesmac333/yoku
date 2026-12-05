@@ -33,7 +33,14 @@ export function weightsForSplit(split: number, mix: { personal: number; househol
   if (!(mix.personal > 0) || !(mix.household > 0)) return null;
   const total = mix.personal * STANDARD.personal + mix.household * STANDARD.household;
   const tidy = (x: number) => Math.round(Math.min(5, Math.max(0.2, x)) * 20) / 20;
-  return { personalX: tidy(((split / 100) * total) / mix.personal), householdX: tidy((((100 - split) / 100) * total) / mix.household) };
+  let personalX = ((split / 100) * total) / mix.personal, householdX = (((100 - split) / 100) * total) / mix.household;
+  // The side you put first never earns less per task than the other. If you already do so much of it that
+  // the split would make it cheaper, both sides earn the same and you simply get more than your split from it.
+  const first = split > 50 ? "personal" : split < 50 ? "household" : null;
+  if ((first === "personal" && personalX < householdX) || (first === "household" && householdX < personalX)) {
+    personalX = householdX = total / (mix.personal + mix.household);
+  }
+  return { personalX: tidy(personalX), householdX: tidy(householdX) };
 }
 /** The personal share (%) a mix earns with these weights */
 export const shareOf = (mix: { personal: number; household: number }, w?: Weights | null) => {

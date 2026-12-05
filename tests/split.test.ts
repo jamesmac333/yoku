@@ -47,6 +47,21 @@ test("weights make a mix earn the split, keep the day's total, and stay within 0
   assert.equal(weightsForSplit(50, { personal: 0, household: 60 }), null);
 });
 
+test("the side you put first never earns less per task than the other", () => {
+  // 70% household, but you do far more household than personal: a pure split would make household jobs cheaper
+  const w = weightsForSplit(30, { personal: 20, household: 200 })!;
+  assert.ok(w.householdX >= w.personalX, JSON.stringify(w));
+  assert.equal(w.householdX, w.personalX); // held level; you earn more than 70% from household
+  assert.ok(shareOf({ personal: 20, household: 200 }, w) < 30);
+  // Same the other way round
+  const p = weightsForSplit(80, { personal: 300, household: 20 })!;
+  assert.ok(p.personalX >= p.householdX);
+  // Where the split already favours your priority, it applies as normal
+  const n = weightsForSplit(30, { personal: 60, household: 60 })!;
+  assert.ok(n.householdX > n.personalX);
+  assert.equal(shareOf({ personal: 60, household: 60 }, n), 30);
+});
+
 /** Signed in and set up with Read (personal, Medium) and Dishes (household, Medium) */
 async function setUp(h: ReturnType<typeof harness>, who: string, split?: number) {
   await h.call("POST", "/auth/google", { credential: who });

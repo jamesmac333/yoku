@@ -549,19 +549,23 @@ export class Yoku {
   private async splitCheck(s: Settings): Promise<SplitCheck | null> {
     if (!s.split || !s.splitSetOn) return null;
     const today = this.today(s);
+    const changes = (w: { personalX: number; householdX: number }) =>
+      Math.abs(w.personalX - (s.personalX ?? 1)) >= 0.1 || Math.abs(w.householdX - (s.householdX ?? 1.5)) >= 0.1;
     const age = daysBetween(s.splitSetOn, today);
     if (s.splitEstimate) {
       if (age < 7) return null;
       const since = await this.popMix(s.splitSetOn);
       const w = weightsForSplit(s.split, since);
       if (!w) return null; // nothing on one side yet: wait
+      if (!changes(w)) { await this.store.update<Settings>(P.settings(this.uid), (cur) => ({ ...DEFAULT_SETTINGS, ...cur, splitEstimate: false, splitSetOn: today, splitCheckedOn: today })); return null; }
       return { reason: "first-week", split: s.split, actual: shareOf(since, s), ...w };
     }
     if (age < 28 || daysBetween(s.splitCheckedOn ?? s.splitSetOn, today) < 7) return null;
     const recent = await this.popMix(addDays(today, -27));
     const actual = shareOf(recent, s);
     const w = weightsForSplit(s.split, recent);
-    if (!w || Math.abs(actual - s.split) < 10) {
+    // Ask only if you're 10% or more off and new values would actually change something (the floor can hold them)
+    if (!w || Math.abs(actual - s.split) < 10 || !changes(w)) {
       await this.store.update<Settings>(P.settings(this.uid), (cur) => ({ ...DEFAULT_SETTINGS, ...cur, splitCheckedOn: today }));
       return null;
     }
