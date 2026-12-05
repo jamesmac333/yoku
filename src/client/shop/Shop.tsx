@@ -149,9 +149,18 @@ function Awning() {
   const n = 9;
   return (
     <div className="relative -mx-5 lg:-mx-10" aria-hidden="true">
-      <div className="relative z-10 h-3 bg-[#C98A1C]" />
-      {/* each stripe is one piece with a rounded bottom, so there's no seam across the canopy */}
-      <div className="flex">{Array.from({ length: n }, (_, i) => <span key={i} className={`h-[66px] flex-1 rounded-b-full ${i % 2 ? "bg-white" : "bg-[#F2B53C]"}`} />)}</div>
+      {/* the sloped top of the canopy, seen from below: each stripe leans back, a shade darker than the front */}
+      <div className="relative h-[22px] overflow-hidden bg-[#C98A1C]">
+        {/* one extra stripe each side, so each sloped stripe starts exactly over its front stripe */}
+        <div className="absolute inset-y-0 flex" style={{ left: `${-100 / n}%`, width: `${((n + 2) * 100) / n}%` }}>
+          {Array.from({ length: n + 2 }, (_, j) => (
+            <span key={j} className={`h-full flex-1 origin-bottom -skew-x-[38deg] ${j % 2 ? "bg-[#D99A26]" : "bg-[#ECE5D6]"}`} />
+          ))}
+        </div>
+        <span className="absolute inset-x-0 top-0 h-[3px] bg-[#B57A12]" />
+      </div>
+      {/* the front: each stripe is one piece with a rounded bottom, so there's no seam across it */}
+      <div className="flex">{Array.from({ length: n }, (_, i) => <span key={i} className={`h-[56px] flex-1 rounded-b-full ${i % 2 ? "bg-white" : "bg-[#F2B53C]"}`} />)}</div>
       {/* OPEN sign hanging on a string from a hook under the awning */}
       <span className="absolute right-7 top-[70px] flex flex-col items-center">
         <svg width="48" height="22" viewBox="0 0 48 22" fill="none" className="-mb-px">
