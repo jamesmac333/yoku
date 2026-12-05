@@ -183,8 +183,10 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
     button = last ? { label: saving ? "Saving…" : "Done", disabled: saving || !n, onClick: finish } : { label: nextLabel(flow[index + 1]), disabled: !n, onClick: () => goScreen(1) };
     note = n ? "" : `Add at least one ${side === "personal" ? "habit" : "area"} to carry on`;
   } else if (screen === "rewards") {
-    button = { label: saving ? "Saving…" : "Fill my first pack", disabled: saving, onClick: finish };
-    note = "You can stock the shop any time from the Shop tab.";
+    // All three shelf spots filled before they can start
+    const left = (["little", "treat", "big"] as Tier[]).filter((k) => !treats[k]).length;
+    button = { label: saving ? "Saving…" : "Fill my first pack", disabled: saving || left > 0, onClick: finish };
+    note = left === 0 ? "" : left === 3 ? "Add a little, a medium and a big treat to carry on" : `Add ${left} more treat${left === 1 ? "" : "s"} to carry on`;
   }
 
   const page = PAGE[screen];
