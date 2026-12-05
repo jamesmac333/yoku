@@ -82,7 +82,11 @@ function TabBar({ tab, onTab, name }: { tab: Tab; onTab: (t: Tab) => void; name:
 
 /** The signed-in app: four tabs, with Settings under You, plus payday which takes over the screen */
 export function Shell({ me, onSignedOut, onSettingsChanged }: { me: Me; onSignedOut: () => void; onSettingsChanged: () => void }) {
-  const [tab, setTab] = useState<Tab>("today");
+  // Straight after setup this opens on the Shop; otherwise on Today
+  const [tab, setTab] = useState<Tab>(() => {
+    try { if (sessionStorage.getItem("yoku.startTab") === "shop") { sessionStorage.removeItem("yoku.startTab"); return "shop"; } } catch { /* storage unavailable */ }
+    return "today";
+  });
   const [settings, setSettings] = useState(false);
   const [payday, setPayday] = useState<string | null>(null);
   // Switching tabs: the browser's own cross-fade (where it has one), so the new screen and its colours

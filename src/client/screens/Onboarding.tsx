@@ -164,6 +164,8 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
         if (t) await api.stockTreat({ ...t, tier, nudge: 0 }).catch(() => {});
       }
       writeDraft(userId, null);
+      // Land in the shop, to see the three treats on their shelves
+      try { sessionStorage.setItem("yoku.startTab", "shop"); } catch { /* storage unavailable */ }
       onDone();
     } catch (e) {
       setError((e as Error).message);
@@ -185,7 +187,7 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
   } else if (screen === "rewards") {
     // All three shelf spots filled before they can start
     const left = (["little", "treat", "big"] as Tier[]).filter((k) => !treats[k]).length;
-    button = { label: saving ? "Saving…" : "Fill my first pack", disabled: saving || left > 0, onClick: finish };
+    button = { label: saving ? "Saving…" : "Open my shop", disabled: saving || left > 0, onClick: finish };
     note = left === 0 ? "" : left === 3 ? "Add a little, a medium and a big treat to carry on" : `Add ${left} more treat${left === 1 ? "" : "s"} to carry on`;
   }
 
@@ -212,7 +214,8 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
           {screen === "rewards" && (
             <>
               <Eyebrow colour={page.strong}>Rewards · Your treat shop</Eyebrow>
-              <ShopIntro household={household} treats={treats} onAdd={setPicking} />
+              <ShopIntro household={household} treats={treats} onAdd={setPicking}
+                onIdea={(tier, t) => setTreats((x) => ({ ...x, [tier]: t }))} />
             </>
           )}
         </div>
@@ -435,6 +438,9 @@ function HabitHome({ copy, habits, popped, strong, onOpen, onStart }: {
     <>
       <Eyebrow colour={strong}>{copy.side === "personal" ? "Personal habits · Earns points" : "Household habits · Earns 1.5× points"}</Eyebrow>
       <Heading title={habits.length ? copy.listTitle : copy.pickTitle} sub={habits.length ? copy.listSub : copy.pickSub} />
+      {copy.side === "household" && (
+        <span className="-mt-3 self-start rounded-full bg-[#FFDB94] px-2.5 py-1 text-[12px] font-extrabold text-[#7A5207]">Household habits earn 1.5× points</span>
+      )}
       <div className="flex flex-col gap-3">
         {habits.map((h, i) => (
           <button key={h.name} type="button" onClick={() => onOpen(i)}
@@ -624,8 +630,7 @@ function SmallJar({ scale, ...j }: { scale: number; icon: Icon; colour: ColourKe
   return <span className="relative block flex-none" style={{ width: 84 * scale, height: 94 * scale }}><span className="absolute left-0 top-0 block origin-top-left" style={{ transform: `scale(${scale})` }}><Jar {...j} /></span></span>;
 }
 
-function ShopIntro({ household, treats, onAdd }: { household: boolean; treats: Partial<Record<Tier, TreatDraft>>; onAdd: (t: Tier) => void }) {
-  const jars: [Icon, ColourKey, string, string][] = [["coffee", "pets", "Fancy coffee", "about 2 days"], ["takeaway", "cooking", "Takeaway night", "about a week"], ["bag", "fitness", "Weekend away", "about 3 weeks"]];
+function ShopIntro({ household, treats, onAdd, onIdea }: { household: boolean; treats: Partial<Record<Tier, TreatDraft>>; onAdd: (t: Tier) => void; onIdea: (tier: Tier, t: TreatDraft) => void }) {
   const steps: [string, string | null][] = [
     ["Every habit you pop earns points.", household ? "Household habits earn 1.5× points." : null],
     ["Spend your points in your own treat shop, stocked with treats you choose.", null],
@@ -635,12 +640,19 @@ function ShopIntro({ household, treats, onAdd }: { household: boolean; treats: P
       <h1 className="m-0 text-[30px] font-extrabold leading-[1.1] tracking-[-0.02em]">Pop pills, earn points, treat yourself</h1>
       <div className="relative overflow-hidden rounded-[24px] bg-white/80 px-4 pb-4 pt-0">
         <div className="-mx-4 flex h-6" aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <span key={i} className={`flex-1 rounded-b-full ${i % 2 ? "bg-white" : "bg-[#F2B53C]"}`} />)}</div>
-        <div className="mt-4 flex items-start justify-around">
-          {jars.map(([icon, colour, name, about]) => (
-            <span key={name} className="flex w-[30%] flex-col items-center gap-1.5 text-center">
-              <Jar icon={icon} colour={colour} />
-              <span className="text-[13px] font-extrabold leading-tight">{name}</span>
-              <span className="text-[11px] font-bold text-quiet">{about}</span>
+        {/* Ideas, sorted by size above their shelf spot: tap one to put it on the shelf */}
+        <p className="m-0 mt-3 text-center text-[13px] font-extrabold text-quiet">Tap an idea to put it on your shelf</p>
+        <div className="mt-2.5 flex justify-around">
+          {TIERS.map((t) => (
+            <span key={t.key} className="flex w-[30%] flex-col items-center gap-2">
+              {t.ideas.slice(0, 2).map((idea) => { const on = treats[t.key]?.name === idea.name; return (
+                <button key={idea.name} type="button" onClick={() => onIdea(t.key, idea)} aria-pressed={on}
+                  className={`relative flex w-full flex-col items-center gap-1 rounded-[16px] border-0 bg-transparent px-1 pb-1.5 pt-1 text-ink ${on ? "bg-[#FFF1D0] shadow-[inset_0_0_0_2px_#E0A126]" : ""}`}>
+                  <SmallJar scale={0.6} icon={idea.icon} colour={idea.colour} />
+                  <span className="text-[12px] font-extrabold leading-tight">{idea.name}</span>
+                  {on && <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#E0A126] text-white"><CheckIcon size={9} /></span>}
+                </button>
+              ); })}
             </span>
           ))}
         </div>
