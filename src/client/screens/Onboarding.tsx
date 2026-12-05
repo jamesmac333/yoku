@@ -634,7 +634,7 @@ function SmallJar({ scale, ...j }: { scale: number; icon: Icon; colour: ColourKe
 function ShopIntro({ household, treats, onAdd, onIdea }: { household: boolean; treats: Partial<Record<Tier, TreatDraft>>; onAdd: (t: Tier) => void; onIdea: (tier: Tier, t: TreatDraft) => void }) {
   const steps: [string, string | null][] = [
     ["Every habit you pop earns points.", household ? "Household habits earn 1.5× points." : null],
-    ["Spend your points in your own treat shop, stocked with treats you choose.", null],
+    ["Spend your points in your own treat shop, stocked with treats personal to you.", null],
   ];
   return (
     <div className="flex flex-col gap-5">
