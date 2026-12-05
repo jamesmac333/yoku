@@ -157,7 +157,6 @@ function Awning() {
             <span key={j} className={`h-full flex-1 origin-bottom -skew-x-[38deg] ${j % 2 ? "bg-[#D99A26]" : "bg-[#ECE5D6]"}`} />
           ))}
         </div>
-        <span className="absolute inset-x-0 top-0 h-[3px] bg-[#B57A12]" />
       </div>
       {/* the front: each stripe is one piece with a rounded bottom, so there's no seam across it */}
       <div className="flex">{Array.from({ length: n }, (_, i) => <span key={i} className={`h-[56px] flex-1 rounded-b-full ${i % 2 ? "bg-white" : "bg-[#F2B53C]"}`} />)}</div>
