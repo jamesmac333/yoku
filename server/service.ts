@@ -45,6 +45,8 @@ const P = {
   treat: (u: string, id: string) => `users/${u}/treats/${id}`,
   tickets: (u: string) => `users/${u}/tickets`,
   ticket: (u: string, id: string) => `users/${u}/tickets/${id}`,
+  /** Running total spent in the shop, changed only inside a transaction so two checkouts can't both spend the same points */
+  wallet: (u: string) => `users/${u}/meta/wallet`,
 };
 export const paths = P;
 
@@ -388,6 +390,10 @@ export class Yoku {
     if (completion && this.now().getTime() - Date.parse(completion.poppedAt) > UNDO_GRACE_MS) {
       throw new Conflict("It's too late to undo that pop.");
     }
+    // Points already spent in the shop can't be taken back
+    if (completion && completion.points > 0 && (await this.lifetimePoints()).total - (await this.spent()) < completion.points) {
+      throw new Conflict("You've already spent these points in the shop, so this pop can't be undone.");
+    }
     const completionId = item.completionId;
 
     await this.store.update<DayPack>(P.day(this.uid, date), (cur) => {
@@ -604,11 +610,17 @@ export class Yoku {
     return { day, estimate: false };
   }
 
+  /** Points spent so far: the wallet's running total, or the tickets added up for anyone who bought before it existed */
+  private async spent(): Promise<number> {
+    const w = await this.store.get<{ spent: number }>(P.wallet(this.uid));
+    if (w) return w.spent;
+    return (await this.store.list<TreatTicket>(P.tickets(this.uid))).reduce((n, t) => n + t.cost, 0);
+  }
+
   /** Points to spend: everything earned, less what's been bought */
   private async balance(): Promise<number> {
     const { total } = await this.lifetimePoints();
-    const spent = (await this.store.list<TreatTicket>(P.tickets(this.uid))).reduce((n, t) => n + t.cost, 0);
-    return Math.max(0, total - spent);
+    return Math.max(0, total - (await this.spent()));
   }
 
   async shop(): Promise<ShopView> {
@@ -617,7 +629,7 @@ export class Yoku {
     const { day, estimate } = await this.shopDay(s, byDay);
     const treats = (await this.store.list<Treat>(P.treats(this.uid))).filter((t) => !t.archived).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     const tickets = await this.store.list<TreatTicket>(P.tickets(this.uid));
-    const spent = tickets.reduce((n, t) => n + t.cost, 0);
+    const spent = await this.spent();
     const unused = tickets.filter((t) => !t.usedAt).sort((a, b) => b.boughtAt.localeCompare(a.boughtAt));
     const used = tickets.filter((t) => t.usedAt).sort((a, b) => b.usedAt!.localeCompare(a.usedAt!)).slice(0, 10);
     return {
@@ -669,6 +681,14 @@ export class Yoku {
     }
     if (total !== expectedTotal) throw new Conflict("Prices have just changed. Have another look at your basket.");
     if (total > view.balance) throw new Conflict(`That's ${total - view.balance} points more than you have.`);
+    // Take the points in one transaction: a second checkout at the same moment sees this one's spending
+    const { total: earned } = await this.lifetimePoints();
+    const spentBefore = await this.spent();
+    await this.store.update<{ spent: number }>(P.wallet(this.uid), (cur) => {
+      const spent = cur?.spent ?? spentBefore;
+      if (spent + total > earned) throw new Conflict(`That's ${spent + total - earned} points more than you have.`);
+      return { spent: spent + total };
+    });
     const now = this.now().toISOString();
     const made: TreatTicket[] = [];
     for (const it of items) {
@@ -773,6 +793,7 @@ export class Yoku {
     await col<MonthTotals>(P.months(this.uid), (d) => d.month);
     await col<Treat>(P.treats(this.uid), (d) => d.id);
     await col<TreatTicket>(P.tickets(this.uid), (d) => d.id);
+    await this.store.remove(P.wallet(this.uid));
     await this.store.remove(P.stats(this.uid));
     await this.store.set(P.settings(this.uid), { ...DEFAULT_SETTINGS, timeZone: s.timeZone });
   }

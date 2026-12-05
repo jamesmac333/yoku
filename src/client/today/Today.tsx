@@ -112,9 +112,11 @@ export function Today({ me, nav, onOpenPayday, onProfile, onShop, onSettingsChan
   useEffect(() => { load(); }, [load]);
   // A new day starts at 3am: refresh when the app comes back into view
   useEffect(() => {
+    // (and when the window gets focus, so a purchase made on another device shows up here)
     const onVisible = () => { if (document.visibilityState === "visible") load(); };
     document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => { document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("focus", onVisible); };
   }, [load]);
 
   const isAllPopped = !!today && today.pack.items.length > 0 && today.pack.items.every((i) => i.completionId);
