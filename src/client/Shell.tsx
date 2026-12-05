@@ -109,7 +109,7 @@ export function Shell({ me, onSignedOut, onSettingsChanged }: { me: Me; onSigned
   else if (tab === "shop") screen = <Shop me={me} nav={nav} />;
   else if (tab === "you" && settings) screen = <>{<Settings me={me} onBack={() => { setSettings(false); window.scrollTo(0, 0); }} onChanged={onSettingsChanged} onSignedOut={onSignedOut} />}{nav}</>;
   else if (tab === "you") screen = <Profile me={me} nav={nav} onSettings={() => { setSettings(true); window.scrollTo(0, 0); }} />;
-  else screen = <Today me={me} nav={nav} onOpenPayday={setPayday} onProfile={() => go("you")} onSettingsChanged={onSettingsChanged} />;
+  else screen = <Today me={me} nav={nav} onOpenPayday={setPayday} onProfile={() => go("you")} onShop={() => go("shop")} onSettingsChanged={onSettingsChanged} />;
 
   // Payday and the morning pick are full screen; everything else leaves room for the sidebar on wide screens
   return (
