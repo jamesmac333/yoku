@@ -611,16 +611,19 @@ function HabitSheet({ copy, open, closing, others, onChange, onSave, onCancel, o
 }
 
 // ---------- 4. The treat shop: what points are for
-const TIERS: { key: Tier; title: string; about: string; ideas: TreatDraft[] }[] = [
-  { key: "little", title: "Little treat", about: "about 2 days", ideas: [
+const TIERS: { key: Tier; title: string; size: string; about: string; ideas: TreatDraft[] }[] = [
+  { key: "little", title: "Little treat", size: "Little", about: "about 2 days", ideas: [
     { name: "Fancy coffee", icon: "coffee", colour: "creative" }, { name: "Bubble bath", icon: "bath", colour: "cleaning" },
-    { name: "Sleep in", icon: "moon", colour: "learning" }, { name: "Sweet treat", icon: "sweet", colour: "hobby" }] },
-  { key: "treat", title: "Medium treat", about: "about a week", ideas: [
+    { name: "Sleep in", icon: "moon", colour: "learning" }, { name: "Sweet treat", icon: "sweet", colour: "hobby" },
+    { name: "New plant", icon: "plant", colour: "garden" }] },
+  { key: "treat", title: "Medium treat", size: "Medium", about: "about a week", ideas: [
     { name: "Takeaway night", icon: "takeaway", colour: "cooking" }, { name: "Cinema trip", icon: "film", colour: "social" },
-    { name: "New book", icon: "book", colour: "garden" }, { name: "Gaming night", icon: "game", colour: "fitness" }] },
-  { key: "big", title: "Big treat", about: "about 3 weeks", ideas: [
+    { name: "New book", icon: "book", colour: "garden" }, { name: "Gaming night", icon: "game", colour: "fitness" },
+    { name: "Art supplies", icon: "palette", colour: "creative" }] },
+  { key: "big", title: "Big treat", size: "Big", about: "about 3 weeks", ideas: [
     { name: "Weekend away", icon: "bag", colour: "fitness" }, { name: "New outfit", icon: "shirt", colour: "creative" },
-    { name: "Concert tickets", icon: "music", colour: "learning" }, { name: "Day trip", icon: "tree", colour: "garden" }] },
+    { name: "Concert tickets", icon: "music", colour: "learning" }, { name: "Day trip", icon: "tree", colour: "garden" },
+    { name: "New gadget", icon: "gift", colour: "hobby" }] },
 ];
 
 /** A jar drawn smaller, taking up only the room it shows */
@@ -636,25 +639,6 @@ function ShopIntro({ household, treats, onAdd, onIdea }: { household: boolean; t
   return (
     <div className="flex flex-col gap-5">
       <h1 className="m-0 text-[30px] font-extrabold leading-[1.1] tracking-[-0.02em]">Pop pills, earn points, treat yourself</h1>
-      <div className="relative overflow-hidden rounded-[24px] bg-white/80 px-4 pb-4 pt-0">
-        <div className="-mx-4 flex h-6" aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <span key={i} className={`flex-1 rounded-b-full ${i % 2 ? "bg-white" : "bg-[#F2B53C]"}`} />)}</div>
-        {/* Ideas, sorted by size above their shelf spot: tap one to put it on the shelf */}
-        <p className="m-0 mt-3 text-center text-[13px] font-extrabold text-quiet">Tap an idea to put it on your shelf</p>
-        <div className="mt-2.5 flex justify-around">
-          {TIERS.map((t) => (
-            <span key={t.key} className="flex w-[30%] flex-col items-center gap-2">
-              {t.ideas.slice(0, 2).map((idea) => { const on = treats[t.key]?.name === idea.name; return (
-                <button key={idea.name} type="button" onClick={() => onIdea(t.key, idea)} aria-pressed={on}
-                  className={`relative flex w-full flex-col items-center gap-1 rounded-[16px] border-0 bg-transparent px-1 pb-1.5 pt-1 text-ink ${on ? "bg-[#FFF1D0] shadow-[inset_0_0_0_2px_#E0A126]" : ""}`}>
-                  <SmallJar scale={0.6} icon={idea.icon} colour={idea.colour} />
-                  <span className="text-[12px] font-extrabold leading-tight">{idea.name}</span>
-                  {on && <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#E0A126] text-white"><CheckIcon size={9} /></span>}
-                </button>
-              ); })}
-            </span>
-          ))}
-        </div>
-      </div>
       <ol className="m-0 flex list-none flex-col gap-2.5 p-0">
         {steps.map(([l, sub], i) => (
           <li key={l} className="flex items-start gap-3 text-[15px] font-semibold leading-snug">
@@ -663,6 +647,30 @@ function ShopIntro({ household, treats, onAdd, onIdea }: { household: boolean; t
           </li>
         ))}
       </ol>
+      <div className="relative overflow-hidden rounded-[24px] bg-white/80 px-4 pb-4 pt-0">
+        <div className="-mx-4 flex h-6" aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <span key={i} className={`flex-1 rounded-b-full ${i % 2 ? "bg-white" : "bg-[#F2B53C]"}`} />)}</div>
+        {/* Ideas as small coloured buttons, a row for each size: tap one to put it on the shelf */}
+        <p className="m-0 mt-3 text-center text-[13px] font-extrabold text-quiet">Tap an idea to put it on your shelf</p>
+        <div className="mt-3 flex flex-col gap-3.5">
+          {TIERS.map((t) => (
+            <div key={t.key} className="flex flex-col gap-1.5">
+              <span className="flex items-baseline justify-between px-0.5"><span className="text-[13px] font-extrabold">{t.size}</span><span className="text-[11px] font-bold text-quiet">{t.about}</span></span>
+              <div className="flex flex-wrap gap-1.5">
+                {t.ideas.map((idea) => { const on = treats[t.key]?.name === idea.name; return (
+                  <button key={idea.name} type="button" onClick={() => onIdea(t.key, idea)} aria-pressed={on}
+                    className="flex items-center gap-1.5 rounded-full border-0 py-1.5 pl-1.5 pr-3 text-[13px] font-extrabold"
+                    style={on ? { background: "#1E1B2E", color: "#fff" } : { background: COLOUR[idea.colour][0], color: "#1E1B2E" }}>
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full" style={{ background: on ? "#E0A126" : "rgba(255,255,255,.75)" }}>
+                      {on ? <CheckIcon size={10} /> : <TreatIcon name={idea.icon} size={15} />}
+                    </span>
+                    {idea.name}
+                  </button>
+                ); })}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
       {/* Your shelf: a little, a medium and a big treat to start with */}
       <div className="flex flex-col">
         <div className="flex items-end justify-around px-1">
