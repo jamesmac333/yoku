@@ -13,6 +13,7 @@ import { HomeScreenHint } from "../components/HomeScreenHint.tsx";
 import { flush, isOffline, queued, queuePop, saveToday, savedToday, unqueue, withQueued } from "../offline.ts";
 import { HabitBrowser, TopOptions } from "./Options.tsx";
 import { EnergyPicker, suggestFor, useEnergy } from "./Energy.tsx";
+import { WrapCard } from "./WeekWrap.tsx";
 import { dayLabel, EditTaskSheet, PickerSheet } from "./Sheets.tsx";
 
 type SheetState =
@@ -257,6 +258,7 @@ export function Today({ me, nav, onOpenPayday, onProfile, onSettingsChanged }: {
           </button>
         </div>
       </header>
+      <WrapCard date={today.date} settings={settings} />
       {(offline || waiting > 0) && (
         <div role="status" className="flex items-center gap-2.5 rounded-2xl bg-card px-4 py-2.5 text-[13px] font-bold">
           <span aria-hidden="true" className={`h-2 w-2 flex-none rounded-full ${offline ? "bg-[#A19DB0]" : "bg-ink"}`} />
@@ -417,7 +419,7 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
   today: TodayView; recs: Recommendation[]; groups: Group[]; me: Me; colourOf: (i: PackItem) => ColourKey;
   onAdd: (i: AddItem) => Promise<void>; onRemove: (i: PackItem) => void; onConfirm: () => void; onTaskCreated: (t: Task) => void;
 }) {
-  const [energy, setEnergy] = useEnergy(today.date);
+  const [energy, setEnergy] = useEnergy(today.date, today.pack.energy);
   const [sheet, setSheet] = useState<null | "oneoff" | "new">(null);
   const [error, setError] = useState("");
   const [freshName, markFresh] = useFresh();
@@ -436,6 +438,7 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
         <div className="flex flex-col gap-0.5"><span className="text-sm font-medium text-quiet">{weekday}</span><h1 className="m-0 text-[34px] font-extrabold leading-none tracking-[-0.02em]">Good morning</h1></div>
         <TextButton quiet onClick={onConfirm}>Skip for now</TextButton>
       </header>
+      <WrapCard date={today.date} settings={s} />
       <EnergyPicker value={energy} onChange={setEnergy} />
 
       <PickedBar items={today.pack.items} recs={recs} settings={s} colourOf={colourOf} onRemove={onRemove} watch={packRef} />

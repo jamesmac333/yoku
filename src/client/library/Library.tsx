@@ -16,7 +16,7 @@ import { valueText } from "../today/Options.tsx";
 
 const SECTION: Record<Side, { bg: string; strong: string; title: string; sub: string }> = {
   personal: { bg: "#EEEAFF", strong: "#7B68D9", title: "Personal habits", sub: "Earns points" },
-  household: { bg: "#FFEADC", strong: "#E98A57", title: "Household habits", sub: "Your jobs at home" },
+  household: { bg: "#FFEADC", strong: "#E98A57", title: "Household habits", sub: "Your jobs at home · 1.5× points" },
 };
 const copyFor = (side: Side): SideCopy => (side === "household" ? HOUSEHOLD_COPY : PERSONAL_COPY);
 const word = (side: Side) => (side === "personal" ? "habit" : "area");
@@ -73,7 +73,7 @@ export function Library({ me, nav }: { me: Me; nav: ReactNode }) {
                     </span>
                     {list.length > 0 && <span className="flex flex-wrap gap-1">{list.slice(0, 10).map((t) => <Pill key={t.id} level={t.level} colour={g.colour} width={38} />)}</span>}
                     <span className="text-xs font-semibold text-quiet">
-                      {st?.pops ? `Popped ${st.pops} time${st.pops === 1 ? "" : "s"} in the last 30 days${side === "household" && st.cents ? ` · ${formatCents(st.cents)}` : ""}` : "Nothing popped in the last 30 days"}
+                      {st?.pops ? `Popped ${st.pops} time${st.pops === 1 ? "" : "s"} in the last 30 days` : "Nothing popped in the last 30 days"}
                     </span>
                   </button>
                 );

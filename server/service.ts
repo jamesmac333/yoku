@@ -3,10 +3,11 @@ import {
   DEFAULT_SETTINGS, type BankView, type Completion, type DayPack, type Level, type PackItem, type PayPeriod,
   type PopResult, type Recommendation, type ScheduledOneOff, type Settings, type Task, type TodayView, type User,
 } from "../src/shared/model.ts";
-import { addDays, appDate, calibrateGoal, daysBetween, dueScore, goalReview, isDue, nextPaydayAfter, paysMoney, payout, pricesForGoal, recommendRank, rewardFor } from "../src/shared/rules.ts";
+import { addDays, appDate, calibrateGoal, daysBetween, dueScore, goalReview, isDue, nextPaydayAfter, paysMoney, payout, pointsFor, pricesForGoal, recommendRank, rewardFor, treatPrice } from "../src/shared/rules.ts";
 import type { Store } from "./store.ts";
 import { BadInput } from "./validate.ts";
-import type { DayTotals, MonthTotals } from "../src/shared/model.ts";
+import type { DayTotals, Energy, MonthTotals, ShopView, Treat, TreatIcon, TreatTicket, TreatTier } from "../src/shared/model.ts";
+import { TREAT_TIERS, TREATS_PER_TIER } from "../src/shared/model.ts";
 
 // Yoku's behaviour on the server: the day's pack, pops, undo, pay periods and the bank.
 // Every function works inside one user's space, users/{uid}/…
@@ -40,6 +41,10 @@ const P = {
   stats: (u: string) => `users/${u}/meta/stats`,
   periods: (u: string) => `users/${u}/periods`,
   period: (u: string, id: string) => `users/${u}/periods/${id}`,
+  treats: (u: string) => `users/${u}/treats`,
+  treat: (u: string, id: string) => `users/${u}/treats/${id}`,
+  tickets: (u: string) => `users/${u}/tickets`,
+  ticket: (u: string, id: string) => `users/${u}/tickets/${id}`,
 };
 export const paths = P;
 
@@ -526,6 +531,226 @@ export class Yoku {
     };
   }
 
+  // ---------- treat shop
+
+  /**
+   * Pocket money is retired for the shop. Runs once per person: every pop that earned money is given the points it
+   * would earn now (household habits 1.5×), as if it had always been points, and any unpaid payday is closed off.
+   * The cents stay on each pop as history.
+   */
+  async retireMoney(): Promise<Settings> {
+    let s = await this.settings();
+    if (s.moneyRetired) return s;
+    let cents = 0, points = 0, pops = 0;
+    for (const c of await this.completionsFrom("2000-01-01")) {
+      if (c.cents > 0 && c.points === 0) {
+        const p = pointsFor(c);
+        await this.store.set(P.completion(this.uid, c.id), { ...c, points: p });
+        cents += c.cents; points += p; pops++;
+      }
+    }
+    if (pops) await this.store.set(P.stats(this.uid), { monthsBuilt: false }); // rebuild the running totals with the new points
+    const now = this.now().toISOString();
+    for (const p of await this.store.list<PayPeriod>(P.periods(this.uid))) {
+      if (!p.paidAt) await this.store.set(P.period(this.uid, p.id), { ...p, paidAt: now, converted: true });
+    }
+    s = { ...s, choreRewards: "points", moneyRetired: true, autoPrices: false, moneyConverted: pops ? { cents, points, pops } : null };
+    await this.store.set(P.settings(this.uid), s);
+    return s;
+  }
+
+  /** Points from every pop, from the monthly running totals */
+  private async lifetimePoints(): Promise<{ total: number; byDay: Map<string, DayTotals> }> {
+    const byDay = await this.allDays();
+    let total = 0;
+    for (const d of byDay.values()) total += d.points;
+    return { total, byDay };
+  }
+
+  /**
+   * Your usual day: points over the last 28 days (missed days count, so prices stay realistic).
+   * With less than a week of history it's a guess from your tasks: about four typical tasks a day.
+   */
+  private async usualDay(s: Settings, byDay: Map<string, DayTotals>): Promise<{ day: number; estimate: boolean }> {
+    const today = this.today(s);
+    const joined = appDate(new Date((await this.user()).createdAt), s.timeZone, s.dayStartHour);
+    const span = Math.min(28, daysBetween(joined, today) + 1);
+    if (span >= 7) {
+      let sum = 0;
+      for (let i = 0; i < span; i++) sum += byDay.get(addDays(today, -i))?.points ?? 0;
+      if (sum > 0) return { day: Math.max(20, Math.round(sum / span)), estimate: false };
+    }
+    const tasks = (await this.store.list<Task>(P.tasks(this.uid))).filter((t) => !t.archived);
+    const avg = tasks.length ? tasks.reduce((n, t) => n + pointsFor(t), 0) / tasks.length : 15;
+    return { day: Math.max(40, Math.round((s.goalPoints ?? avg * 4))), estimate: true };
+  }
+
+  /** Prices follow your pace gently: once a week, and only if it moved more than 15%, by at most 20% */
+  private async shopDay(s: Settings, byDay: Map<string, DayTotals>): Promise<{ day: number; estimate: boolean }> {
+    const today = this.today(s);
+    const fresh = await this.usualDay(s, byDay);
+    // First time, or still guessing, or real history has just replaced a guess: take the fresh value as it is
+    if (!s.shopDay || !s.shopDaySetOn || fresh.estimate || s.shopDayGuess) {
+      if (fresh.day !== s.shopDay || s.shopDayGuess !== fresh.estimate) {
+        await this.store.update<Settings>(P.settings(this.uid), (cur) => ({ ...DEFAULT_SETTINGS, ...cur, shopDay: fresh.day, shopDaySetOn: today, shopDayGuess: fresh.estimate }));
+      }
+      return fresh;
+    }
+    if (daysBetween(s.shopDaySetOn, today) < 7) return { day: s.shopDay, estimate: false };
+    const change = (fresh.day - s.shopDay) / s.shopDay;
+    const day = Math.abs(change) > 0.15 ? Math.round(s.shopDay * (1 + Math.sign(change) * Math.min(0.2, Math.abs(change)))) : s.shopDay;
+    await this.store.update<Settings>(P.settings(this.uid), (cur) => ({ ...DEFAULT_SETTINGS, ...cur, shopDay: day, shopDaySetOn: today, shopDayGuess: false }));
+    return { day, estimate: false };
+  }
+
+  async shop(): Promise<ShopView> {
+    const s = await this.retireMoney();
+    const { total, byDay } = await this.lifetimePoints();
+    const { day, estimate } = await this.shopDay(s, byDay);
+    const treats = (await this.store.list<Treat>(P.treats(this.uid))).filter((t) => !t.archived).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const tickets = await this.store.list<TreatTicket>(P.tickets(this.uid));
+    const spent = tickets.reduce((n, t) => n + t.cost, 0);
+    const unused = tickets.filter((t) => !t.usedAt).sort((a, b) => b.boughtAt.localeCompare(a.boughtAt));
+    const used = tickets.filter((t) => t.usedAt).sort((a, b) => b.usedAt!.localeCompare(a.usedAt!)).slice(0, 10);
+    return {
+      day, dayIsEstimate: estimate,
+      balance: Math.max(0, total - spent),
+      treats: treats.map((t) => ({ ...t, price: treatPrice(day, t.tier, t.nudge) })),
+      tickets: [...unused, ...used],
+      converted: s.moneyConverted ?? null,
+    };
+  }
+
+  async stockTreat(input: { name: string; tier: TreatTier; nudge: number; icon: TreatIcon; colour: import("../src/shared/model.ts").ColourKey }): Promise<ShopView> {
+    const onShelf = (await this.store.list<Treat>(P.treats(this.uid))).filter((t) => !t.archived && t.tier === input.tier);
+    if (onShelf.length >= TREATS_PER_TIER) throw new Conflict(`That shelf is full. Take a treat off it to make space.`);
+    const t: Treat = { id: newId(), ...input, createdAt: this.now().toISOString(), bought: 0 };
+    await this.store.set(P.treat(this.uid, t.id), t);
+    return this.shop();
+  }
+
+  async updateTreat(id: string, patch: Partial<Pick<Treat, "name" | "tier" | "nudge" | "icon" | "colour">>): Promise<ShopView> {
+    const cur = await this.store.get<Treat>(P.treat(this.uid, id));
+    if (!cur || cur.archived) throw new NotFound("That treat isn't on the shelf.");
+    if (patch.tier && patch.tier !== cur.tier) {
+      const onShelf = (await this.store.list<Treat>(P.treats(this.uid))).filter((t) => !t.archived && t.tier === patch.tier);
+      if (onShelf.length >= TREATS_PER_TIER) throw new Conflict(`That shelf is full. Take a treat off it to make space.`);
+    }
+    await this.store.set(P.treat(this.uid, id), { ...cur, ...patch });
+    return this.shop();
+  }
+
+  /** Take a treat off the shelf. Tickets already bought stay */
+  async removeTreat(id: string): Promise<ShopView> {
+    await this.store.update<Treat>(P.treat(this.uid, id), (cur) => {
+      if (!cur) throw new NotFound("That treat isn't on the shelf.");
+      return { ...cur, archived: true };
+    });
+    return this.shop();
+  }
+
+  /** Pay for a basket. Prices are checked against the shelf now, so a stale basket can't pay an old price */
+  async checkout(items: { treatId: string; qty: number }[], expectedTotal: number): Promise<{ shop: ShopView; tickets: TreatTicket[] }> {
+    const view = await this.shop();
+    const byId = new Map(view.treats.map((t) => [t.id, t]));
+    let total = 0;
+    for (const it of items) {
+      const t = byId.get(it.treatId);
+      if (!t) throw new NotFound("One of those treats isn't on the shelf any more.");
+      total += t.price * it.qty;
+    }
+    if (total !== expectedTotal) throw new Conflict("Prices have just changed. Have another look at your basket.");
+    if (total > view.balance) throw new Conflict(`That's ${total - view.balance} points more than you have.`);
+    const now = this.now().toISOString();
+    const made: TreatTicket[] = [];
+    for (const it of items) {
+      const t = byId.get(it.treatId)!;
+      for (let i = 0; i < it.qty; i++) {
+        const ticket: TreatTicket = { id: newId(), treatId: t.id, name: t.name, icon: t.icon, colour: t.colour, tier: t.tier, cost: t.price, boughtAt: now, usedAt: null };
+        await this.store.set(P.ticket(this.uid, ticket.id), ticket);
+        made.push(ticket);
+      }
+      await this.store.update<Treat>(P.treat(this.uid, t.id), (cur) => (cur ? { ...cur, bought: (cur.bought ?? 0) + it.qty } : cur!));
+    }
+    return { shop: await this.shop(), tickets: made };
+  }
+
+  /** Enjoyed it: the ticket is used */
+  async useTicket(id: string): Promise<ShopView> {
+    await this.store.update<TreatTicket>(P.ticket(this.uid, id), (cur) => {
+      if (!cur) throw new NotFound("That treat isn't in My treats.");
+      return cur.usedAt ? cur : { ...cur, usedAt: this.now().toISOString() };
+    });
+    return this.shop();
+  }
+
+  /** Save how you feel today (picked on the morning screen or in Add) */
+  async setEnergy(energy: Energy): Promise<void> {
+    const date = this.today(await this.settings());
+    await this.store.update<DayPack>(P.day(this.uid, date), (cur) => ({ ...(cur || emptyPack(date)), energy }));
+  }
+
+  /** The week to look back on: this one on Sunday, last one on the other days */
+  async weekWrap(): Promise<import("../src/shared/model.ts").WeekWrap> {
+    const s = await this.settings();
+    const today = this.today(s);
+    const dow = new Date(today + "T12:00:00Z").getUTCDay(); // 0 = Sunday
+    const end = dow === 0 ? today : addDays(today, -dow);
+    const start = addDays(end, -6);
+    const comps = (await this.completionsFrom(start)).filter((c) => c.date <= end);
+    const tasks = new Map((await this.store.list<Task>(P.tasks(this.uid))).map((t) => [t.id, t]));
+    const groups = new Map((await this.store.list<import("../src/shared/model.ts").Group>(P.groups(this.uid))).map((g) => [g.id, g]));
+    const days = await Promise.all(Array.from({ length: 7 }, async (_, i) => {
+      const date = addDays(start, i);
+      const mine = comps.filter((c) => c.date === date);
+      const pack = await this.store.get<DayPack>(P.day(this.uid, date));
+      return {
+        date, pops: mine.length, points: mine.reduce((n, c) => n + c.points, 0),
+        cents: mine.reduce((n, c) => n + c.cents, 0) + (pack?.goalBonusCents ?? 0), energy: pack?.energy ?? null,
+      };
+    }));
+    const best = [...days].sort((a, b) => b.points - a.points || b.pops - a.pops)[0];
+    // Most popped habit, and its most popped task
+    const byHabit = new Map<string, { pops: number; tasks: Map<string, number> }>();
+    for (const c of comps) {
+      const g = c.taskId ? tasks.get(c.taskId)?.groupId : undefined;
+      if (!g || !groups.has(g)) continue;
+      const h = byHabit.get(g) ?? { pops: 0, tasks: new Map() };
+      h.pops++;
+      h.tasks.set(c.name, (h.tasks.get(c.name) ?? 0) + 1);
+      byHabit.set(g, h);
+    }
+    const topEntry = [...byHabit.entries()].sort((a, b) => b[1].pops - a[1].pops)[0];
+    let topHabit = null;
+    if (topEntry) {
+      const g = groups.get(topEntry[0])!;
+      const [topTask, topTaskPops] = [...topEntry[1].tasks.entries()].sort((a, b) => b[1] - a[1])[0];
+      topHabit = { name: g.name, colour: g.colour, pops: topEntry[1].pops, topTask, topTaskPops };
+    }
+    const seen = new Set<string>();
+    const firsts = comps
+      .filter((c) => c.taskId && c.prevLastDone === null)
+      .sort((a, b) => a.poppedAt.localeCompare(b.poppedAt))
+      .filter((c) => !seen.has(c.taskId!) && seen.add(c.taskId!))
+      .map((c) => ({ name: c.name, date: c.date }));
+    const moods = { low: 0, steady: 0, bright: 0 };
+    for (const d of days) if (d.energy) moods[d.energy]++;
+    return {
+      start, end,
+      pops: comps.length,
+      points: comps.reduce((n, c) => n + c.points, 0),
+      cents: days.reduce((n, d) => n + d.cents, 0),
+      days,
+      bestDay: best && (best.points || best.pops) ? best.date : null,
+      topHabit, firsts, moods,
+      lowDaysWithPops: days.filter((d) => d.energy === "low" && d.pops > 0).length,
+      activeDays: days.filter((d) => d.pops > 0).length,
+      pills: comps.slice(-12).map((c) => ({
+        colour: c.oneOff ? "social" : groups.get(tasks.get(c.taskId ?? "")?.groupId ?? "")?.colour ?? "goal", level: c.level,
+      })),
+    };
+  }
+
   /** Delete everything except the account itself, so the next load starts onboarding again */
   async startOver(): Promise<void> {
     const s = await this.settings();
@@ -538,6 +763,8 @@ export class Yoku {
     await col<Task>(P.tasks(this.uid), (d) => d.id);
     await col<{ id: string }>(P.groups(this.uid), (d) => d.id);
     await col<MonthTotals>(P.months(this.uid), (d) => d.month);
+    await col<Treat>(P.treats(this.uid), (d) => d.id);
+    await col<TreatTicket>(P.tickets(this.uid), (d) => d.id);
     await this.store.remove(P.stats(this.uid));
     await this.store.set(P.settings(this.uid), { ...DEFAULT_SETTINGS, timeZone: s.timeZone });
   }
@@ -555,7 +782,7 @@ export class Yoku {
       user: await this.store.get(P.user(this.uid)),
       settings: await this.store.get(P.settings(this.uid)),
     };
-    for (const [k, path] of [["groups", P.groups], ["tasks", P.tasks], ["days", P.days], ["completions", P.completions], ["payPeriods", P.periods], ["months", P.months]] as const) {
+    for (const [k, path] of [["groups", P.groups], ["tasks", P.tasks], ["days", P.days], ["completions", P.completions], ["payPeriods", P.periods], ["months", P.months], ["treats", P.treats], ["treatTickets", P.tickets]] as const) {
       out[k] = await this.store.list(path(this.uid));
     }
     return out;
@@ -662,14 +889,13 @@ export async function completeOnboarding(store: Store, uid: string, input: Onboa
       await makeTask("household", gid, chore);
     }
   }
-  const money = input.householdOn && input.choreRewards === "money";
+  // Everything earns points for the treat shop; there's no pocket money to set up
   return y.saveSettings({
-    ...(money ? input.money : {}),
-    // Setup's prices come from the goal, so they keep re-balancing
-    autoPrices: true,
+    autoPrices: false,
     personalOn: input.personalOn,
     householdOn: input.householdOn,
-    choreRewards: input.choreRewards,
+    choreRewards: "points",
+    moneyRetired: true,
     onboarded: true,
   });
 }

@@ -83,6 +83,31 @@ export interface DayPack {
   items: PackItem[];
   confirmed: boolean;
   goalBonusCents: number; // bonus earned that day, 0 if the goal wasn't reached
+  /** How you said you felt that day, if you picked */
+  energy?: Energy;
+}
+
+export type Energy = "low" | "steady" | "bright";
+
+/** Sunday's look back at the week (Monday to Sunday) */
+export interface WeekWrap {
+  start: string; // Monday
+  end: string; // Sunday
+  pops: number;
+  points: number;
+  cents: number;
+  days: { date: string; points: number; cents: number; pops: number; energy: Energy | null }[];
+  /** The day with the most points (or pops), null if nothing was popped */
+  bestDay: string | null;
+  topHabit: { name: string; colour: ColourKey; pops: number; topTask: string; topTaskPops: number } | null;
+  /** Tasks popped for the very first time this week */
+  firsts: { name: string; date: string }[];
+  moods: Record<Energy, number>;
+  /** Low days where something still got popped */
+  lowDaysWithPops: number;
+  activeDays: number;
+  /** Up to 12 of the week's pills, for the picture */
+  pills: { colour: ColourKey | "goal"; level: Level }[];
 }
 
 /** A pop. The reward is saved at pop time, so later edits never change history. */
@@ -109,6 +134,8 @@ export interface PayPeriod {
   earnedCents: number; // chores plus goal bonuses, before the cap
   payoutCents: number; // the lower of earned and the cap, worked out on payday
   paidAt: string | null; // when "I've paid myself" was ticked
+  /** Closed off when pocket money was turned into points, instead of being paid */
+  converted?: boolean;
 }
 
 export type ChoreRewards = "money" | "points";
@@ -140,13 +167,22 @@ export interface Settings {
   sound: boolean;
   haptics: boolean;
   reducedMotion: boolean;
+  /** The shop's "usual day" in points, which treat prices are built from; moves gently once a week */
+  shopDay?: number | null;
+  shopDaySetOn?: string | null;
+  /** The stored usual day was a guess (no history yet), so real history replaces it straight away */
+  shopDayGuess?: boolean;
+  /** Pocket money was switched off for the shop, and every pop that earned money was turned into points */
+  moneyRetired?: boolean;
+  /** What that change-over converted, for a one-off note in the shop */
+  moneyConverted?: { cents: number; points: number; pops: number } | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   onboarded: false,
   personalOn: true,
   householdOn: true,
-  choreRewards: "money",
+  choreRewards: "points",
   timeZone: "Pacific/Auckland",
   dayStartHour: 3,
   payFrequency: "fortnightly",
@@ -253,4 +289,56 @@ export interface PeriodDetail {
   chores: number;
   goalDays: number;
   lifetimeCents: number;
+}
+
+/* ---------------- Treat shop ---------------- */
+
+export type TreatTier = "little" | "treat" | "big";
+export const TREAT_TIERS: { key: TreatTier; title: string; days: number; about: string }[] = [
+  { key: "little", title: "Little treats", days: 2, about: "about 2 days" },
+  { key: "treat", title: "Treats", days: 7, about: "about a week" },
+  { key: "big", title: "Big treats", days: 21, about: "about 3 weeks" },
+];
+export const TREATS_PER_TIER = 4;
+export const TREAT_ICONS = ["coffee", "bath", "moon", "takeaway", "book", "tree", "palette", "film", "bag", "gift", "music", "game", "sweet", "shirt", "plant"] as const;
+export type TreatIcon = (typeof TREAT_ICONS)[number];
+
+/** Something on your shelf. Its price is worked out from your usual day, its size and a small nudge */
+export interface Treat {
+  id: string;
+  name: string;
+  tier: TreatTier;
+  /** -0.25 to 0.25: "a bit less" to "a bit more" */
+  nudge: number;
+  icon: TreatIcon;
+  colour: ColourKey;
+  createdAt: string;
+  archived?: boolean;
+  bought: number;
+}
+
+/** A treat you've bought, waiting to be enjoyed */
+export interface TreatTicket {
+  id: string;
+  treatId: string;
+  name: string;
+  icon: TreatIcon;
+  colour: ColourKey;
+  tier: TreatTier;
+  cost: number;
+  boughtAt: string;
+  usedAt: string | null;
+}
+
+export interface ShopView {
+  /** Your usual day, in points */
+  day: number;
+  /** True while there isn't a week of history yet, so the usual day is a guess from your tasks */
+  dayIsEstimate: boolean;
+  balance: number;
+  treats: (Treat & { price: number })[];
+  /** Unused tickets first, then the last few enjoyed */
+  tickets: TreatTicket[];
+  /** Pocket money turned into points when the shop arrived, if there was any */
+  converted: { cents: number; points: number; pops: number } | null;
 }

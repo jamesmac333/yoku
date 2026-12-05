@@ -12,12 +12,11 @@ test("the day turns over at 3am, not midnight (NZ time)", () => {
   assert.equal(appDate(new Date("2026-12-03T14:05:00Z"), "Pacific/Auckland", 3), "2026-12-04");
 });
 
-test("points and money per pop", () => {
+test("points per pop: household habits earn 1.5×, one-offs plain points", () => {
   assert.deepEqual(rewardFor({ side: "personal", level: 2, oneOff: false }, DEFAULT_SETTINGS), { points: 35, cents: 0 });
-  assert.deepEqual(rewardFor({ side: "household", level: 1, oneOff: false }, DEFAULT_SETTINGS), { points: 0, cents: 300 });
-  // a chore's own price beats the level price
-  assert.deepEqual(rewardFor({ side: "household", level: 1, oneOff: false }, DEFAULT_SETTINGS, 520), { points: 0, cents: 520 });
-  // one-offs always earn points, never money
+  assert.deepEqual(rewardFor({ side: "household", level: 1, oneOff: false }, DEFAULT_SETTINGS), { points: 30, cents: 0 });
+  assert.deepEqual(rewardFor({ side: "household", level: 0, oneOff: false }, DEFAULT_SETTINGS), { points: 15, cents: 0 });
+  assert.deepEqual(rewardFor({ side: "household", level: 3, oneOff: false }, DEFAULT_SETTINGS), { points: 75, cents: 0 });
   assert.deepEqual(rewardFor({ side: "household", level: 3, oneOff: true }, DEFAULT_SETTINGS), { points: 50, cents: 0 });
 });
 

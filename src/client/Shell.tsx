@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LEVELS, type Me } from "../shared/model.ts";
 import { formatCents, paysMoney } from "../shared/rules.ts";
-import { Bank } from "./bank/Bank.tsx";
+import { Shop } from "./shop/Shop.tsx";
 import { PaydayFlow } from "./bank/Payday.tsx";
 import { Wordmark } from "./components/Logo.tsx";
 import { Library } from "./library/Library.tsx";
@@ -9,7 +9,7 @@ import { Today } from "./today/Today.tsx";
 import { Profile } from "./you/Profile.tsx";
 import { Settings } from "./you/Settings.tsx";
 
-export type Tab = "today" | "library" | "bank" | "you";
+export type Tab = "today" | "library" | "shop" | "you";
 
 function TabIcon({ tab, on, name }: { tab: Tab; on: boolean; name: string }) {
   const c = on ? "#1E1B2E" : "#A19DB0";
@@ -28,19 +28,32 @@ function TabIcon({ tab, on, name }: { tab: Tab; on: boolean; name: string }) {
         {[[3, 3], [14.5, 3], [3, 14.5], [14.5, 14.5]].map(([x, y]) => <rect key={`${x}${y}`} x={x} y={y} width="8.5" height="8.5" rx="3" fill="none" stroke={c} strokeWidth="2.2" />)}
       </svg>
     );
+  // Shop: a little shopfront with an awning
   return (
-    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
-      <circle cx="13" cy="13" r="10" fill="none" stroke={c} strokeWidth="2.2" />
-      <path d="M16 9.5c-.8-.9-1.9-1.3-3-1.3-1.8 0-3 .9-3 2.2 0 3 6 1.6 6 4.6 0 1.4-1.3 2.3-3.1 2.3-1.3 0-2.5-.5-3.3-1.4M13 6.5v13" fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" />
+    <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke={c} strokeWidth="2.2" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 9.5 5 4h16l2 5.5" /><path d="M3 9.5c0 1.6 1.3 2.8 2.8 2.8s2.8-1.2 2.8-2.8c0 1.6 1.3 2.8 2.8 2.8S14.2 11.1 14.2 9.5c0 1.6 1.3 2.8 2.8 2.8s2.8-1.2 2.8-2.8c0 1.6 1.4 2.8 3.2 2.8" strokeLinecap="round" />
+      <path d="M5 12v10h16V12M10.5 22v-5.5h5V22" />
     </svg>
   );
 }
 
 /** Bottom tab bar on phones; a sidebar on wide screens */
-function TabBar({ tab, onTab, name, bank }: { tab: Tab; onTab: (t: Tab) => void; name: string; bank: boolean }) {
-  const tabs = ([["today", "Today"], ["library", "Library"], ["bank", "Bank"], ["you", "You"]] as [Tab, string][]).filter(([t]) => t !== "bank" || bank);
+function TabBar({ tab, onTab, name }: { tab: Tab; onTab: (t: Tab) => void; name: string }) {
+  const tabs = [["today", "Today"], ["library", "Library"], ["shop", "Shop"], ["you", "You"]] as [Tab, string][];
+  // Screens with something pinned to the bottom (the shop's counter) sit it just above the tab bar
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const set = () => document.documentElement.style.setProperty("--nav-h", window.matchMedia("(min-width: 1024px)").matches ? "0px" : `${el.offsetHeight}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    window.addEventListener("resize", set);
+    return () => { ro.disconnect(); window.removeEventListener("resize", set); };
+  }, []);
   return (
-    <nav aria-label="Main"
+    <nav ref={ref} aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-page/95 pb-[max(env(safe-area-inset-bottom),12px)] backdrop-blur lg:inset-y-0 lg:right-auto lg:w-60 lg:border-r lg:border-t-0 lg:bg-page lg:pb-0">
       <div className="hidden px-7 pb-8 pt-9 lg:block"><Wordmark size={40} /></div>
       <div className="mx-auto flex max-w-[560px] px-4 pt-2.5 lg:max-w-none lg:flex-col lg:gap-1 lg:px-3 lg:pt-0">
@@ -62,16 +75,14 @@ export function Shell({ me, onSignedOut, onSettingsChanged }: { me: Me; onSigned
   const [settings, setSettings] = useState(false);
   const [payday, setPayday] = useState<string | null>(null);
   const go = (t: Tab) => { setTab(t); setSettings(false); window.scrollTo(0, 0); };
-  // No Bank when chores earn points instead of money (payday still opens from Today if a payout is waiting)
-  const bank = !(me.settings.householdOn && me.settings.choreRewards === "points");
-  // Bank and You have their own colours; keep the phone's status bar matching
+  // Shop and You have their own colours; keep the phone's status bar matching
   useEffect(() => {
     const section = payday ? "bank" : tab;
     document.documentElement.dataset.section = section;
-    const page = section === "bank" ? "#FFF6E2" : section === "you" ? "#F2EEFC" : "#FFFFFF";
+    const page = section === "bank" || section === "shop" ? "#FFF6E2" : section === "you" ? "#F2EEFC" : "#FFFFFF";
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", page);
   }, [tab, payday]);
-  const nav: ReactNode = <TabBar tab={tab} onTab={go} name={me.user.name} bank={bank} />;
+  const nav: ReactNode = <TabBar tab={tab} onTab={go} name={me.user.name} />;
 
   // Changing household tasks can re-balance prices on the server: refresh, and say so if they moved
   useEffect(() => {
@@ -95,7 +106,7 @@ export function Shell({ me, onSignedOut, onSettingsChanged }: { me: Me; onSigned
   let screen: ReactNode;
   if (payday) screen = <PaydayFlow me={me} payday={payday} onDone={() => { setPayday(null); onSettingsChanged(); }} />;
   else if (tab === "library") screen = <Library me={me} nav={nav} />;
-  else if (tab === "bank" && bank) screen = <Bank me={me} nav={nav} onOpenPayday={setPayday} onSettingsChanged={onSettingsChanged} />;
+  else if (tab === "shop") screen = <Shop me={me} nav={nav} />;
   else if (tab === "you" && settings) screen = <>{<Settings me={me} onBack={() => { setSettings(false); window.scrollTo(0, 0); }} onChanged={onSettingsChanged} onSignedOut={onSignedOut} />}{nav}</>;
   else if (tab === "you") screen = <Profile me={me} nav={nav} onSettings={() => { setSettings(true); window.scrollTo(0, 0); }} />;
   else screen = <Today me={me} nav={nav} onOpenPayday={setPayday} onProfile={() => go("you")} onSettingsChanged={onSettingsChanged} />;

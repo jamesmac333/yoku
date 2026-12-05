@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CATEGORY_COLOUR, CHORE_BANK, CHORE_CATEGORIES, colourFor, ideasFor, STARTER_HABITS, type BankTask } from "../../shared/bank.ts";
-import { FREQUENCIES, LEVELS, type ChoreRewards, type ColourKey, type Frequency, type Level, type PayFrequency, type Weekday } from "../../shared/model.ts";
-import { addDays, appDate, frequencyLabel, likelyEarnings, pricesForGoal, takesDay } from "../../shared/rules.ts";
+import { FREQUENCIES, LEVELS, type TreatIcon as Icon, type ColourKey, type Frequency, type Level, type Weekday } from "../../shared/model.ts";
+import { appDate, frequencyLabel, takesDay } from "../../shared/rules.ts";
 import { FrequencyPicker } from "../components/FrequencyPicker.tsx";
-import { PriceReveal } from "../components/PriceReveal.tsx";
+import { Jar } from "../shop/Jar.tsx";
 import { WelcomeStory } from "../components/WelcomeStory.tsx";
 import { revealOnFocus, useLockedPage, useVisibleArea } from "../components/viewport.ts";
 import { api, type StepInput } from "../api.ts";
@@ -15,10 +15,6 @@ export interface ThemeDraft { name: string; colour: ColourKey; steps: StepInput[
 
 export const FREQ_LABEL = Object.fromEntries(FREQUENCIES.map((f) => [f, frequencyLabel(f)])) as Record<Frequency, string>;
 export const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const dollars = (cents: number) => "$" + (cents / 100).toFixed(2).replace(/\.00$/, "");
-// The daily-goal bonus starts at $1; it and exact prices can be changed later in Settings
-const DEFAULT_BONUS = 100;
-const toCents = (v: string) => Math.round(parseFloat(v.replace(/[^0-9.]/g, "") || "0") * 100);
 
 /** The habit open in the pop-up: a new one (i is null) or one already saved */
 interface OpenHabit { side: "personal" | "household"; i: number | null; habit: ThemeDraft }
@@ -26,7 +22,7 @@ interface OpenHabit { side: "personal" | "household"; i: number | null; habit: T
 /** Setup so far, kept on this device so leaving the site part-way through loses nothing */
 interface Draft {
   purpose: "personal" | "household" | "both" | null; screen: Screen; personalHabits: ThemeDraft[]; householdHabits: ThemeDraft[];
-  open: OpenHabit | null; payFrequency: PayFrequency; nextPayday: string; rewards: ChoreRewards; goal: string; cap: string; capTouched: boolean; perDay: number;
+  open: OpenHabit | null;
 }
 const draftKey = (uid: string) => `yoku:setup:${uid}`;
 function readDraft(uid: string): Partial<Draft> {
@@ -59,28 +55,16 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
   const [popped, setPopped] = useState<string | null>(null);
   // Which way the last move went, for the slide between steps
   const [dir, setDir] = useState<"fwd" | "back">("fwd");
-  const [payFrequency, setPayFrequency] = useState<PayFrequency>(draft.payFrequency ?? "fortnightly");
-  const [nextPayday, setNextPayday] = useState(draft.nextPayday && draft.nextPayday > today ? draft.nextPayday : addDays(today, 14));
-  const [rewards, setRewards] = useState<ChoreRewards>(draft.rewards ?? "money");
-  const [goal, setGoal] = useState(draft.goal ?? "40");
-  const [cap, setCap] = useState(draft.cap ?? "60");
-  // The cap follows the goal (1.5×) until it's changed by hand
-  const [capTouched, setCapTouched] = useState(draft.capTouched ?? false);
-  const [perDay, setPerDay] = useState(draft.perDay ?? 3);
   useEffect(() => {
-    writeDraft(userId, { purpose, screen, personalHabits, householdHabits, open, payFrequency, nextPayday, rewards, goal, cap, capTouched, perDay });
-  }, [userId, purpose, screen, personalHabits, householdHabits, open, payFrequency, nextPayday, rewards, goal, cap, capTouched, perDay]);
-  // Prices are shown with a little reveal once pay is filled in; changing pay hides them again
-  const [revealed, setRevealed] = useState(false);
-  const capCents = toCents(cap);
-  const goalCents = toCents(goal);
+    writeDraft(userId, { purpose, screen, personalHabits, householdHabits, open });
+  }, [userId, purpose, screen, personalHabits, householdHabits, open]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   // Before a choice, count the steps as if both were picked
   const personal = purpose !== "household";
   const household = purpose !== "personal";
-  const flow: Screen[] = ["purpose", ...(personal ? (["personal"] as Screen[]) : []), ...(household ? (["household", "rewards"] as Screen[]) : [])];
+  const flow: Screen[] = ["purpose", ...(personal ? (["personal"] as Screen[]) : []), ...(household ? (["household"] as Screen[]) : []), "rewards"];
   const index = flow.indexOf(screen);
   const last = index === flow.length - 1;
 
@@ -88,7 +72,6 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
     () => householdHabits.flatMap((h) => h.steps.map((s) => ({ ...s, category: h.name, colour: h.colour }))),
     [householdHabits],
   );
-  const prices = useMemo(() => pricesForGoal(chores, goalCents, payFrequency, perDay), [chores, payFrequency, goalCents, perDay]);
 
   const side = screen === "personal" || screen === "household" ? screen : null;
   const copy = side === "household" ? HOUSEHOLD_COPY : PERSONAL_COPY;
@@ -164,10 +147,10 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
       await api.completeOnboarding({
         personalOn: personal,
         householdOn: household,
-        choreRewards: rewards,
+        choreRewards: "points",
         themes: personal ? personalHabits : [],
         chores: household ? chores : [],
-        money: household && rewards === "money" ? { payFrequency, nextPayday, payCapCents: capCents, earnGoalCents: goalCents, choresPerDay: perDay, goalBonusCents: DEFAULT_BONUS, pricesCents: prices } : {},
+        money: {},
       });
       writeDraft(userId, null);
       onDone();
@@ -178,7 +161,7 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
   }
 
   const nextLabel = (s: Screen | undefined) =>
-    s === "personal" ? "Next: personal habits" : s === "household" ? "Next: household habits" : s === "rewards" ? "Next: rewards" : "Continue";
+    s === "personal" ? "Next: personal habits" : s === "household" ? "Next: household habits" : s === "rewards" ? "Next: your treat shop" : "Continue";
 
   // The main button for each step
   let button: { label: string; disabled: boolean; onClick: () => void } | null = null;
@@ -189,14 +172,8 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
     button = last ? { label: saving ? "Saving…" : "Done", disabled: saving || !n, onClick: finish } : { label: nextLabel(flow[index + 1]), disabled: !n, onClick: () => goScreen(1) };
     note = n ? "" : `Add at least one ${side === "personal" ? "habit" : "area"} to carry on`;
   } else if (screen === "rewards") {
-    const payOk = nextPayday > today && goalCents >= 500 && capCents >= goalCents;
-    if (rewards === "money" && !revealed) {
-      button = { label: "Work out my prices", disabled: !payOk, onClick: () => setRevealed(true) };
-      note = !(nextPayday > today) ? "Pick a payday after today" : goalCents < 500 ? "Set a goal of at least $5" : capCents < goalCents ? "Make the cap at least as big as your goal" : "";
-    } else {
-      button = { label: saving ? "Saving…" : "Fill my first pack", disabled: saving || (rewards === "money" && !payOk), onClick: finish };
-      note = "You can change any of this later in Settings.";
-    }
+    button = { label: saving ? "Saving…" : "Fill my first pack", disabled: saving, onClick: finish };
+    note = "You can stock the shop any time from the Shop tab.";
   }
 
   const page = PAGE[screen];
@@ -221,16 +198,8 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
           )}
           {screen === "rewards" && (
             <>
-              <Eyebrow colour={page.strong}>Household habits · Rewards</Eyebrow>
-              <Rewards value={rewards} onChange={setRewards} />
-              {rewards === "money" && (
-                <Payday {...{ payFrequency, nextPayday, goal, cap, prices, today, revealed, chores, perDay }}
-                  setPerDay={(n) => { setPerDay(n); setRevealed(false); }}
-                  setGoal={(g) => { setGoal(g); if (!capTouched) setCap(String(Math.round(toCents(g) * 1.5 / 100))); setRevealed(false); }}
-                  setPayFrequency={(f) => { setPayFrequency(f); setRevealed(false); }}
-                  setNextPayday={(d) => { setNextPayday(d); setRevealed(false); }}
-                  setCap={(c) => { setCap(c); setCapTouched(true); setRevealed(false); }} />
-              )}
+              <Eyebrow colour={page.strong}>Rewards · Your treat shop</Eyebrow>
+              <ShopIntro household={household} personal={personal} />
             </>
           )}
         </div>
@@ -265,7 +234,7 @@ function Eyebrow({ colour, children }: { colour: string; children: ReactNode }) 
 function Purpose({ name, value, onChange }: { name: string; value: string | null; onChange: (v: "personal" | "household" | "both") => void }) {
   const options: { key: "personal" | "household" | "both"; title: string; sub: string; pills: [Level, ColourKey][] }[] = [
     { key: "personal", title: "Personal habits", sub: "Things you want to get better at, like fitness or reading. Earns points.", pills: [[1, "fitness"]] },
-    { key: "household", title: "Household habits", sub: "Your jobs around the house, like dishes or the lawns. Earns pocket money or points.", pills: [[2, "cleaning"]] },
+    { key: "household", title: "Household habits", sub: "Your jobs around the house, like dishes or the lawns. Earns 1.5× points.", pills: [[2, "cleaning"]] },
     { key: "both", title: "Both", sub: "One pack with both mixed together.", pills: [[0, "creative"], [1, "garden"]] },
   ];
   return (
@@ -446,7 +415,7 @@ function HabitHome({ copy, habits, popped, strong, onOpen, onStart }: {
   const taken = (n: string) => habits.some((h) => h.name.toLowerCase() === n.toLowerCase());
   return (
     <>
-      <Eyebrow colour={strong}>{copy.side === "personal" ? "Personal habits · Earns points" : "Household habits · Your jobs at home"}</Eyebrow>
+      <Eyebrow colour={strong}>{copy.side === "personal" ? "Personal habits · Earns points" : "Household habits · Earns 1.5× points"}</Eyebrow>
       <Heading title={habits.length ? copy.listTitle : copy.pickTitle} sub={habits.length ? copy.listSub : copy.pickSub} />
       <div className="flex flex-col gap-3">
         {habits.map((h, i) => (
@@ -619,94 +588,38 @@ function HabitSheet({ copy, open, closing, others, onChange, onSave, onCancel, o
   );
 }
 
-// ---------- 4. How household habits are rewarded
-
-function Rewards({ value, onChange }: { value: ChoreRewards; onChange: (v: ChoreRewards) => void }) {
-  const options: { key: ChoreRewards; title: string; sub: string }[] = [
-    { key: "money", title: "Pocket money", sub: "Each household task earns a little money, based on how hard it is. You pay yourself on payday." },
-    { key: "points", title: "Points", sub: "Household tasks earn points, just like personal habits. No money involved." },
-  ];
+// ---------- 4. The treat shop: what points are for
+function ShopIntro({ household, personal }: { household: boolean; personal: boolean }) {
+  const jars: [Icon, ColourKey, string, string][] = [["coffee", "pets", "Fancy coffee", "about 2 days"], ["takeaway", "cooking", "Takeaway night", "about a week"], ["bag", "fitness", "Weekend away", "about 3 weeks"]];
+  const lines = [
+    personal && "Every personal habit you pop earns points.",
+    household && "Household habits earn 1.5× points. They help everyone, and they're the ones we put off.",
+    "Spend your points in your own treat shop, stocked with treats you choose.",
+    "Prices are set from your usual day, so treats are always within reach, never too easy.",
+  ].filter(Boolean) as string[];
   return (
-    <>
-      <Heading title="How should household habits be rewarded?" sub="Paying yourself is a great motivator, but it isn't for everyone. You can switch any time." />
-      <div className="flex flex-col gap-3" role="radiogroup" aria-label="Household habits earn">
-        {options.map((o) => {
-          const on = value === o.key;
-          return (
-            <button key={o.key} type="button" role="radio" aria-checked={on} onClick={() => onChange(o.key)}
-              className={`flex items-center gap-3.5 rounded-[22px] border-2 p-[18px] text-left ${on ? "border-ink bg-white" : "border-transparent bg-card"}`}>
-              <span aria-hidden="true" className="flex h-12 w-12 flex-none items-center justify-center rounded-full bg-chip text-lg font-extrabold">{o.key === "money" ? "$" : "pts"}</span>
-              <span className="flex flex-1 flex-col gap-1">
-                <span className="text-[17px] font-extrabold">{o.title}</span>
-                <span className="text-[13px] font-medium leading-snug text-quiet">{o.sub}</span>
-              </span>
-              <span aria-hidden="true" className={`flex h-6 w-6 flex-none items-center justify-center rounded-full border-2 text-[13px] font-extrabold text-white ${on ? "border-ink bg-ink" : "border-[#C9C6D3] bg-white"}`}>{on ? <CheckIcon size={12} /> : null}</span>
-            </button>
-          );
-        })}
-      </div>
-    </>
-  );
-}
-
-// ---------- Pocket money: pay details, then what each difficulty is worth
-
-type ChoreItem = StepInput & { category: string; colour: ColourKey };
-
-function Payday(p: {
-  payFrequency: PayFrequency; setPayFrequency: (f: PayFrequency) => void; nextPayday: string; setNextPayday: (d: string) => void;
-  goal: string; setGoal: (g: string) => void; perDay: number; setPerDay: (n: number) => void; cap: string; setCap: (c: string) => void; prices: number[]; today: string; revealed: boolean; chores: ChoreItem[];
-}) {
-  const period = p.payFrequency === "monthly" ? "month" : p.payFrequency === "weekly" ? "week" : "fortnight";
-  const row = "flex items-center justify-between gap-3 border-b border-line py-3.5";
-  return (
-    <>
-      <p className="m-0 -mb-1 text-sm font-medium leading-relaxed text-quiet">
-        Pop a household task and its price goes into your Bank. Harder tasks earn more. Tell us about your pay and we'll work out what each one is worth.
-      </p>
-      <div className="flex flex-col rounded-[22px] bg-card px-[18px] py-1">
-        <label className={row}>
-          <span className="text-[15px] font-extrabold">When's your next payday?</span>
-          <input type="date" min={addDays(p.today, 1)} value={p.nextPayday} onChange={(e) => p.setNextPayday(e.target.value)}
-            className="rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-base font-extrabold text-ink" />
-        </label>
-        <div className="flex flex-col gap-2.5 border-b border-line py-3.5">
-          <span className="text-[15px] font-extrabold">How often are you paid?</span>
-          <div className="flex flex-wrap gap-2">
-            {(["weekly", "fortnightly", "monthly"] as PayFrequency[]).map((f) => (
-              <Chip key={f} on={p.payFrequency === f} onClick={() => p.setPayFrequency(f)}>{f[0].toUpperCase() + f.slice(1)}</Chip>
-            ))}
-          </div>
+    <div className="flex flex-col gap-5">
+      <h1 className="m-0 text-[30px] font-extrabold leading-[1.1] tracking-[-0.02em]">Pop pills, earn points, treat yourself</h1>
+      <div className="relative overflow-hidden rounded-[24px] bg-white/80 px-4 pb-4 pt-0">
+        <div className="-mx-4 flex h-6" aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <span key={i} className={`flex-1 rounded-b-full ${i % 2 ? "bg-white" : "bg-[#F2B53C]"}`} />)}</div>
+        <div className="mt-4 flex items-start justify-around">
+          {jars.map(([icon, colour, name, about]) => (
+            <span key={name} className="flex w-[30%] flex-col items-center gap-1.5 text-center">
+              <Jar icon={icon} colour={colour} />
+              <span className="text-[13px] font-extrabold leading-tight">{name}</span>
+              <span className="text-[11px] font-bold text-quiet">{about}</span>
+            </span>
+          ))}
         </div>
-        <div className={row}>
-          <span className="flex flex-col gap-0.5"><span className="text-[15px] font-extrabold">Household jobs on a typical day</span>
-            <span className="text-xs font-medium text-quiet">Roughly how many you'll do. Prices assume this many</span></span>
-          <span className="flex items-center gap-2">
-            <button type="button" aria-label="Fewer a day" onClick={() => p.setPerDay(Math.max(1, p.perDay - 1))} className="flex h-9 w-9 items-center justify-center rounded-full border-[1.5px] border-line bg-white text-ink"><MinusIcon /></button>
-            <span className="min-w-[20px] text-center text-lg font-extrabold">{p.perDay}</span>
-            <button type="button" aria-label="More a day" onClick={() => p.setPerDay(Math.min(20, p.perDay + 1))} className="flex h-9 w-9 items-center justify-center rounded-full border-[1.5px] border-line bg-white text-ink"><PlusIcon /></button>
-          </span>
-        </div>
-        <label className={row}>
-          <span className="flex flex-col gap-0.5"><span className="text-[15px] font-extrabold">What would you like to earn?</span>
-            <span className="text-xs font-medium text-quiet">Your goal each {period}. Prices are set so you'd reach it</span></span>
-          <span className="flex items-center gap-1 text-[15px] font-extrabold">$
-            <input inputMode="decimal" value={p.goal} onChange={(e) => p.setGoal(e.target.value)} aria-label="Goal in dollars"
-              className="w-24 rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-right text-base font-extrabold text-ink" />
-          </span>
-        </label>
-        <label className="flex items-center justify-between gap-3 py-3.5">
-          <span className="flex flex-col gap-0.5"><span className="text-[15px] font-extrabold">Payout cap</span>
-            <span className="text-xs font-medium text-quiet">The most you'll ever pay yourself each {period}, for big weeks</span></span>
-          <span className="flex items-center gap-1 text-[15px] font-extrabold">$
-            <input inputMode="decimal" value={p.cap} onChange={(e) => p.setCap(e.target.value)} aria-label="Payout cap in dollars"
-              className="w-24 rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-right text-base font-extrabold text-ink" />
-          </span>
-        </label>
       </div>
-      {p.revealed && <PriceReveal prices={p.prices} likelyCents={likelyEarnings(p.chores, p.prices, p.payFrequency, p.perDay)} capCents={toCents(p.cap)} payFrequency={p.payFrequency} />}
-      {p.revealed && <span className="-mt-2 text-xs font-semibold text-quiet">You can fine-tune any price, your goal and your cap in Settings.</span>}
-    </>
+      <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+        {lines.map((l) => (
+          <li key={l} className="flex items-start gap-3 text-[15px] font-semibold leading-snug">
+            <span aria-hidden="true" className="mt-0.5 flex h-6 w-6 flex-none items-center justify-center rounded-full bg-[#E0A126] text-white"><CheckIcon size={11} /></span>{l}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

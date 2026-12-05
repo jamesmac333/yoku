@@ -3,6 +3,12 @@ import type { Frequency, Level, PayFrequency, Settings, Task, Weekday } from "./
 
 /** Points per level: Easy, Medium, Hard, Extreme */
 export const POINTS: Record<Level, number> = { 0: 10, 1: 20, 2: 35, 3: 50 };
+/** Household habits earn 1.5× (rounded to 5): they help everyone, and they're the ones we put off */
+export const HOUSEHOLD_BONUS = 1.5;
+export const HOUSEHOLD_POINTS: Record<Level, number> = { 0: 15, 1: 30, 2: 55, 3: 75 };
+/** Points a task earns when popped */
+export const pointsFor = (t: { side: "personal" | "household"; level: Level; oneOff?: boolean }) =>
+  t.side === "household" && !t.oneOff ? HOUSEHOLD_POINTS[t.level] : POINTS[t.level];
 /** Price weight per level used by the suggested-price formula */
 export const LEVEL_WEIGHT: Record<Level, number> = { 0: 1, 1: 2, 2: 3, 3: 5 };
 /** Expected times per week, for the price formula */
@@ -47,6 +53,13 @@ export function suggestPrices(
   return [0, 1, 2, 3].map((l) => roundToFiftyCents(unit * LEVEL_WEIGHT[l as Level])) as [number, number, number, number];
 }
 
+/** A treat's price: your usual day × the tier's days × the nudge, rounded to a tidy number */
+export function treatPrice(day: number, tier: "little" | "treat" | "big", nudge: number): number {
+  const days = tier === "little" ? 2 : tier === "treat" ? 7 : 21;
+  const n = day * days * (1 + Math.max(-0.25, Math.min(0.25, nudge)));
+  return n < 500 ? Math.round(n / 10) * 10 : n < 2000 ? Math.round(n / 50) * 50 : Math.round(n / 100) * 100;
+}
+
 /** What a pop earns, saved on the completion at pop time */
 /** Chores are switched on and earn money, so pay periods, prices, the Bank and payday all apply */
 export const paysMoney = (s: Pick<Settings, "householdOn" | "choreRewards">) => s.householdOn && s.choreRewards !== "points";
@@ -56,8 +69,9 @@ export function rewardFor(
   settings: Pick<Settings, "pricesCents" | "choreRewards">,
   taskPriceCents: number | null = null,
 ): { points: number; cents: number } {
-  if (item.side === "personal" || item.oneOff || settings.choreRewards === "points") return { points: POINTS[item.level], cents: 0 };
-  return { points: 0, cents: taskPriceCents ?? settings.pricesCents[item.level] };
+  // Pocket money is retired: every pop earns points, household habits 1.5×. (Old pops keep the cents they earned.)
+  void settings; void taskPriceCents;
+  return { points: pointsFor(item), cents: 0 };
 }
 
 /**

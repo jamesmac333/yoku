@@ -16,7 +16,7 @@ const STEPS = [
   { colour: "#7B68D9", text: "Pick a few healthy habits.", sub: "Ones you want to start, or keep track of." },
   { colour: "#3FA9BD", text: "Break each one into small tasks you can repeat daily, weekly or monthly.", sub: "Keep some easy for rough days, and some bigger for good ones." },
   { colour: "#E0A126", text: "Each morning, say how you're feeling.", sub: "Yoku suggests tasks to match, and you set a goal for what you can manage." },
-  { colour: "#E98A57", text: "Pop each task as you do it.", sub: "Earn points, or pocket money for jobs at home that adds up to payday." },
+  { colour: "#E98A57", text: "Pop each task as you do it.", sub: "Earn points (1.5× for jobs at home) and spend them on treats in your own shop." },
 ];
 
 const tag = (name: string, colour: ColourKey) => (
@@ -91,7 +91,7 @@ function Scene({ step, p, ease }: { step: number; p: number; ease: Ease }) {
       </div>
     );
   }
-  const cells: [string, Level, ColourKey, string][] = [["10 push-ups", 0, "fitness", "+10 pts"], ["Dishes", 1, "cooking", "+$3"], ["Read", 0, "hobby", "+10 pts"]];
+  const cells: [string, Level, ColourKey, string][] = [["10 push-ups", 0, "fitness", "+10 pts"], ["Dishes", 1, "cooking", "+30 pts"], ["Read", 0, "hobby", "+10 pts"]];
   const pops = [0.25, 0.48, 0.71];
   const done = sub(p, 0.82, 1);
   return (
@@ -117,11 +117,11 @@ function Scene({ step, p, ease }: { step: number; p: number; ease: Ease }) {
       <span className="flex items-center gap-2 rounded-[16px] border-[1.5px] border-goal-deep bg-goal px-3.5 py-2"
         style={{ opacity: done, transform: `translateY(${(1 - ease(done)) * 24}px) scale(${0.85 + ease(done) * 0.15})` }}>
         <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="#1E1B2E" /><path d="M5.5 10.5 8.5 13.5 14.5 7" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        <span className="text-[13px] font-extrabold">Daily goal reached · 30 pts · $3</span>
+        <span className="text-[13px] font-extrabold">Daily goal reached · 50 pts</span>
       </span>
       <span className="flex items-center gap-1.5 rounded-full border-[1.5px] border-[#FFA982] bg-[#FFE4D2] px-3 py-1 text-xs font-extrabold"
         style={{ opacity: sub(p, 0.9, 1), transform: `translateY(${(1 - sub(p, 0.9, 1)) * 14}px)` }}>
-        $3 added to your payday total
+        50 points closer to a treat
       </span>
     </div>
   );
