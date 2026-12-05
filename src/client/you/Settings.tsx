@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { LEVELS, type Me, type PayFrequency, type Settings as S, type Task } from "../../shared/model.ts";
-import { addDays, appDate, formatCents, likelyEarnings, paysMoney, pricesForGoal, suggestedGoal } from "../../shared/rules.ts";
-import { PriceReveal } from "../components/PriceReveal.tsx";
+import { type Me, type Settings as S } from "../../shared/model.ts";
 import { api } from "../api.ts";
 import { Sheet } from "../components/Sheet.tsx";
 import { canTapFeel } from "../today/feel.ts";
-import { Chip, FIELD, PrimaryButton, TextButton, PlusIcon, MinusIcon, Switch } from "../components/ui.tsx";
+import { SplitPie } from "../components/SplitPie.tsx";
+import { earnsText } from "../../shared/rules.ts";
+import type { SplitView } from "../../shared/model.ts";
+import { FIELD, PrimaryButton, TextButton, PlusIcon, MinusIcon, Switch } from "../components/ui.tsx";
 
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -28,21 +29,6 @@ function Row({ label, sub, children }: { label: string; sub?: string; children?:
 
 const INPUT = "rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-base font-extrabold text-ink outline-none focus:border-ink";
 
-/** A dollar amount that saves when you leave the box */
-function Money({ cents, onSave, label, max = 100_000 }: { cents: number; onSave: (c: number) => void; label: string; max?: number }) {
-  const [v, setV] = useState((cents / 100).toFixed(2));
-  const commit = () => {
-    const c = Math.round(parseFloat(v || "0") * 100);
-    if (!Number.isFinite(c) || c < 0 || c > max) { setV((cents / 100).toFixed(2)); return; }
-    setV((c / 100).toFixed(2));
-    if (c !== cents) onSave(c);
-  };
-  return (
-    <span className="flex items-center gap-1 font-extrabold">$<input inputMode="decimal" aria-label={label} value={v} onChange={(e) => setV(e.target.value)}
-      onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} className={`${INPUT} w-[88px] text-right`} /></span>
-  );
-}
-
 const HOURS = [0, 1, 2, 3, 4, 5, 6];
 const hourText = (h: number) => (h === 0 ? "Midnight" : `${h}am`);
 const zones = (() => { try { return (Intl as unknown as { supportedValuesOf: (k: string) => string[] }).supportedValuesOf("timeZone"); } catch { return []; } })();
@@ -54,17 +40,6 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
   const [saved, setSaved] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const today = appDate(new Date(), s.timeZone, s.dayStartHour);
-  // Household tasks, to work out prices from the earnings goal and what they add up to
-  const [chores, setChores] = useState<Task[]>([]);
-  const [recalc, setRecalc] = useState<{ prices: [number, number, number, number]; goal: number } | null>(null);
-  const money = paysMoney(s);
-  useEffect(() => {
-    if (money) api.tasks().then((t) => setChores(t.filter((x) => x.side === "household" && !x.archived))).catch(() => {});
-  }, [money]);
-  const goal = s.earnGoalCents ?? suggestedGoal(s.payCapCents);
-  const period = s.payFrequency === "weekly" ? "week" : s.payFrequency === "monthly" ? "month" : "fortnight";
-  const likely = likelyEarnings(chores, s.pricesCents, s.payFrequency, s.choresPerDay);
 
   async function save(patch: Partial<S>) {
     setError("");
@@ -76,14 +51,25 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
       onChanged();
     } catch (e) { setS(before); setError((e as Error).message); }
   }
+  // The points split, loaded when both kinds of habit are on
+  const [split, setSplit] = useState<SplitView | null>(null);
+  useEffect(() => { if (s.personalOn && s.householdOn) api.split().then(setSplit).catch(() => {}); }, [s.personalOn, s.householdOn]);
+  async function saveSplit(n: number) {
+    setError("");
+    try {
+      const v = await api.setSplit(n);
+      setSplit(v);
+      setS((x) => ({ ...x, split: v.split, personalX: v.personalX, householdX: v.householdX }));
+      setSaved(true); setTimeout(() => setSaved(false), 1400);
+      onChanged();
+    } catch (e) { setError((e as Error).message); }
+  }
+
   async function saveName() {
     const n = name.trim();
     if (!n || n === me.user.name) { setName(me.user.name); return; }
     try { await api.updateMe(n); onChanged(); setSaved(true); setTimeout(() => setSaved(false), 1400); } catch (e) { setError((e as Error).message); }
   }
-
-  // Earning money needs a payday in the future; offer one two weeks out if there isn't one
-  const payday = (r: S["choreRewards"]): Partial<S> => (r === "money" && (!s.nextPayday || s.nextPayday <= today) ? { nextPayday: addDays(today, 14) } : {});
 
   const goalNote = !s.goalEnabled ? "Points still count, with no target" : s.goalPoints ? `${s.goalPoints} points a day` : "Yoku suggests one after 14 days";
 
@@ -105,13 +91,23 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
       </Section>
 
       <Section title="What you track">
-        <Row label="Personal habits" sub="Small tasks that build your habits, for points">
+        <Row label="Personal habits" sub={`Small tasks that build your habits, for ${s.split ? earnsText("personal", s) : "points"}`}>
           <Switch label="Personal habits" on={s.personalOn} onChange={(v) => save({ personalOn: v })} />
         </Row>
-        <Row label="Household habits" sub="Jobs around the house, for 1.5× points">
+        <Row label="Household habits" sub={`Jobs around the house, for ${earnsText("household", s)}`}>
           <Switch label="Household habits" on={s.householdOn} onChange={(v) => save({ householdOn: v })} />
         </Row>
       </Section>
+
+      {s.personalOn && s.householdOn && (
+        <Section title="Where your points come from">
+          <div className="flex flex-col gap-3 py-4">
+            <span className="text-sm font-semibold leading-snug text-quiet">Drag the handle to split your points. Task values change to match what you usually do; points you've already earned stay as they are.</span>
+            {split ? <SplitPie value={split.split} mix={split.mix} onChange={saveSplit} /> : <span className="h-[320px]" />}
+            {split && !split.set && <span className="text-center text-xs font-bold text-quiet">This is what you earn now. Move it to set your own split.</span>}
+          </div>
+        </Section>
+      )}
 
       <Section title="Daily goal">
         <Row label="Daily goal" sub={goalNote}>
@@ -126,61 +122,7 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
             </span>
           </Row>
         )}
-        {s.goalEnabled && paysMoney(s) && (
-          <Row label="Goal bonus" sub="Added to your pay on days you reach it">
-            <Money label="Goal bonus" cents={s.goalBonusCents} max={10_000} onSave={(c) => save({ goalBonusCents: c })} />
-          </Row>
-        )}
       </Section>
-
-      {paysMoney(s) && (
-        <Section title="Pay">
-          <div className="flex flex-col gap-2.5 border-b border-[#E9E7EE] py-3">
-            <span className="text-[15px] font-extrabold">How often you're paid</span>
-            <span className="flex gap-1.5">{(["weekly", "fortnightly", "monthly"] as PayFrequency[]).map((f) => (
-              <Chip key={f} small on={s.payFrequency === f} onClick={() => save({ payFrequency: f })}>{f[0].toUpperCase() + f.slice(1)}</Chip>
-            ))}</span>
-          </div>
-          <Row label="Next payday">
-            <input type="date" aria-label="Next payday" min={addDays(today, 1)} value={s.nextPayday ?? ""} className={INPUT}
-              onChange={(e) => { if (e.target.value && e.target.value > today) save({ nextPayday: e.target.value }); }} />
-          </Row>
-          <Row label="Earnings goal" sub={s.earnGoalCents === null ? `Not set yet. ${formatCents(goal)} is a good start` : s.earnGoalCents > s.payCapCents ? "Higher than your cap, so you'd never reach it" : `What you'd like to earn each ${period}`}>
-            <Money key={`goal-${goal}`} label="Earnings goal" cents={goal} onSave={(c) => save({ earnGoalCents: c })} />
-          </Row>
-          <Row label="Household tasks on a typical day" sub="Prices assume about this many, so keeping lots of tasks as options doesn't make each one worth less">
-            <span className="flex items-center gap-2">
-              <button type="button" aria-label="Fewer a day" onClick={() => save({ choresPerDay: Math.max(1, s.choresPerDay - 1) })} className="flex h-9 w-9 items-center justify-center rounded-full border-[1.5px] border-line bg-white text-ink"><MinusIcon /></button>
-              <span className="min-w-[24px] text-center text-lg font-extrabold">{s.choresPerDay}</span>
-              <button type="button" aria-label="More a day" onClick={() => save({ choresPerDay: Math.min(20, s.choresPerDay + 1) })} className="flex h-9 w-9 items-center justify-center rounded-full border-[1.5px] border-line bg-white text-ink"><PlusIcon /></button>
-            </span>
-          </Row>
-          <Row label="Re-balance prices automatically"
-            sub={s.autoPrices ? "When you add or change household tasks, prices shift to keep you near your goal" : "Off, because you set a price by hand"}>
-            <Switch label="Re-balance prices automatically" on={s.autoPrices} onChange={(v) => save(v ? { autoPrices: true, earnGoalCents: goal } : { autoPrices: false })} />
-          </Row>
-          <Row label="Pay cap" sub={`The most you'll ever pay yourself each ${period}`}>
-            <Money label="Pay cap" cents={s.payCapCents} onSave={(c) => save({ payCapCents: c })} />
-          </Row>
-          {LEVELS.map((l, i) => (
-            <Row key={l} label={`${l} task`} sub={i === 0 ? "What each level pays, unless a task has its own price" : undefined}>
-              <Money key={`${l}-${s.pricesCents[i]}`} label={`${l} task price`} cents={s.pricesCents[i]} onSave={(c) => { const p = [...s.pricesCents] as S["pricesCents"]; p[i] = c; save({ pricesCents: p }); }} />
-            </Row>
-          ))}
-          <div className="flex flex-col gap-2.5 py-3">
-            {chores.length > 0 && (
-              <span className="text-[13px] font-semibold leading-relaxed text-quiet">
-                At these prices, doing about {Math.min(s.choresPerDay, 99)} household task{s.choresPerDay === 1 ? "" : "s"} a day earns about <b className="text-ink">{formatCents(likely)}</b> a {period}
-                {Math.abs(likely - goal) > goal * 0.15 ? `, not quite your ${formatCents(goal)} goal.` : ", right around your goal."}
-              </span>
-            )}
-            <button type="button" disabled={!chores.length} onClick={() => setRecalc({ prices: pricesForGoal(chores, goal, s.payFrequency, s.choresPerDay), goal })}
-              className="self-start rounded-full border-0 bg-chip px-4 py-2 text-[13px] font-extrabold whitespace-nowrap py-2.5 text-ink disabled:opacity-30">
-              Recalculate my prices from my goal
-            </button>
-          </div>
-        </Section>
-      )}
 
       <Section title="Your day">
         <Row label="New day starts at" sub="Late nights still count as the day before">
@@ -217,16 +159,6 @@ export function Settings({ me, onBack, onChanged, onSignedOut }: { me: Me; onBac
           <button type="button" onClick={() => setDeleting(true)} className="rounded-full border-0 bg-[#FDE4E4] px-4 py-2 text-[13px] font-extrabold whitespace-nowrap text-[#C4363B]">Delete</button>
         </Row>
       </Section>
-      {recalc && (
-        <Sheet title="New prices" onClose={() => setRecalc(null)}>
-          <div className="flex flex-col gap-4">
-            <PriceReveal prices={recalc.prices} likelyCents={likelyEarnings(chores, recalc.prices, s.payFrequency, s.choresPerDay)} capCents={s.payCapCents} payFrequency={s.payFrequency} scroll={false} />
-            <span className="text-xs font-semibold leading-relaxed text-quiet">Worked out from your {formatCents(recalc.goal)} goal and your household tasks. Tasks with their own price keep it.</span>
-            <PrimaryButton onClick={() => { save({ pricesCents: recalc.prices, earnGoalCents: recalc.goal, autoPrices: true }); setRecalc(null); }}>Use these prices</PrimaryButton>
-            <TextButton quiet onClick={() => setRecalc(null)}>Keep mine</TextButton>
-          </div>
-        </Sheet>
-      )}
       {resetting && <StartOverSheet onClose={() => setResetting(false)} onDone={onChanged} />}
       {deleting && <DeleteAccountSheet onClose={() => setDeleting(false)} onDone={onSignedOut} />}
 

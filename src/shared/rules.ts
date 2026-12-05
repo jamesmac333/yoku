@@ -6,9 +6,58 @@ export const POINTS: Record<Level, number> = { 0: 10, 1: 20, 2: 35, 3: 50 };
 /** Household habits earn 1.5× (rounded to 5): they help everyone, and they're the ones we put off */
 export const HOUSEHOLD_BONUS = 1.5;
 export const HOUSEHOLD_POINTS: Record<Level, number> = { 0: 15, 1: 30, 2: 55, 3: 75 };
-/** Points a task earns when popped */
-export const pointsFor = (t: { side: "personal" | "household"; level: Level; oneOff?: boolean }) =>
-  t.side === "household" && !t.oneOff ? HOUSEHOLD_POINTS[t.level] : POINTS[t.level];
+/**
+ * Where your points come from: you pick a split (say 30% personal, 70% household) and each side gets a multiplier
+ * that makes your usual mix of pops earn that split. With no split set, the standard is personal 1×, household 1.5×.
+ */
+export interface Weights { personalX?: number | null; householdX?: number | null }
+export const STANDARD = { personal: 1, household: 1.5 } as const;
+/** A side's multiplier, standard if none is set */
+export const multiplierOf = (side: "personal" | "household", w?: Weights | null) =>
+  (side === "household" ? w?.householdX : w?.personalX) ?? STANDARD[side];
+
+/** Points a task earns when popped. One-offs earn plain points whatever the split */
+export const pointsFor = (t: { side: "personal" | "household"; level: Level; oneOff?: boolean }, w?: Weights | null) => {
+  if (t.oneOff) return POINTS[t.level];
+  const m = t.side === "household" ? w?.householdX : w?.personalX;
+  if (m == null) return t.side === "household" ? HOUSEHOLD_POINTS[t.level] : POINTS[t.level];
+  return Math.max(5, Math.round((POINTS[t.level] * m) / 5) * 5);
+};
+
+/**
+ * Multipliers that make a mix of pops earn the split. The mix is each side's points before any multiplier.
+ * The day's total stays what it would be at the standard, so only the split moves.
+ * Kept between 0.2× and 5×, to the nearest 0.05. Null if either side has nothing to go on.
+ */
+export function weightsForSplit(split: number, mix: { personal: number; household: number }): { personalX: number; householdX: number } | null {
+  if (!(mix.personal > 0) || !(mix.household > 0)) return null;
+  const total = mix.personal * STANDARD.personal + mix.household * STANDARD.household;
+  const tidy = (x: number) => Math.round(Math.min(5, Math.max(0.2, x)) * 20) / 20;
+  let personalX = ((split / 100) * total) / mix.personal, householdX = (((100 - split) / 100) * total) / mix.household;
+  // The side you put first never earns less per task than the other. If you already do so much of it that
+  // the split would make it cheaper, both sides earn the same and you simply get more than your split from it.
+  const first = split > 50 ? "personal" : split < 50 ? "household" : null;
+  if ((first === "personal" && personalX < householdX) || (first === "household" && householdX < personalX)) {
+    personalX = householdX = total / (mix.personal + mix.household);
+  }
+  return { personalX: tidy(personalX), householdX: tidy(householdX) };
+}
+/** The personal share (%) a mix earns with these weights */
+export const shareOf = (mix: { personal: number; household: number }, w?: Weights | null) => {
+  const p = mix.personal * multiplierOf("personal", w), h = mix.household * multiplierOf("household", w);
+  return p + h > 0 ? Math.round((p / (p + h)) * 100) : 50;
+};
+/** How a side earns, for labels: "70% of your points" with a split, otherwise the standard multiplier */
+export const earnsText = (side: "personal" | "household", s: Weights & { split?: number | null }) =>
+  s.split ? `${side === "personal" ? s.split : 100 - s.split}% of your points` : `${STANDARD[side]}× points`;
+/** A task list's mix: each task's points times how often it comes round */
+export const mixOfTasks = (tasks: { side: "personal" | "household"; level: Level; frequency: Frequency }[]) => {
+  const mix = { personal: 0, household: 0 };
+  for (const t of tasks) mix[t.side] += POINTS[t.level] * TIMES_PER_WEEK[t.frequency];
+  return mix;
+};
+/** Rounded to the nearest 10%, between 10% and 90% */
+export const tidySplit = (n: number) => Math.min(90, Math.max(10, Math.round(n / 10) * 10));
 /** Price weight per level used by the suggested-price formula */
 export const LEVEL_WEIGHT: Record<Level, number> = { 0: 1, 1: 2, 2: 3, 3: 5 };
 /** Expected times per week, for the price formula */
@@ -23,35 +72,9 @@ export function frequencyLabel(f: Frequency): string {
 }
 /** Only weekly, fortnightly and monthly tasks have a preferred day */
 export const takesDay = (f: Frequency) => f === "weekly" || f === "fortnightly" || f === "monthly";
-export const WEEKS_PER_PERIOD: Record<PayFrequency, number> = { weekly: 1, fortnightly: 2, monthly: 52 / 12 };
 /** Morning recommendations shown before "see all", by energy */
 /** How many suggestions the morning screen shows, personal and household together, by mood. The rest are a tap away, grouped by habit */
 export const ENERGY_COUNT = { low: 3, steady: 5, bright: 7 } as const;
-
-/** Round cents to the nearest 50c, never below 50c */
-export function roundToFiftyCents(cents: number): number {
-  return Math.max(50, Math.round(cents / 50) * 50);
-}
-
-/**
- * Suggested chore prices for each level.
- * price = round to $0.50 of ((cap − bonus budget) × 0.9 / Σ(weight × times per week × weeks per period) × level weight)
- * The 10% headroom and the bonus budget keep a typical period comfortably under the cap.
- */
-export function suggestPrices(
-  chores: Pick<Task, "level" | "frequency">[],
-  payCapCents: number,
-  payFrequency: PayFrequency,
-  goal: { enabled: boolean; bonusCents: number },
-): [number, number, number, number] {
-  const weeks = WEEKS_PER_PERIOD[payFrequency];
-  const bonusBudget = goal.enabled ? goal.bonusCents * Math.round(weeks * 7) : 0;
-  const pool = Math.max(0, payCapCents - bonusBudget) * 0.9;
-  const units = chores.reduce((sum, c) => sum + LEVEL_WEIGHT[c.level] * TIMES_PER_WEEK[c.frequency] * weeks, 0);
-  if (units === 0 || pool === 0) return [150, 300, 450, 750];
-  const unit = pool / units;
-  return [0, 1, 2, 3].map((l) => roundToFiftyCents(unit * LEVEL_WEIGHT[l as Level])) as [number, number, number, number];
-}
 
 /** A treat's price: your usual day × the tier's days × the nudge, rounded to a tidy number */
 export function treatPrice(day: number, tier: "little" | "treat" | "big", nudge: number): number {
@@ -61,17 +84,14 @@ export function treatPrice(day: number, tier: "little" | "treat" | "big", nudge:
 }
 
 /** What a pop earns, saved on the completion at pop time */
-/** Chores are switched on and earn money, so pay periods, prices, the Bank and payday all apply */
-export const paysMoney = (s: Pick<Settings, "householdOn" | "choreRewards">) => s.householdOn && s.choreRewards !== "points";
-
 export function rewardFor(
   item: { side: "personal" | "household"; level: Level; oneOff: boolean },
-  settings: Pick<Settings, "pricesCents" | "choreRewards">,
+  settings: Weights,
   taskPriceCents: number | null = null,
 ): { points: number; cents: number } {
-  // Pocket money is retired: every pop earns points, household habits 1.5×. (Old pops keep the cents they earned.)
-  void settings; void taskPriceCents;
-  return { points: pointsFor(item), cents: 0 };
+  // Pocket money is retired: every pop earns points, weighted by your split. (Old pops keep the cents they earned.)
+  void taskPriceCents;
+  return { points: pointsFor(item, settings), cents: 0 };
 }
 
 /**
@@ -142,21 +162,6 @@ export function goalReview(dailyPoints: number[], goal: number): { kind: "lower"
   return null;
 }
 
-/** What to pay yourself: the lower of what was earned and the cap. The first period gets the full cap. */
-export const payout = (earnedCents: number, payCapCents: number) => Math.min(earnedCents, payCapCents);
-
-/** The payday after this one */
-export function nextPaydayAfter(payday: string, frequency: PayFrequency): string {
-  if (frequency === "weekly") return addDays(payday, 7);
-  if (frequency === "fortnightly") return addDays(payday, 14);
-  const d = new Date(payday + "T00:00:00Z");
-  const day = d.getUTCDate();
-  const next = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
-  const lastDay = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
-  next.setUTCDate(Math.min(day, lastDay));
-  return next.toISOString().slice(0, 10);
-}
-
 export function formatCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
 }
@@ -168,43 +173,3 @@ export function formatCents(cents: number): string {
 export function recommendRank(frequency: Frequency, score: number | null, popsLast30Days: number): number {
   return Math.min(score ?? 0.3, 3) + (frequency === "daily" ? 0.5 : 0) + Math.min(popsLast30Days, 10) * 0.1;
 }
-
-// ---------- Earnings goal
-
-const STARTING_PRICES: [number, number, number, number] = [150, 300, 450, 750];
-
-type PricedTask = Pick<Task, "level" | "frequency"> & { priceCents?: number | null };
-
-/**
- * The share of your planned household tasks you'll actually do, given how many you do on a typical day.
- * Lots of tasks kept as options shouldn't make each one worth less: you only pick a few each day.
- * With no daily number, it assumes you do them all.
- */
-export function shareDone(tasks: PricedTask[], payFrequency: PayFrequency, perDay?: number | null): number {
-  if (!perDay) return 1;
-  const weeks = WEEKS_PER_PERIOD[payFrequency];
-  const planned = tasks.reduce((sum, t) => sum + TIMES_PER_WEEK[t.frequency] * weeks, 0);
-  return planned ? Math.min(1, (perDay * 7 * weeks) / planned) : 1;
-}
-
-/** Prices that earn about the goal each pay period, doing your usual number of household tasks a day (or all of them) */
-export function pricesForGoal(tasks: PricedTask[], goalCents: number, payFrequency: PayFrequency, perDay?: number | null): [number, number, number, number] {
-  const weeks = WEEKS_PER_PERIOD[payFrequency];
-  const share = shareDone(tasks, payFrequency, perDay);
-  // Tasks with their own price keep it, and what they earn comes off the goal first
-  const fixed = share * tasks.reduce((sum, t) => sum + (t.priceCents ?? 0) * TIMES_PER_WEEK[t.frequency] * weeks, 0);
-  const units = share * tasks.filter((t) => t.priceCents == null).reduce((sum, t) => sum + LEVEL_WEIGHT[t.level] * TIMES_PER_WEEK[t.frequency] * weeks, 0);
-  const left = goalCents - fixed;
-  if (!units || left <= 0) return STARTING_PRICES;
-  return ([0, 1, 2, 3] as Level[]).map((l) => Math.max(50, roundToFiftyCents((left / units) * LEVEL_WEIGHT[l]))) as [number, number, number, number];
-}
-
-/** Roughly what a pay period earns at these prices, doing your usual number of household tasks a day (or all of them). A task's own price wins */
-export function likelyEarnings(tasks: PricedTask[], prices: readonly number[], payFrequency: PayFrequency, perDay?: number | null): number {
-  const weeks = WEEKS_PER_PERIOD[payFrequency];
-  const share = shareDone(tasks, payFrequency, perDay);
-  return Math.round((share * tasks.reduce((sum, t) => sum + (t.priceCents ?? prices[t.level]) * TIMES_PER_WEEK[t.frequency] * weeks, 0)) / 50) * 50;
-}
-
-/** A starting goal for accounts that don't have one: about two-thirds of the cap, to the dollar */
-export const suggestedGoal = (payCapCents: number) => Math.max(500, Math.round((payCapCents * 2) / 3 / 100) * 100);

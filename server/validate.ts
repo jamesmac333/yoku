@@ -58,6 +58,12 @@ export const colour = (v: unknown) => {
   throw new BadInput("Colour isn't valid.");
 };
 
+/** A points split: the personal share, 10% to 90% in steps of 10 */
+export function splitValue(v: unknown): number {
+  if (typeof v !== "number" || !Number.isInteger(v) || v < 10 || v > 90 || v % 10 !== 0) throw new BadInput("Pick a split between 10% and 90%, in steps of 10.");
+  return v;
+}
+
 /** Only known settings, each checked; unknown keys are refused */
 export function settingsPatch(body: unknown): Partial<Settings> {
   if (!isObj(body)) throw new BadInput("Expected an object.");
@@ -146,8 +152,9 @@ export function onboarding(body: unknown) {
   for (const k of Object.keys(money)) {
     if (!["payFrequency", "nextPayday", "payCapCents", "earnGoalCents", "choresPerDay", "goalBonusCents", "pricesCents"].includes(k)) throw new BadInput(`Unexpected setting: ${k}`);
   }
-  // Pocket money is retired: household habits always earn points (1.5×) to spend in the treat shop
+  // Pocket money is retired: household habits always earn points to spend in the treat shop
   const choreRewards = "points" as const;
+  const split = body.split === undefined || body.split === null ? null : splitValue(body.split);
   return {
     personalOn,
     householdOn,
@@ -163,5 +170,6 @@ export function onboarding(body: unknown) {
       return { ...taskInput(c), category: text(c.category, "Category", 40), colour: colour(c.colour) };
     }),
     money,
+    split,
   };
 }

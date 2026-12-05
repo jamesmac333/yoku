@@ -5,6 +5,8 @@ import { appDate, frequencyLabel, takesDay } from "../../shared/rules.ts";
 import { FrequencyPicker } from "../components/FrequencyPicker.tsx";
 import { Gumball, Jar, TreatIcon } from "../shop/Jar.tsx";
 import { Sheet } from "../components/Sheet.tsx";
+import { SplitPie } from "../components/SplitPie.tsx";
+import { earnsText, mixOfTasks, shareOf, tidySplit } from "../../shared/rules.ts";
 import { WelcomeStory } from "../components/WelcomeStory.tsx";
 import { revealOnFocus, useLockedPage, useVisibleArea } from "../components/viewport.ts";
 import { api, type StepInput } from "../api.ts";
@@ -26,7 +28,7 @@ interface OpenHabit { side: "personal" | "household"; i: number | null; habit: T
 /** Setup so far, kept on this device so leaving the site part-way through loses nothing */
 interface Draft {
   purpose: "personal" | "household" | "both" | null; screen: Screen; personalHabits: ThemeDraft[]; householdHabits: ThemeDraft[];
-  open: OpenHabit | null; treats?: Partial<Record<Tier, TreatDraft>>;
+  open: OpenHabit | null; treats?: Partial<Record<Tier, TreatDraft>>; split?: number | null;
 }
 const draftKey = (uid: string) => `yoku:setup:${uid}`;
 function readDraft(uid: string): Partial<Draft> {
@@ -52,6 +54,8 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
   const [purpose, setPurpose] = useState<"personal" | "household" | "both" | null>(draft.purpose ?? null);
   const [screen, setScreen] = useState<Screen>(draft.screen ?? "purpose");
   const [treats, setTreats] = useState<Partial<Record<Tier, TreatDraft>>>(draft.treats ?? {});
+  // Their points split: null until they move the pie, which keeps the standard (household 1.5×)
+  const [split, setSplit] = useState<number | null>(draft.split ?? null);
   const [picking, setPicking] = useState<Tier | null>(null);
   const [personalHabits, setPersonalHabits] = useState<ThemeDraft[]>(draft.personalHabits ?? []);
   const [householdHabits, setHouseholdHabits] = useState<ThemeDraft[]>(draft.householdHabits ?? []);
@@ -62,8 +66,8 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
   // Which way the last move went, for the slide between steps
   const [dir, setDir] = useState<"fwd" | "back">("fwd");
   useEffect(() => {
-    writeDraft(userId, { purpose, screen, personalHabits, householdHabits, open, treats });
-  }, [userId, purpose, screen, personalHabits, householdHabits, open, treats]);
+    writeDraft(userId, { purpose, screen, personalHabits, householdHabits, open, treats, split });
+  }, [userId, purpose, screen, personalHabits, householdHabits, open, treats, split]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -154,6 +158,7 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
         personalOn: personal,
         householdOn: household,
         choreRewards: "points",
+        split: personal && household ? split : null,
         themes: personal ? personalHabits : [],
         chores: household ? chores : [],
         money: {},
@@ -207,12 +212,14 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
           {screen === "purpose" && <Purpose name={name} value={purpose} onChange={setPurpose} />}
           {side && (
             <HabitHome copy={copy} habits={habitsOf(side)} popped={popped} strong={page.strong}
+              split={personal && household ? split : null} onSplit={personal && household && side === "household" ? setSplit : undefined}
+              mix={mixOfTasks([...personalHabits.flatMap((h) => h.steps.map((t) => ({ ...t, side: "personal" as const }))), ...householdHabits.flatMap((h) => h.steps.map((t) => ({ ...t, side: "household" as const })))])}
               onOpen={(i) => openHabit(side, i)} onStart={(n) => openHabit(side, null, n)} />
           )}
           {screen === "rewards" && (
             <>
               <Eyebrow colour={page.strong}>Rewards · Your treat shop</Eyebrow>
-              <ShopIntro household={household} treats={treats} onAdd={setPicking}
+              <ShopIntro household={household} split={personal && household ? split : null} treats={treats} onAdd={setPicking}
                 onIdea={(tier, t) => setTreats((x) => ({ ...x, [tier]: t }))} />
             </>
           )}
@@ -428,16 +435,18 @@ export function TaskComposer({ copy, habit, taken, onAdd, button }: { copy: Side
 }
 
 /** The one page for each side: every habit as a card, and a way to add another */
-function HabitHome({ copy, habits, popped, strong, onOpen, onStart }: {
-  copy: SideCopy; habits: ThemeDraft[]; popped: string | null; strong: string; onOpen: (i: number | null) => void; onStart: (name: string) => void;
+function HabitHome({ copy, habits, popped, strong, split, onSplit, mix, onOpen, onStart }: {
+  copy: SideCopy; habits: ThemeDraft[]; popped: string | null; strong: string; split: number | null; onSplit?: (n: number) => void;
+  mix: { personal: number; household: number };
+  onOpen: (i: number | null) => void; onStart: (name: string) => void;
 }) {
   const taken = (n: string) => habits.some((h) => h.name.toLowerCase() === n.toLowerCase());
   return (
     <>
-      <Eyebrow colour={strong}>{copy.side === "personal" ? "Personal habits · Earns points" : "Household habits · Earns 1.5× points"}</Eyebrow>
+      <Eyebrow colour={strong}>{copy.side === "personal" ? "Personal habits · Earns points" : `Household habits · Earns ${earnsText("household", { split })}`}</Eyebrow>
       <Heading title={habits.length ? copy.listTitle : copy.pickTitle} sub={habits.length ? copy.listSub : copy.pickSub} />
       {copy.side === "household" && (
-        <span className="-mt-3 self-start rounded-full bg-[#FFDB94] px-2.5 py-1 text-[12px] font-extrabold text-[#7A5207]">Household habits earn 1.5× points</span>
+        <span className="-mt-3 self-start rounded-full bg-[#FFDB94] px-2.5 py-1 text-[12px] font-extrabold text-[#7A5207]">Household habits earn {earnsText("household", { split })}</span>
       )}
       <div className="flex flex-col gap-3">
         {habits.map((h, i) => (
@@ -470,6 +479,15 @@ function HabitHome({ copy, habits, popped, strong, onOpen, onStart }: {
           <div className="flex flex-wrap gap-2">
             {copy.starters.filter((st) => !taken(st)).map((st) => <Chip key={st} onClick={() => onStart(st)}>{st}</Chip>)}
           </div>
+        </div>
+      )}
+      {onSplit && mix.personal > 0 && mix.household > 0 && (
+        <div className="flex flex-col gap-3 rounded-[22px] bg-white p-4">
+          <span className="flex flex-col gap-0.5">
+            <span className="text-[17px] font-extrabold">Where should your points come from?</span>
+            <span className="text-[13px] font-semibold leading-snug text-quiet">Drag the handle. Task values change to match, and we'll check it fits after your first week.</span>
+          </span>
+          <SplitPie value={split ?? tidySplit(shareOf(mix, null))} mix={mix} onChange={onSplit} />
         </div>
       )}
     </>
@@ -631,9 +649,9 @@ function SmallJar({ scale, ...j }: { scale: number; icon: Icon; colour: ColourKe
   return <span className="relative block flex-none" style={{ width: 84 * scale, height: 94 * scale }}><span className="absolute left-0 top-0 block origin-top-left" style={{ transform: `scale(${scale})` }}><Jar {...j} /></span></span>;
 }
 
-function ShopIntro({ household, treats, onAdd, onIdea }: { household: boolean; treats: Partial<Record<Tier, TreatDraft>>; onAdd: (t: Tier) => void; onIdea: (tier: Tier, t: TreatDraft) => void }) {
+function ShopIntro({ household, split, treats, onAdd, onIdea }: { household: boolean; split: number | null; treats: Partial<Record<Tier, TreatDraft>>; onAdd: (t: Tier) => void; onIdea: (tier: Tier, t: TreatDraft) => void }) {
   const steps: [string, string | null][] = [
-    ["Every habit you pop earns points.", household ? "Household habits earn 1.5× points." : null],
+    ["Every habit you pop earns points.", household ? `Household habits earn ${earnsText("household", { split })}.` : null],
     ["Spend your points in your own treat shop, stocked with treats personal to you.", null],
   ];
   return (
