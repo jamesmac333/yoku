@@ -408,7 +408,7 @@ function CheckoutSheet({ name, lines, total, balance, onQty, onClose, onPaid, on
         </span>
         <span aria-hidden="true" className="mt-3 grid w-[78%] grid-cols-6 gap-1.5">{Array.from({ length: 12 }, (_, i) => <span key={i} className="h-3 rounded-[4px] bg-white/75 shadow-[0_2px_0_rgba(0,0,0,.15)]" />)}</span>
         {/* the paper slot along the till's bottom edge; the receipt comes out just under it */}
-        <span aria-hidden="true" className="mt-4 h-3 w-[86%] rounded-t-[6px] bg-[#2B2440]" />
+        <span aria-hidden="true" className="-mx-5 mt-4 flex self-stretch justify-center"><span className="h-3 w-[calc(82%+16px)] rounded-t-[6px] bg-[#2B2440]" /></span>
       </div>
       <div className="flex flex-1 flex-col bg-page">
         <div className="receipt-in relative -mt-1 mx-auto w-[82%] bg-white px-5 pb-8 pt-5 font-mono text-[13px] text-ink shadow-[0_10px_24px_rgba(30,27,46,.12)]" style={TORN}>
