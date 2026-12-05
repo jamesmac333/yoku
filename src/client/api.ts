@@ -1,4 +1,4 @@
-import type { ScheduledOneOff, BankView, ColourKey, Frequency, Group, GroupStats, Level, Me, PayPeriod, PeriodDetail, PopResult, MonthTotals, ProfileStats, Recommendation, Settings, Side, Task, TodayView, User, Weekday, Energy, WeekWrap, ShopView, Treat, TreatTicket } from "../shared/model.ts";
+import type { ScheduledOneOff, ColourKey, Frequency, Group, GroupStats, Level, Me, PopResult, MonthTotals, ProfileStats, Recommendation, Settings, Side, Task, TodayView, User, Weekday, Energy, WeekWrap, ShopView, Treat, TreatTicket } from "../shared/model.ts";
 
 export type AddItem = { taskId: string } | { oneOff: { name: string; level: Level } };
 export interface NewTask { side: Side; groupId: string; name: string; level: Level; frequency: Frequency; preferredDay: Weekday | null; repeatable?: boolean }
@@ -55,11 +55,6 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
-/** Household task changes can re-balance prices on the server; let the app know to refresh */
-function tasksChanged<T>(p: Promise<T>): Promise<T> {
-  return p.then((r) => { window.dispatchEvent(new Event("yoku:tasks-changed")); return r; });
-}
-
 export const api = {
   config: () => call<{ googleClientId: string; devLogin: boolean }>("GET", "/config"),
   me: () => call<Me>("GET", "/me"),
@@ -69,8 +64,8 @@ export const api = {
   updateSettings: (patch: Partial<Settings>) => call<Settings>("PUT", "/settings", patch),
   groups: () => call<Group[]>("GET", "/groups"),
   tasks: () => call<Task[]>("GET", "/tasks"),
-  createTask: (t: NewTask) => tasksChanged(call<Task>("POST", "/tasks", t)),
-  updateTask: (id: string, patch: Partial<Task>) => tasksChanged(call<Task>("PUT", `/tasks/${id}`, patch)),
+  createTask: (t: NewTask) => call<Task>("POST", "/tasks", t),
+  updateTask: (id: string, patch: Partial<Task>) => call<Task>("PUT", `/tasks/${id}`, patch),
   today: () => call<TodayView>("GET", "/today"),
   addToToday: (items: AddItem[]) => call<TodayView>("POST", "/today/items", { items }),
   removeFromToday: (itemId: string) => call<TodayView>("DELETE", `/today/items/${itemId}`),
@@ -90,16 +85,13 @@ export const api = {
   undo: (itemId: string) => call<TodayView>("POST", `/today/items/${itemId}/undo`, {}),
   confirmDay: () => call<TodayView>("POST", "/today/confirm", {}),
   recommendations: () => call<Recommendation[]>("GET", "/recommendations"),
-  bank: () => call<BankView>("GET", "/bank"),
   groupStats: () => call<Record<string, GroupStats>>("GET", "/stats/groups"),
-  period: (payday: string) => call<PeriodDetail>("GET", `/periods/${payday}`),
   createGroup: (g: { side: Side; name: string; colour: ColourKey }) => call<Group>("POST", "/groups", g),
-  updateGroup: (id: string, patch: Partial<Group>) => tasksChanged(call<Group>("PUT", `/groups/${id}`, patch)),
+  updateGroup: (id: string, patch: Partial<Group>) => call<Group>("PUT", `/groups/${id}`, patch),
   month: (ym: string) => call<MonthTotals>("GET", `/stats/month/${ym}`),
   profile: () => call<ProfileStats>("GET", "/stats/profile"),
   updateMe: (name: string) => call<User>("PUT", "/me", { name }),
   deleteAccount: () => forget(call<{ ok: true }>("POST", "/account/delete", { confirm: "delete my account" })),
   startOver: () => forget(call<{ ok: true }>("POST", "/account/start-over", { confirm: "start over" })),
-  markPaid: (payday: string) => call<PayPeriod>("POST", `/periods/${payday}/paid`, {}),
   completeOnboarding: (p: OnboardingPayload) => call<Settings>("POST", "/onboarding", p),
 };

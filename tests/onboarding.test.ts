@@ -4,7 +4,6 @@ import { test } from "node:test";
 import express from "express";
 import { createApi } from "../server/api.ts";
 import { MemoryStore } from "../server/store.ts";
-import { likelyEarnings, pricesForGoal, suggestedGoal } from "../src/shared/rules.ts";
 import { CHORE_BANK, colourFor, ideasFor, matchTheme, PERSONAL_BANK, STARTER_HABITS } from "../src/shared/bank.ts";
 
 test("the task bank matches the sheet", () => {
@@ -84,17 +83,3 @@ test("setup saves themes, steps and household tasks in one go, once, with no poc
   }
 });
 
-test("prices worked out from an earnings goal earn about that goal", () => {
-  const tasks = [
-    { level: 1 as const, frequency: "weekly" as const }, { level: 0 as const, frequency: "daily" as const }, { level: 2 as const, frequency: "weekly" as const },
-  ];
-  for (const f of ["weekly", "fortnightly", "monthly"] as const) {
-    const prices = pricesForGoal(tasks, 5000, f);
-    assert.ok(prices[0] < prices[1] && prices[1] < prices[2] && prices[2] < prices[3]);
-    assert.ok(Math.abs(likelyEarnings(tasks, prices, f) - 5000) <= 500, f); // within $5 after rounding to 50c
-  }
-  assert.deepEqual(pricesForGoal([], 5000, "fortnightly"), [150, 300, 450, 750]); // nothing to go on yet
-  assert.equal(likelyEarnings([], [150, 300, 450, 750], "weekly"), 0);
-  assert.equal(likelyEarnings([{ level: 0, frequency: "weekly", priceCents: 1000 }], [150, 300, 450, 750], "weekly"), 1000); // a task's own price wins
-  assert.equal(suggestedGoal(10000), 6700);
-});

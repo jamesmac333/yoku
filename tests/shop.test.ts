@@ -146,8 +146,8 @@ test("retiring pocket money: every pop that earned money becomes points, and unp
     assert.equal(shop.balance, 120);
     assert.equal((await h.call("GET", "/stats/profile")).body.totalPoints, 120);
     // The unpaid payday is closed off, so nothing asks to be paid
-    assert.equal((await h.call("GET", "/bank")).body.readyToPay.length, 0);
-    assert.equal((await h.call("GET", "/today")).body.paydayDue, false);
+    const period = await h.store.get<{ paidAt: string | null; converted?: boolean }>(`users/${uid}/periods/2026-11-28`);
+    assert.ok(period?.paidAt && period.converted);
     // Running again doesn't double anything
     await h.call("GET", "/me");
     assert.equal((await h.call("GET", "/shop")).body.balance, 120);

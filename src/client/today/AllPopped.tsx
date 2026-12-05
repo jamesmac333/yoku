@@ -1,6 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ColourKey, PackItem } from "../../shared/model.ts";
-import { formatCents } from "../../shared/rules.ts";
 import { PillShape } from "../components/Pill.tsx";
 import { Pack, type PackLayout, type PackProps } from "./Pack.tsx";
 
@@ -16,7 +15,6 @@ export interface DaySummary {
   date: string; // YYYY-MM-DD
   items: PackItem[];
   points: number;
-  cents: number | null; // null when chores are off
   goalReached: boolean;
 }
 
@@ -36,7 +34,6 @@ function Label({ s, colourOf, size }: { s: DaySummary; colourOf: (i: PackItem) =
   const d = new Date(s.date + "T12:00:00Z");
   const date = d.toLocaleDateString("en-NZ", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const stats: [string, string][] = [["Points", String(s.points)]];
-  if (s.cents !== null) stats.push(["Pocket money", formatCents(s.cents)]);
   if (s.goalReached) stats.push(["Daily goal", "Reached"]);
   const pills = (w: number) => (
     <div className="label-pills flex flex-wrap items-center gap-x-1 gap-y-0.5" aria-label="Today's pills">
