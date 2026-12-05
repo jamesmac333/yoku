@@ -164,8 +164,6 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
         if (t) await api.stockTreat({ ...t, tier, nudge: 0 }).catch(() => {});
       }
       writeDraft(userId, null);
-      // Land in the shop, to see the three treats on their shelves
-      try { sessionStorage.setItem("yoku.startTab", "shop"); } catch { /* storage unavailable */ }
       onDone();
     } catch (e) {
       setError((e as Error).message);
@@ -187,7 +185,7 @@ export function Onboarding({ userId, name, timeZone, onDone }: { userId: string;
   } else if (screen === "rewards") {
     // All three shelf spots filled before they can start
     const left = (["little", "treat", "big"] as Tier[]).filter((k) => !treats[k]).length;
-    button = { label: saving ? "Saving…" : "Open my shop", disabled: saving || left > 0, onClick: finish };
+    button = { label: saving ? "Saving…" : "Start my first day", disabled: saving || left > 0, onClick: finish };
     note = left === 0 ? "" : left === 3 ? "Add a little, a medium and a big treat to carry on" : `Add ${left} more treat${left === 1 ? "" : "s"} to carry on`;
   }
 
