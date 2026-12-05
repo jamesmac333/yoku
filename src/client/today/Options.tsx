@@ -82,11 +82,18 @@ export function HabitBrowser({ recs, groups, settings, preferGroup, onPick, adde
   const habits = groups
     .filter((g) => !g.archived && recs.some((r) => r.task.groupId === g.id))
     .sort((a, b) => Number(b.id === preferGroup) - Number(a.id === preferGroup) || Number(a.side === "household") - Number(b.side === "household") || a.createdAt.localeCompare(b.createdAt));
+  const allOpen = habits.length > 0 && habits.every((g) => openIds.has(g.id));
   return (
     <div className="flex flex-col gap-3">
-      <div className={`${pinSearch ? "sticky top-0 z-10" : ""} -mx-1 bg-white px-1 pb-1 pt-1`}>
+      <div className={`${pinSearch ? "sticky top-0 z-10" : ""} -mx-1 flex gap-2 bg-white px-1 pb-1 pt-1`}>
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a task" aria-label="Find a task" autoComplete="off"
-          className="w-full rounded-2xl border-[1.5px] border-line bg-white px-4 py-3 text-base font-bold text-ink outline-none focus:border-ink" />
+          className="min-w-0 flex-1 rounded-2xl border-[1.5px] border-line bg-white px-4 py-3 text-base font-bold text-ink outline-none focus:border-ink" />
+        {!q && habits.length > 1 && (
+          <button type="button" onClick={() => setOpenIds(allOpen ? new Set() : new Set(habits.map((g) => g.id)))}
+            className="flex-none rounded-2xl border-0 bg-chip px-3.5 text-[13px] font-extrabold whitespace-nowrap text-ink">
+            {allOpen ? "Collapse all" : "Expand all"}
+          </button>
+        )}
       </div>
       {q ? (
         (() => {
