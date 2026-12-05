@@ -376,6 +376,10 @@ function StockSheet({ shop, tier: startTier, treat, onClose, onSaved }: { shop: 
   );
 }
 
+/** A torn bottom edge: little teeth pointing down, like paper ripped off a till roll */
+const TORN_MASK = "linear-gradient(#000, #000) top / 100% calc(100% - 8px) no-repeat, conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0) bottom / 16px 8px repeat-x";
+const TORN = { mask: TORN_MASK, WebkitMask: TORN_MASK } as const;
+
 /** Checkout: the till, with a receipt printing out of it */
 function CheckoutSheet({ name, lines, total, balance, onQty, onClose, onPaid, onStale }: {
   name: string; lines: { treat: Priced; qty: number }[]; total: number; balance: number;
@@ -407,7 +411,7 @@ function CheckoutSheet({ name, lines, total, balance, onQty, onClose, onPaid, on
         <span aria-hidden="true" className="mt-4 h-3 w-[86%] rounded-t-[6px] bg-[#2B2440]" />
       </div>
       <div className="flex flex-1 flex-col bg-page">
-        <div className="receipt-in relative -mt-1 mx-auto w-[82%] bg-white px-5 pb-8 pt-5 font-mono text-[13px] text-ink shadow-[0_10px_24px_rgba(30,27,46,.12)] [mask-image:linear-gradient(#000,#000),radial-gradient(circle_at_7px_0,transparent_6.5px,#000_7px)] [mask-position:top,bottom] [mask-repeat:no-repeat,repeat-x] [mask-size:100%_calc(100%-7px),14px_7px]">
+        <div className="receipt-in relative -mt-1 mx-auto w-[82%] bg-white px-5 pb-8 pt-5 font-mono text-[13px] text-ink shadow-[0_10px_24px_rgba(30,27,46,.12)]" style={TORN}>
           <span className="block text-center text-[15px] font-bold uppercase tracking-[0.12em]">{name}'s Treat Shop</span>
           <span className="block text-center text-[11px] text-quiet">{when} · till 1</span>
           <span aria-hidden="true" className="my-3 block border-t-2 border-dashed border-ink/25" />
