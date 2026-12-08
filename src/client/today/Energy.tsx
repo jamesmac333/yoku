@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Recommendation } from "../../shared/model.ts";
+import type { Recommendation, TodayView } from "../../shared/model.ts";
 import { api } from "../api.ts";
 import { ENERGY_COUNT } from "../../shared/rules.ts";
 
@@ -8,7 +8,7 @@ export type Energy = keyof typeof ENERGY_COUNT;
 const KEY = "yoku.energy";
 
 /** Today's mood, remembered on this device so the morning choice carries into Add and back again. */
-export function useEnergy(date: string, saved?: Energy | null): [Energy, (e: Energy) => void] {
+export function useEnergy(date: string, saved?: Energy | null, onDay?: (t: TodayView) => void): [Energy, (e: Energy) => void] {
   const [energy, setEnergy] = useState<Energy>(() => {
     if (saved) return saved;
     try {
@@ -21,7 +21,7 @@ export function useEnergy(date: string, saved?: Energy | null): [Energy, (e: Ene
     setEnergy(e);
     try { localStorage.setItem(KEY, JSON.stringify({ date, energy: e })); } catch { /* storage unavailable */ }
     // Kept with the day too, for Sunday's look back at the week
-    api.setEnergy(e).catch(() => {});
+    api.setEnergy(e).then((t) => onDay?.(t)).catch(() => {});
   };
   return [energy, set];
 }

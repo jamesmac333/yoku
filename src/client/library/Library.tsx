@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { LEVELS, type Group, type GroupStats, type Level, type Me, type Settings, type Side, type Task } from "../../shared/model.ts";
 import { earnsText, takesDay } from "../../shared/rules.ts";
+import { UsualsField } from "../components/UsualsField.tsx";
 import { api, peek, remember } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
 import { Chip, PrimaryButton, TextButton, CloseIcon, PlusIcon } from "../components/ui.tsx";
@@ -387,6 +388,7 @@ function TaskRow({ task, colour, side, settings, open, groups, onToggle, onSave,
               <span className="text-xs font-medium text-quiet">Pops straight back up after you pop it</span></span>
             <input type="checkbox" checked={task.repeatable} onChange={(e) => onSave({ repeatable: e.target.checked })} className="h-6 w-6 accent-[#1E1B2E]" />
           </label>
+          <UsualsField compact days={task.usualDays ?? []} tough={!!task.usualTough} onChange={(usualDays, usualTough) => onSave({ usualDays, usualTough })} />
           <div className="flex items-center justify-between">
             <TextButton quiet onClick={onRemove}>Remove task</TextButton>
             <button type="button" onClick={onToggle} className="rounded-full border-0 bg-ink px-4 py-2 text-[13px] font-extrabold text-white">Done</button>

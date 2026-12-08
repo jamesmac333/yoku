@@ -233,6 +233,13 @@ export function Today({ me, nav, onProfile, onShop, onSettingsChanged }: {
     return (
       <MorningFill today={today} recs={recs} groups={groups} me={me} colourOf={colourOf}
         onAdd={add} onTaskCreated={(t) => setTasks([...tasks, t])}
+        onToday={(t) => { setToday(t); refreshRecs(); }}
+        onUsual={async (taskId, yes) => {
+          const t = await run(() => api.updateTask(taskId, yes ? { usualDays: [0, 1, 2, 3, 4, 5, 6] } : { usualDeclined: true }));
+          if (!t) return;
+          setTasks(tasks.map((x) => (x.id === t.id ? t : x)));
+          setToday((d) => d && { ...d, usualSuggestion: null });
+        }}
         onRemove={async (item) => { const t = await run(() => api.removeFromToday(item.id)); if (t) { setToday(t); refreshRecs(); } }}
         onConfirm={async () => { const t = await run(() => api.confirmDay()); if (t) setToday(t); }} />
     );
@@ -403,11 +410,14 @@ function GoalCard({ proposal, onDone }: { proposal: number; onDone: () => void }
 }
 
 /** The morning pick: choose today's pills. Nothing is added on its own. */
-function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onConfirm, onTaskCreated }: {
+function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onConfirm, onTaskCreated, onToday, onUsual }: {
   today: TodayView; recs: Recommendation[]; groups: Group[]; me: Me; colourOf: (i: PackItem) => ColourKey;
   onAdd: (i: AddItem) => Promise<void>; onRemove: (i: PackItem) => void; onConfirm: () => void; onTaskCreated: (t: Task) => void;
+  onToday: (t: TodayView) => void; onUsual: (taskId: string, yes: boolean) => Promise<void>;
 }) {
-  const [energy, setEnergy] = useEnergy(today.date, today.pack.energy);
+  const [energy, setEnergy] = useEnergy(today.date, today.pack.energy, onToday);
+  const usuals = today.pack.items.filter((i) => i.usual).length;
+  const tip = today.usualSuggestion;
   const [sheet, setSheet] = useState<null | "oneoff" | "new">(null);
   const [error, setError] = useState("");
   const [freshName, markFresh] = useFresh();
@@ -433,7 +443,9 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
       {today.pack.items.length > 0 ? (
         <>
           <div ref={packRef}><Pack items={today.pack.items} colourOf={colourOf} justPopped={null} fresh={freshId(today.pack.items, freshName)} onPop={onRemove} onHold={onRemove} tapLabel={(i) => `Let go of ${i.name}`} /></div>
-          <span className="-mt-2 text-xs font-semibold text-quiet">{today.pack.items.length} in your pack. Tap a pill to let it go.</span>
+          <span className="-mt-2 text-xs font-semibold text-quiet">
+            {usuals > 0 ? `Your usuals are in${energy === "low" ? ": just the ones for tough days, as you're feeling low" : ""}. ` : ""}{today.pack.items.length} in your pack. Tap a pill to let it go.
+          </span>
           {today.pack.items.some((i) => i.scheduled) && (
             <span className="-mt-3 text-xs font-bold text-ink">
               Scheduled for today: {today.pack.items.filter((i) => i.scheduled).map((i) => i.name).join(", ")}
@@ -446,6 +458,17 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
 
       {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
       {notice && <p role="status" className="added-pop m-0 rounded-2xl bg-goal px-4 py-3 text-sm font-bold">{notice}</p>}
+      {tip && (
+        <section aria-label="Add to your usuals" className="added-pop flex flex-col gap-2.5 rounded-[20px] bg-[#EEEAFF] p-4">
+          <span className="text-[15px] font-extrabold leading-snug">You've picked {tip.name} 5 days in a row. Add it to your usuals?</span>
+          <span className="-mt-1.5 text-xs font-semibold text-[#5B4BA8]">It'll come ticked every morning. You can change the days in its settings.</span>
+          <span className="flex gap-2">
+            <button type="button" onClick={async () => { await onUsual(tip.taskId, true); if (!today.pack.items.some((i) => i.taskId === tip.taskId)) await onAdd({ taskId: tip.taskId }).catch(() => {}); }}
+              className="h-10 flex-1 rounded-[14px] border-0 bg-ink text-[14px] font-extrabold text-white">Add it</button>
+            <button type="button" onClick={() => onUsual(tip.taskId, false)} className="h-10 flex-1 rounded-[14px] border-0 bg-white text-[14px] font-extrabold text-ink">No thanks</button>
+          </span>
+        </section>
+      )}
       <TopOptions title={`Suggested for a ${energy} day`} recs={suggested} groups={groups} settings={s} onPick={tap} />
       {free.length > 0 && (
         <>

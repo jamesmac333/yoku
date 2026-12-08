@@ -54,6 +54,12 @@ export interface Task {
   memberId: string;
   /** App date it was last popped, for the due score */
   lastDone: string | null;
+  /** Usuals: days (0 Sunday … 6 Saturday) it's put in your morning pick for you. Empty when it isn't a usual */
+  usualDays?: Weekday[];
+  /** Stays in the morning pick even when you're feeling low */
+  usualTough?: boolean;
+  /** Said "not now" to making it a usual: never asked again */
+  usualDeclined?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -72,6 +78,8 @@ export interface PackItem {
   round: number;
   /** A one-off that was scheduled ahead for this day */
   scheduled?: boolean;
+  /** Put in the morning pick for you, as one of your usuals */
+  usual?: boolean;
 }
 
 /** A one-off waiting for its day. On that day it's already in the pack */
@@ -85,6 +93,10 @@ export interface DayPack {
   goalBonusCents: number; // bonus earned that day, 0 if the goal wasn't reached
   /** How you said you felt that day, if you picked */
   energy?: Energy;
+  /** Your usuals have been put in this morning's pick */
+  usualsSeeded?: boolean;
+  /** Usuals you took out of today's pick, so they don't come back when your energy changes */
+  usualsDropped?: string[];
 }
 
 export type Energy = "low" | "steady" | "bright";
@@ -230,6 +242,8 @@ export interface TodayView {
   goalReached: boolean;
   /** Offered once, after 14 days, when the goal is on but not set yet */
   goalProposal: number | null;
+  /** Picked 5 days running and not a usual yet: ask if it should be one */
+  usualSuggestion?: { taskId: string; name: string } | null;
   /** Time to check your points split: after the first week from a guess, then monthly if your habits moved it */
   splitCheck?: SplitCheck | null;
 }

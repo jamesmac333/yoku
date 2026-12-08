@@ -4,6 +4,7 @@ import { api, type AddItem } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
 import { HabitBrowser, TopOptions } from "./Options.tsx";
 import { EnergyPicker, suggestFor, useEnergy } from "./Energy.tsx";
+import { UsualsField } from "../components/UsualsField.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { BottomBar, Chip, CloseIcon, FIELD, PrimaryButton, SheetHeader, Switch, TextButton } from "../components/ui.tsx";
 import { FrequencyPicker } from "../components/FrequencyPicker.tsx";
@@ -276,6 +277,8 @@ export function EditTaskSheet({ task, groups, onSaved, onClose }: { task: Task; 
   const [day, setDay] = useState<Weekday | null>(task.preferredDay);
   const [groupId, setGroupId] = useState(task.groupId);
   const [repeatable, setRepeatable] = useState(task.repeatable);
+  const [usualDays, setUsualDays] = useState<Weekday[]>(task.usualDays ?? []);
+  const [usualTough, setUsualTough] = useState(!!task.usualTough);
   const [error, setError] = useState("");
   const sameSide = groups.filter((g) => g.side === task.side && !g.archived);
   const habit = groups.find((g) => g.id === groupId);
@@ -303,10 +306,11 @@ export function EditTaskSheet({ task, groups, onSaved, onClose }: { task: Task; 
         <span className="flex flex-col"><span className="text-[15px] font-extrabold">Repeatable</span><span className="text-xs font-medium text-quiet">Pops straight back up, to do more than once a day</span></span>
         <Switch on={repeatable} onChange={setRepeatable} label="Repeatable" />
       </div>
+      <UsualsField days={usualDays} tough={usualTough} onChange={(d, t) => { setUsualDays(d); setUsualTough(t); }} />
       <span className="text-xs font-semibold leading-relaxed text-quiet">Changes count from your next pop. Past pops keep what they earned.</span>
       {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
       <BottomBar>
-        <PrimaryButton disabled={!name.trim()} onClick={() => save({ name: name.trim(), level, frequency, preferredDay: !takesDay(frequency) ? null : day, groupId, repeatable })}>Save changes</PrimaryButton>
+        <PrimaryButton disabled={!name.trim()} onClick={() => save({ name: name.trim(), level, frequency, preferredDay: !takesDay(frequency) ? null : day, groupId, repeatable, usualDays, usualTough })}>Save changes</PrimaryButton>
         <button type="button" onClick={() => save({ archived: true })} className="border-0 bg-transparent p-2 text-[13px] font-extrabold text-[#C4363B]">Remove this task</button>
       </BottomBar>
     </Sheet>

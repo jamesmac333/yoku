@@ -1,4 +1,4 @@
-import { COLOURS, FREQUENCIES, PAY_FREQUENCIES, TREAT_ICONS, type Settings, type TreatIcon, type TreatTier } from "../src/shared/model.ts";
+import { COLOURS, FREQUENCIES, PAY_FREQUENCIES, TREAT_ICONS, type Settings, type TreatIcon, type TreatTier, type Weekday } from "../src/shared/model.ts";
 
 // Input checks for everything the app can send. Anything unexpected is rejected, not stored.
 
@@ -132,6 +132,12 @@ export function settingsPatch(body: unknown): Partial<Settings> {
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Usual days: whole days of the week, 0–6, no repeats, sorted */
+export function usualDays(v: unknown): Weekday[] {
+  if (!Array.isArray(v) || v.length > 7 || !v.every((d) => Number.isInteger(d) && d >= 0 && d <= 6) || new Set(v).size !== v.length) throw new BadInput("Usual days aren't valid.");
+  return [...v].sort() as Weekday[];
+}
 
 function taskInput(v: unknown) {
   if (!isObject(v)) throw new BadInput("A task is missing.");

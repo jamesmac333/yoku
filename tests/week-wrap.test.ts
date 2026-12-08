@@ -40,7 +40,7 @@ test("Sunday's wrap counts the week's pops, best day, top habit, first pops and 
     assert.equal((await call("PUT", "/today/energy", { energy: "sleepy" })).status, 400);
 
     // Monday: low, but read anyway
-    assert.equal((await call("PUT", "/today/energy", { energy: "low" })).status, 204);
+    assert.equal((await call("PUT", "/today/energy", { energy: "low" })).status, 200);
     await popDay(["Read 20 pages"]);
     // Wednesday: bright, a big day
     now = new Date("2026-12-01T20:00:00Z");
