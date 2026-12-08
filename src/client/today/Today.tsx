@@ -14,12 +14,15 @@ import { flush, isOffline, queued, queuePop, saveToday, savedToday, unqueue, wit
 import { HabitBrowser, TopOptions } from "./Options.tsx";
 import { EnergyPicker, suggestFor, useEnergy } from "./Energy.tsx";
 import { WrapCard } from "./WeekWrap.tsx";
+import { UsualsSheet } from "../components/UsualsSheet.tsx";
+import { usualsText } from "../components/UsualsField.tsx";
 import { dayLabel, EditTaskSheet, PickerSheet } from "./Sheets.tsx";
 
 type SheetState =
   | null
   | { kind: "add"; tab?: "suggestions" | "new" | "oneoff" }
   | { kind: "hold"; item: PackItem }
+  | { kind: "usuals" }
   | { kind: "swap"; item: PackItem }
   | { kind: "edit"; task: Task };
 
@@ -234,6 +237,7 @@ export function Today({ me, nav, onProfile, onShop, onSettingsChanged }: {
       <MorningFill today={today} recs={recs} groups={groups} me={me} colourOf={colourOf}
         onAdd={add} onTaskCreated={(t) => setTasks([...tasks, t])}
         onToday={(t) => { setToday(t); refreshRecs(); }}
+        tasks={tasks} onTaskChanged={(t) => setTasks((all) => all.map((x) => (x.id === t.id ? t : x)))}
         onUsual={async (taskId, yes) => {
           const t = await run(() => api.updateTask(taskId, yes ? { usualDays: [0, 1, 2, 3, 4, 5, 6] } : { usualDeclined: true }));
           if (!t) return;
@@ -352,6 +356,13 @@ export function Today({ me, nav, onProfile, onShop, onSettingsChanged }: {
             </div>
             {[
               ...(holdTask ? [{ icon: <EditIcon size={16} />, t: "Edit", d: "Name, difficulty, how often", act: () => setSheet({ kind: "edit", task: holdTask }) }] : []),
+              ...(holdTask ? [holdTask.usualDays?.length
+                ? { icon: <span className="text-[15px]">★</span>, t: "Change your usual", d: `In your morning pick ${usualsText(holdTask.usualDays)}`, act: () => setSheet({ kind: "usuals" }) }
+                : { icon: <span className="text-[15px]">☆</span>, t: "Make it a usual", d: "Already in your morning pick every day", act: async () => {
+                    setSheet(null);
+                    const t = await run(() => api.updateTask(holdTask.id, { usualDays: [0, 1, 2, 3, 4, 5, 6] }));
+                    if (t) { setTasks(tasks.map((x) => (x.id === t.id ? t : x))); showToast({ title: `${t.name} is a usual`, sub: "Change the days in Library → Your usuals" }); }
+                  } }] : []),
               { icon: <SwapIcon size={16} />, t: "Swap", d: "Pick something else for this spot", act: () => setSheet({ kind: "swap", item }) },
               { icon: <MinusIcon size={16} />, t: "Remove from today", d: "Nothing is recorded. It stays in your Library.", danger: true, act: async () => { setSheet(null); const t = await run(() => api.removeFromToday(item.id)); if (t) { setToday(t); refreshRecs(); } } },
             ].map((o) => (
@@ -373,6 +384,9 @@ export function Today({ me, nav, onProfile, onShop, onSettingsChanged }: {
           groups={groups} settings={settings} today={today.date} multiple={false} preferGroup={sheet.item.groupId}
           onPick={async (item) => { const t = await api.swap(sheet.item.id, item); setToday(t); refreshRecs(); }}
           onClose={() => setSheet(null)} onTaskCreated={(t) => setTasks([...tasks, t])} />
+      )}
+      {sheet?.kind === "usuals" && (
+        <UsualsSheet tasks={tasks} groups={groups} onClose={() => setSheet(null)} onChanged={(t) => setTasks((all) => all.map((x) => (x.id === t.id ? t : x)))} />
       )}
       {sheet?.kind === "edit" && (
         <EditTaskSheet task={sheet.task} groups={groups} onClose={() => setSheet(null)}
@@ -410,11 +424,13 @@ function GoalCard({ proposal, onDone }: { proposal: number; onDone: () => void }
 }
 
 /** The morning pick: choose today's pills. Nothing is added on its own. */
-function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onConfirm, onTaskCreated, onToday, onUsual }: {
+function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onConfirm, onTaskCreated, onToday, onUsual, tasks, onTaskChanged }: {
   today: TodayView; recs: Recommendation[]; groups: Group[]; me: Me; colourOf: (i: PackItem) => ColourKey;
   onAdd: (i: AddItem) => Promise<void>; onRemove: (i: PackItem) => void; onConfirm: () => void; onTaskCreated: (t: Task) => void;
   onToday: (t: TodayView) => void; onUsual: (taskId: string, yes: boolean) => Promise<void>;
+  tasks: Task[]; onTaskChanged: (t: Task) => void;
 }) {
+  const [usualsOpen, setUsualsOpen] = useState(false);
   const [energy, setEnergy] = useEnergy(today.date, today.pack.energy, onToday);
   const usuals = today.pack.items.filter((i) => i.usual).length;
   const tip = today.usualSuggestion;
@@ -445,6 +461,7 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
           <div ref={packRef}><Pack items={today.pack.items} colourOf={colourOf} justPopped={null} fresh={freshId(today.pack.items, freshName)} onPop={onRemove} onHold={onRemove} tapLabel={(i) => `Let go of ${i.name}`} /></div>
           <span className="-mt-2 text-xs font-semibold text-quiet">
             {usuals > 0 ? `Your usuals are in${energy === "low" ? ": just the ones for tough days, as you're feeling low" : ""}. ` : ""}{today.pack.items.length} in your pack. Tap a pill to let it go.
+            {usuals > 0 && <> <button type="button" onClick={() => setUsualsOpen(true)} className="border-0 bg-transparent p-0 font-extrabold text-ink underline underline-offset-2">Edit usuals</button></>}
           </span>
           {today.pack.items.some((i) => i.scheduled) && (
             <span className="-mt-3 text-xs font-bold text-ink">
@@ -481,6 +498,7 @@ function MorningFill({ today, recs, groups, me, colourOf, onAdd, onRemove, onCon
       <div className="sticky bottom-0 z-10 -mx-5 -mb-10 mt-auto border-t border-line bg-white/95 px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-3 backdrop-blur">
         <PrimaryButton onClick={onConfirm}>Confirm my day{today.pack.items.length ? ` · ${today.pack.items.length} in your pack` : ""}</PrimaryButton>
       </div>
+      {usualsOpen && <UsualsSheet tasks={tasks} groups={groups} onClose={() => setUsualsOpen(false)} onChanged={onTaskChanged} />}
       {sheet && (
         <PickerSheet title="Add to today" recs={recs} groups={groups} settings={s} today={today.date} multiple startTab={sheet === "oneoff" ? "oneoff" : "new"}
           onPick={onAdd} onClose={() => setSheet(null)} onTaskCreated={onTaskCreated}
