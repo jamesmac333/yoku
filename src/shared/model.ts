@@ -160,6 +160,18 @@ export interface Settings {
   /** How many household tasks you do on a typical day. Prices assume this many, not every task you keep as an option */
   choresPerDay: number;
   goalEnabled: boolean;
+  /** Share of points (%) you want from personal habits, 10–90 in tens; null for the standard (household 1.5×) */
+  split?: number | null;
+  /** What a pop is multiplied by on each side, worked out from your mix when the split is set, then fixed */
+  personalX?: number | null;
+  householdX?: number | null;
+  /** When the split's values were last worked out, and whether from a guess (your task list) rather than real pops */
+  splitSetOn?: string | null;
+  splitEstimate?: boolean;
+  /** Last day the monthly re-check looked */
+  splitCheckedOn?: string | null;
+  /** The weights the shop's usual day was last worked out at */
+  shopDayWeights?: string;
   goalPoints: number | null; // null until calibrated after 14 days
   goalBonusCents: number;
   /** Price of a chore at each level, in cents */
@@ -211,17 +223,38 @@ export interface TodayView {
   date: string;
   pack: DayPack;
   pointsToday: number;
+  /** Points to spend in the shop right now: everything earned, less what's been bought */
+  balance: number;
   /** Goal in force today, or null when it's off or not set yet */
   goalPoints: number | null;
   goalReached: boolean;
   /** Offered once, after 14 days, when the goal is on but not set yet */
   goalProposal: number | null;
-  /** True on payday until "I've paid myself" is ticked */
-  paydayDue: boolean;
-  /** Chore money and goal bonuses so far this pay period */
-  earnedThisPeriodCents: number;
-  /** Chore money and goal bonus earned today */
-  centsToday: number;
+  /** Time to check your points split: after the first week from a guess, then monthly if your habits moved it */
+  splitCheck?: SplitCheck | null;
+}
+
+/** A re-check of the points split: what you asked for, what you've been earning, and the values that would fix it */
+export interface SplitCheck {
+  reason: "first-week" | "monthly";
+  split: number;
+  /** Personal share (%) actually earned since the values were set */
+  actual: number;
+  personalX: number;
+  householdX: number;
+}
+
+/** The points split as Settings shows it */
+export interface SplitView {
+  /** The split you set, or the one you're earning now if none is set */
+  split: number;
+  set: boolean;
+  personalX: number;
+  householdX: number;
+  /** Where the values came from: your pops, or a guess from your tasks */
+  estimate: boolean;
+  /** Your usual mix (each side's points before multipliers), so the pie can preview values as it moves */
+  mix: { personal: number; household: number };
 }
 
 export interface PopResult {
@@ -242,19 +275,6 @@ export interface Recommendation {
   rank: number;
 }
 
-export interface BankView {
-  earnedThisPeriodCents: number;
-  choresThisPeriod: number;
-  goalDaysThisPeriod: number;
-  periodStart: string | null;
-  nextPayday: string | null;
-  lifetimeCents: number;
-  readyToPay: PayPeriod[];
-  recent: Completion[];
-  /** Suggested change to the daily goal from the last closed period, if any */
-  goalReview: { kind: "lower" | "raise"; suggested: number } | null;
-}
-
 /** Last 30 days for one theme or category */
 export interface GroupStats { pops: number; points: number; cents: number }
 
@@ -271,24 +291,12 @@ export interface ProfileStats {
   totalPoints: number;
   activeDays: number; // days with at least one pop
   bestDayPoints: number;
-  /** Chores money ticked off as paid */
-  lifetimeCents: number;
   /** The last 7 days, oldest first */
   week: { date: string; points: number; cents: number; pops: number }[];
   /** Days with a pop in the last 30 */
   activeDaysLast30: number;
   /** Most popped in the last 30 days */
   top: { name: string; side: Side; level: Level; colour: ColourKey | null; pops: number }[];
-}
-
-/** A closed pay period with where the money came from */
-export interface PeriodDetail {
-  period: PayPeriod;
-  byGroup: { groupId: string | null; name: string; colour: ColourKey; cents: number }[];
-  bonusCents: number;
-  chores: number;
-  goalDays: number;
-  lifetimeCents: number;
 }
 
 /* ---------------- Treat shop ---------------- */

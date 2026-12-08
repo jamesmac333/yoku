@@ -36,6 +36,13 @@ export function Shop({ me, nav }: { me: Me; nav: ReactNode }) {
 
   const load = useCallback(() => api.shop().then(setShop).catch((e) => setError((e as Error).message)), []);
   useEffect(() => { load(); }, [load]);
+  // Back in view or focus: points may have changed on another device
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === "visible") load(); };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => { document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("focus", onVisible); };
+  }, [load]);
   const setBasket = (b: Basket) => { setBasketState(b); saveBasket(b); };
 
   const byId = useMemo(() => new Map((shop?.treats ?? []).map((t) => [t.id, t])), [shop]);

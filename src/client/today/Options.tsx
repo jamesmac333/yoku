@@ -1,13 +1,13 @@
 import type { Group, Recommendation, Settings, Task } from "../../shared/model.ts";
 import { useState } from "react";
 import { LEVELS } from "../../shared/model.ts";
-import { formatCents, frequencyLabel, pointsFor } from "../../shared/rules.ts";
+import { frequencyLabel, pointsFor, type Weights } from "../../shared/rules.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
 import { Dot } from "../components/ui.tsx";
 
 /** What a task earns, as shown on suggestions: "20 pts" or "$4.50" */
-export function valueText(task: Pick<Task, "side" | "level" | "priceCents">, settings: Pick<Settings, "pricesCents" | "choreRewards">): string {
-  return task.side === "personal" || settings.choreRewards === "points" ? `${pointsFor(task)} pts` : formatCents(task.priceCents ?? settings.pricesCents[task.level]);
+export function valueText(task: Pick<Task, "side" | "level">, settings?: Weights): string {
+  return `${pointsFor(task, settings)} pts`;
 }
 
 /** A plus drawn as two lines, so it sits exactly in the middle of its circle */

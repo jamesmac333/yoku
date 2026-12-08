@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { LEVELS, type Group, type GroupStats, type Level, type Me, type Settings, type Side, type Task } from "../../shared/model.ts";
-import { formatCents, paysMoney, takesDay } from "../../shared/rules.ts";
+import { earnsText, takesDay } from "../../shared/rules.ts";
 import { api, peek, remember } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
 import { Chip, PrimaryButton, TextButton, CloseIcon, PlusIcon } from "../components/ui.tsx";
@@ -16,7 +16,7 @@ import { valueText } from "../today/Options.tsx";
 
 const SECTION: Record<Side, { bg: string; strong: string; title: string; sub: string }> = {
   personal: { bg: "#EEEAFF", strong: "#7B68D9", title: "Personal habits", sub: "Earns points" },
-  household: { bg: "#FFEADC", strong: "#E98A57", title: "Household habits", sub: "Your jobs at home · 1.5× points" },
+  household: { bg: "#FFEADC", strong: "#E98A57", title: "Household habits", sub: "Your jobs at home" },
 };
 const copyFor = (side: Side): SideCopy => (side === "household" ? HOUSEHOLD_COPY : PERSONAL_COPY);
 const word = (side: Side) => (side === "personal" ? "habit" : "area");
@@ -61,7 +61,7 @@ export function Library({ me, nav }: { me: Me; nav: ReactNode }) {
             <section key={side} aria-label={sec.title} className="flex flex-col gap-3 rounded-[26px] p-4" style={{ background: sec.bg }}>
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-1">
                 <h2 className="m-0 text-xl font-extrabold">{sec.title}</h2>
-                <span className="text-xs font-extrabold uppercase tracking-[0.06em]" style={{ color: sec.strong }}>{sec.sub}</span>
+                <span className="text-xs font-extrabold uppercase tracking-[0.06em]" style={{ color: sec.strong }}>{side === "household" ? `${sec.sub} · ${earnsText("household", s)}` : s.split ? `Earns ${earnsText("personal", s)}` : sec.sub}</span>
               </div>
               {active.map((g) => {
                 const list = tasks.filter((t) => t.groupId === g.id && !t.archived);
@@ -145,7 +145,6 @@ function HabitPopup({ settings, group, newSide, groups, tasks, stats, onCreated,
   const archived = list.filter((t) => t.archived);
   const clean = tidy(name, 40);
   const clash = !!clean && others.some((g) => !g.archived && g.name.toLowerCase() === clean.toLowerCase());
-  const money = side === "household" && paysMoney(settings);
   const ideas = clean ? ideasForSide(side, clean).filter((i) => !active.some((t) => t.name.toLowerCase() === i.name.toLowerCase())).slice(0, 6).sort((a, b) => a.level - b.level) : [];
 
   const run = async (fn: () => Promise<unknown>) => {
@@ -197,7 +196,7 @@ function HabitPopup({ settings, group, newSide, groups, tasks, stats, onCreated,
               <div className="grid grid-cols-3 gap-2 pt-2">
                 {[
                   [String(stats?.pops ?? 0), "pops, 30 days"],
-                  [money ? formatCents(stats?.cents ?? 0) : String(stats?.points ?? 0), money ? "earned, 30 days" : "points, 30 days"],
+                  [String(stats?.points ?? 0), "points, 30 days"],
                   [String(active.length), active.length === 1 ? "task" : "tasks"],
                 ].map(([a, b]) => (
                   <div key={b} className="flex flex-col rounded-2xl bg-white/60 px-3 py-2"><span className="text-lg font-extrabold">{a}</span><span className="text-[11px] font-bold text-ink/60">{b}</span></div>
@@ -353,15 +352,7 @@ function TaskRow({ task, colour, side, settings, open, groups, onToggle, onSave,
   onToggle: () => void; onSave: (patch: Partial<Task>) => Promise<void>; onRemove: () => void;
 }) {
   const [name, setName] = useState(task.name);
-  const [price, setPrice] = useState(task.priceCents === null ? "" : (task.priceCents / 100).toFixed(2));
-  useEffect(() => { setName(task.name); setPrice(task.priceCents === null ? "" : (task.priceCents / 100).toFixed(2)); }, [task.name, task.priceCents]);
-  const money = side === "household" && paysMoney(settings);
-  const savePrice = () => {
-    const raw = price.replace(/[^0-9.]/g, "");
-    const cents = raw ? Math.round(parseFloat(raw) * 100) : null;
-    if (cents === task.priceCents || (cents !== null && !Number.isFinite(cents))) return;
-    onSave({ priceCents: cents });
-  };
+  useEffect(() => { setName(task.name); }, [task.name]);
   return (
     <div className={`flex flex-col gap-3 rounded-2xl bg-card p-3 ${open ? "ring-[1.5px] ring-ink" : ""}`}>
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex items-center gap-2.5 border-0 bg-transparent p-0 text-left text-ink">
@@ -390,16 +381,6 @@ function TaskRow({ task, colour, side, settings, open, groups, onToggle, onSave,
               <span className="text-[13px] font-extrabold">Move to</span>
               <div className="flex flex-wrap gap-1.5">{groups.map((g) => <Chip key={g.id} small on={g.id === task.groupId} colour={g.colour} onClick={() => g.id !== task.groupId && onSave({ groupId: g.id })}>{g.name}</Chip>)}</div>
             </>
-          )}
-          {money && (
-            <label className="flex items-center justify-between gap-3 rounded-xl bg-white px-3 py-2.5">
-              <span className="flex flex-col"><span className="text-[13px] font-extrabold">Its own price</span>
-                <span className="text-xs font-medium text-quiet">Leave blank to use the {LEVELS[task.level]} price ({formatCents(settings.pricesCents[task.level])})</span></span>
-              <span className="flex items-center gap-1 font-extrabold">$
-                <input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} onBlur={savePrice} placeholder={(settings.pricesCents[task.level] / 100).toFixed(2)}
-                  aria-label="Its own price in dollars" className="w-20 rounded-xl border-[1.5px] border-line bg-white px-2 py-1.5 text-right text-base font-extrabold text-ink outline-none focus:border-ink" />
-              </span>
-            </label>
           )}
           <label className="flex items-center justify-between gap-3 rounded-xl bg-white px-3 py-2.5">
             <span className="flex flex-col"><span className="text-[13px] font-extrabold">More than once a day</span>

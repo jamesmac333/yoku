@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Settings, WeekWrap as Wrap } from "../../shared/model.ts";
-import { formatCents, paysMoney } from "../../shared/rules.ts";
 import { api } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
 import { CloseIcon, PrimaryButton } from "../components/ui.tsx";
@@ -40,7 +39,7 @@ export function WrapCard({ date, settings }: { date: string; settings: Settings 
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="text-[15px] font-extrabold">{dow === 0 ? "Your week is wrapped" : "Last week, wrapped"}</span>
-          <span className="text-xs font-bold text-ink/60">{wrap.pops} pill{wrap.pops === 1 ? "" : "s"}{settings.personalOn && wrap.points ? ` · ${wrap.points} points` : ""}{paysMoney(settings) && wrap.cents ? ` · ${formatCents(wrap.cents)}` : ""}</span>
+          <span className="text-xs font-bold text-ink/60">{wrap.pops} pill{wrap.pops === 1 ? "" : "s"}{wrap.points ? ` · ${wrap.points} points` : ""}</span>
         </span>
         <span className="flex-none rounded-full bg-ink px-3.5 py-2 text-[13px] font-extrabold text-white">See it</span>
       </button>
@@ -96,16 +95,14 @@ function Popped({ wrap, settings }: { wrap: Wrap; settings: Settings }) {
         {wrap.pills.map((p, i) => <span key={i} className="px-1"><Pocket level={p.level} colour={p.colour} /></span>)}
       </div>
       <div className="flex gap-2.5">
-        {settings.personalOn && <Tile big={wrap.points} small="points" />}
-        {paysMoney(settings) && <Tile big={formatCents(wrap.cents)} small="household money" />}
-        {!settings.personalOn && !paysMoney(settings) && <Tile big={wrap.points} small="points" />}
+        <Tile big={wrap.points} small="points" />
       </div>
     </>
   );
 }
 
 function BigDay({ wrap, settings }: { wrap: Wrap; settings: Settings }) {
-  const val = (d: Wrap["days"][number]) => (settings.personalOn ? d.points : paysMoney(settings) ? d.cents : d.pops);
+  const val = (d: Wrap["days"][number]) => d.points;
   const max = Math.max(1, ...wrap.days.map(val));
   const top = wrap.topHabit;
   return (
@@ -118,7 +115,7 @@ function BigDay({ wrap, settings }: { wrap: Wrap; settings: Settings }) {
           const v = val(d);
           return (
             <span key={d.date} className="flex flex-1 flex-col items-center gap-1.5">
-              <span className="text-[11px] font-extrabold text-quiet">{v ? (settings.personalOn || !paysMoney(settings) ? v : formatCents(v).replace(".00", "")) : ""}</span>
+              <span className="text-[11px] font-extrabold text-quiet">{v || ""}</span>
               <span className="w-full rounded-[10px]" style={{ height: Math.max(6, (v / max) * 100), background: best ? "#E3A52E" : "#FFDB94" }} />
               <span className={`text-xs font-extrabold ${best ? "" : "text-quiet"}`}>{weekday(d.date).slice(0, 1)}</span>
             </span>
