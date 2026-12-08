@@ -9,6 +9,8 @@ import { Pack, type PackLayout, type PackProps } from "./Pack.tsx";
 /** How long the whole lift-turn-land takes; the turn starts DELAY after the lift */
 export const FLIP_MS = 1300;
 const DELAY = 90;
+/** How far away the viewer is from the pack, for its turn */
+const PERSPECTIVE = 1100;
 
 export interface DaySummary {
   name: string;
@@ -116,14 +118,19 @@ export function FlipPack({ pack, flipped, animate, summary, colourOf, onAnimated
     if (!flipped || !animate || !lift.current || !card.current || !shadow.current || !back.current) return;
     const anims: Animation[] = [];
     const A = (el: Element, k: Keyframe[], o: KeyframeAnimationOptions) => anims.push(el.animate(k, { fill: "both", ...o }));
+    // Safari draws any part of a turning card that swings behind the page's flat plane underneath the page,
+    // so half the pack vanishes mid-turn. Bring the pack forward by half its width for the turn (so no part
+    // goes behind), and shrink it by the same amount the perspective enlarges it, so it looks the same size.
+    const d = Math.ceil(card.current.offsetWidth / 2) + 8;
+    const fwd = `translateZ(${d}px) scale(${((PERSPECTIVE - d) / PERSPECTIVE).toFixed(4)})`;
     // One continuous motion: the pack rises and comes back down on its own curve while it turns over on another,
     // so nothing stops and starts. The label is already on the back, so it turns into view with the foil.
     A(lift.current, [
-      { transform: "translateY(0) rotateX(0) scale(1)", easing: "cubic-bezier(.33,0,.2,1)" },
-      { transform: "translateY(-22px) rotateX(6deg) scale(1.05)", offset: 0.42, easing: "cubic-bezier(.45,0,.35,1)" },
-      { transform: "translateY(0) rotateX(0) scale(1)", offset: 0.9, easing: "cubic-bezier(.3,0,.3,1)" },
-      { transform: "translateY(1px) rotateX(0) scale(.995)", offset: 0.95 },
-      { transform: "translateY(0) rotateX(0) scale(1)" },
+      { transform: `${fwd} translateY(0) rotateX(0) scale(1)`, easing: "cubic-bezier(.33,0,.2,1)" },
+      { transform: `${fwd} translateY(-22px) rotateX(6deg) scale(1.05)`, offset: 0.42, easing: "cubic-bezier(.45,0,.35,1)" },
+      { transform: `${fwd} translateY(0) rotateX(0) scale(1)`, offset: 0.9, easing: "cubic-bezier(.3,0,.3,1)" },
+      { transform: `${fwd} translateY(1px) rotateX(0) scale(.995)`, offset: 0.95 },
+      { transform: `${fwd} translateY(0) rotateX(0) scale(1)` },
     ], { duration: FLIP_MS });
     // A single ease-in-out turn, fastest when edge-on, with a small overshoot as it lands
     A(card.current, [
@@ -164,16 +171,16 @@ export function FlipPack({ pack, flipped, animate, summary, colourOf, onAnimated
   const size: LabelSize = room >= 250 ? "full" : room >= 150 ? "medium" : "small";
 
   return (
-    <div className="relative" style={{ perspective: 900 }}>
+    <div className="relative" style={{ perspective: PERSPECTIVE }}>
       <div ref={shadow} aria-hidden="true" className="absolute inset-x-[8%] -bottom-2.5 h-[22px] rounded-[50%] bg-[rgba(30,27,46,.14)] blur-[8px]" style={{ opacity: flipped ? 1 : 0 }} />
       <div ref={lift} className="relative" style={{ transformStyle: "preserve-3d" }}>
       <div ref={card} className="relative" style={{ transformStyle: "preserve-3d", transform: flipped && !animate ? "rotateY(180deg)" : undefined }}>
-        <div style={{ backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" }} aria-hidden={flipped}>
+        <div style={{ transform: "translateZ(0.5px)", backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" }} aria-hidden={flipped}>
           <Pack {...pack} onLayout={onLayout} />
         </div>
         {flipped && layout && (
           <div ref={back} className="absolute inset-0" role="img" aria-label={`All popped. ${summary.items.length} of ${summary.items.length} taken today.`}
-            style={{ transform: "rotateY(180deg)", backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" }}>
+            style={{ transform: "rotateY(180deg) translateZ(0.5px)", backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" }}>
             <div style={{ transform: "scaleX(-1)" }}><Pack {...pack} blank /></div>
             <div className="absolute" style={{ left: area.left + inset, top: area.top + inset, width: area.width - 2 * inset, height: room }}>
               <Label s={summary} colourOf={colourOf} size={size} />
