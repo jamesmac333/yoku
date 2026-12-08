@@ -3,7 +3,7 @@ import {
   DEFAULT_SETTINGS, type Completion, type DayPack, type Level, type PackItem, type PayPeriod,
   type PopResult, type Recommendation, type ScheduledOneOff, type Settings, type Task, type TodayView, type User,
 } from "../src/shared/model.ts";
-import { addDays, appDate, calibrateGoal, daysBetween, dueScore, isDue, pointsFor, POINTS, recommendRank, rewardFor, shareOf, tidySplit, TIMES_PER_WEEK, treatPrice, weightsForSplit } from "../src/shared/rules.ts";
+import { addDays, appDate, weekdayOf, calibrateGoal, daysBetween, dueScore, isDue, pointsFor, POINTS, recommendRank, rewardFor, shareOf, tidySplit, TIMES_PER_WEEK, treatPrice, weightsForSplit } from "../src/shared/rules.ts";
 import type { Store } from "./store.ts";
 import { BadInput } from "./validate.ts";
 import type { DayTotals, Energy, MonthTotals, ShopView, SplitCheck, SplitView, Treat, TreatIcon, TreatTicket, TreatTier } from "../src/shared/model.ts";
@@ -109,7 +109,9 @@ export class Yoku {
   async todayView(): Promise<TodayView> {
     const s = await this.settings();
     const date = this.today(s);
-    const pack = (await this.store.get<DayPack>(P.day(this.uid, date))) || emptyPack(date);
+    let pack = (await this.store.get<DayPack>(P.day(this.uid, date))) || emptyPack(date);
+    // First look at a new day: your usuals are already in the morning pick, ready to keep or tap out
+    if (!pack.confirmed && !pack.usualsSeeded) pack = await this.seedUsuals(date, pack.energy);
     const todays = await this.completionsOn(date);
     const pointsToday = todays.reduce((sum, c) => sum + c.points, 0);
     const goalPoints = s.goalEnabled ? s.goalPoints : null;
@@ -121,7 +123,44 @@ export class Yoku {
     }
     const balance = await this.balance();
     const splitCheck = s.personalOn && s.householdOn ? await this.splitCheck(s) : null;
-    return { date, pack, pointsToday, balance, goalPoints, goalReached: goalPoints !== null && pointsToday >= goalPoints, goalProposal, splitCheck };
+    const usualSuggestion = pack.confirmed ? null : await this.usualSuggestion(date);
+    return { date, pack, pointsToday, balance, goalPoints, goalReached: goalPoints !== null && pointsToday >= goalPoints, goalProposal, splitCheck, usualSuggestion };
+  }
+
+  // ---------- usuals: tasks put in your morning pick for you on chosen days
+
+  /** Today's usuals: due on this weekday, not archived; on a low day only the ones marked for tough days */
+  private async usualsFor(date: string, energy: Energy | undefined): Promise<Task[]> {
+    const day = weekdayOf(date);
+    const tasks = (await this.store.list<Task>(P.tasks(this.uid))).filter((t) => !t.archived && t.usualDays?.includes(day));
+    return energy === "low" ? tasks.filter((t) => t.usualTough) : tasks;
+  }
+
+  /** Put today's usuals in the morning pick, once a day */
+  private async seedUsuals(date: string, energy: Energy | undefined): Promise<DayPack> {
+    const usuals = await this.usualsFor(date, energy);
+    const saved = await this.store.update<DayPack>(P.day(this.uid, date), (cur) => {
+      const pack = cur || emptyPack(date);
+      if (pack.confirmed || pack.usualsSeeded) return pack;
+      const items = usuals
+        .filter((t) => !pack.items.some((i) => i.taskId === t.id))
+        .slice(0, Math.max(0, MAX_POCKETS - pack.items.length))
+        .map((t): PackItem => ({ id: newId(), taskId: t.id, name: t.name, side: t.side, groupId: t.groupId, level: t.level, oneOff: false, completionId: null, round: 1, usual: true }));
+      return { ...pack, items: [...pack.items, ...items], usualsSeeded: true };
+    });
+    return saved || emptyPack(date);
+  }
+
+  /** A task in your pack each of the last 5 days that isn't a usual yet (and you haven't said no to): worth asking */
+  private async usualSuggestion(date: string): Promise<{ taskId: string; name: string } | null> {
+    const days = await Promise.all([1, 2, 3, 4, 5].map((n) => this.store.get<DayPack>(P.day(this.uid, addDays(date, -n)))));
+    if (days.some((d) => !d)) return null;
+    const ids = days.map((d) => new Set(d!.items.map((i) => i.taskId).filter(Boolean)));
+    const every = [...ids[0]].filter((id) => ids.every((set) => set.has(id))) as string[];
+    if (!every.length) return null;
+    const tasks = await this.store.list<Task>(P.tasks(this.uid));
+    const t = tasks.find((x) => every.includes(x.id) && !x.archived && !x.usualDays?.length && !x.usualDeclined);
+    return t ? { taskId: t.id, name: t.name } : null;
   }
 
   private async packItemFor(input: AddInput): Promise<PackItem> {
@@ -198,7 +237,9 @@ export class Yoku {
       const item = cur?.items.find((i) => i.id === itemId);
       if (!cur || !item) throw new NotFound("That pill isn't in today's pack.");
       if (item.completionId) throw new Conflict("Popped pills can't be removed. Use undo instead.");
-      return { ...cur, items: cur.items.filter((i) => i.id !== itemId) };
+      // A usual you take out stays out today, even if your energy changes
+      const usualsDropped = item.usual && item.taskId ? [...(cur.usualsDropped || []), item.taskId] : cur.usualsDropped;
+      return { ...cur, items: cur.items.filter((i) => i.id !== itemId), ...(usualsDropped ? { usualsDropped } : {}) };
     });
     return this.todayView();
   }
@@ -686,10 +727,28 @@ export class Yoku {
     return this.shop();
   }
 
-  /** Save how you feel today (picked on the morning screen or in Add) */
-  async setEnergy(energy: Energy): Promise<void> {
+  /**
+   * Save how you feel today (picked on the morning screen or in Add). Before the day is confirmed it also
+   * changes which usuals are in the pick: a low day keeps only the tough-day ones; steady or bright brings the rest back
+   * (apart from any you took out yourself).
+   */
+  async setEnergy(energy: Energy): Promise<TodayView> {
     const date = this.today(await this.settings());
-    await this.store.update<DayPack>(P.day(this.uid, date), (cur) => ({ ...(cur || emptyPack(date)), energy }));
+    const all = await this.usualsFor(date, undefined);
+    await this.store.update<DayPack>(P.day(this.uid, date), (cur) => {
+      const pack = { ...(cur || emptyPack(date)), energy };
+      if (pack.confirmed || !pack.usualsSeeded) return pack;
+      if (energy === "low") {
+        const tough = new Set(all.filter((t) => t.usualTough).map((t) => t.id));
+        return { ...pack, items: pack.items.filter((i) => !i.usual || i.completionId || (i.taskId && tough.has(i.taskId))) };
+      }
+      const back = all
+        .filter((t) => !pack.items.some((i) => i.taskId === t.id) && !pack.usualsDropped?.includes(t.id))
+        .slice(0, Math.max(0, MAX_POCKETS - pack.items.length))
+        .map((t): PackItem => ({ id: newId(), taskId: t.id, name: t.name, side: t.side, groupId: t.groupId, level: t.level, oneOff: false, completionId: null, round: 1, usual: true }));
+      return { ...pack, items: [...pack.items, ...back] };
+    });
+    return this.todayView();
   }
 
   /** The week to look back on: this one on Sunday, last one on the other days */

@@ -199,6 +199,7 @@ export function createApi(o: ApiOptions) {
     const t: Task = {
       id: newId(), side: v.side(b.side), groupId, name: v.text(b.name, "Task"), level: v.level(b.level),
       frequency: v.frequency(b.frequency), preferredDay: v.weekday(b.preferredDay), repeatable: b.repeatable === true,
+      usualDays: b.usualDays === undefined ? [] : v.usualDays(b.usualDays), usualTough: b.usualTough === true,
       archived: false, priceCents: null, memberId: uid, lastDone: null, createdAt: now(), updatedAt: now(),
     };
     await o.store.set(`${tasksCol(uid)}/${t.id}`, t);
@@ -218,6 +219,9 @@ export function createApi(o: ApiOptions) {
     if ("preferredDay" in b) next.preferredDay = v.weekday(b.preferredDay);
     if ("repeatable" in b) next.repeatable = b.repeatable === true;
     if ("archived" in b) next.archived = b.archived === true;
+    if ("usualDays" in b) next.usualDays = v.usualDays(b.usualDays);
+    if ("usualTough" in b) next.usualTough = b.usualTough === true;
+    if ("usualDeclined" in b) next.usualDeclined = b.usualDeclined === true;
     if ("groupId" in b) {
       const gid = safeId(String(b.groupId));
       if (!(await o.store.get(`${groupsCol(uid)}/${gid}`))) throw new v.BadInput("That habit doesn't exist.");
@@ -286,8 +290,7 @@ export function createApi(o: ApiOptions) {
   api.put("/today/energy", wrap(async (req, res) => {
     const e = (req.body as { energy?: unknown })?.energy;
     if (e !== "low" && e !== "steady" && e !== "bright") throw new v.BadInput("Pick low, steady or bright.");
-    await yoku(req).setEnergy(e);
-    res.status(204).end();
+    res.json(await yoku(req).setEnergy(e));
   }));
   api.get("/recommendations", wrap(async (req, res) => res.json(await yoku(req).recommendations())));
 

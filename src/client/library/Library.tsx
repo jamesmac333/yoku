@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { LEVELS, type Group, type GroupStats, type Level, type Me, type Settings, type Side, type Task } from "../../shared/model.ts";
 import { earnsText, takesDay } from "../../shared/rules.ts";
+import { UsualsField } from "../components/UsualsField.tsx";
+import { UsualsSheet } from "../components/UsualsSheet.tsx";
 import { api, peek, remember } from "../api.ts";
 import { COLOUR, Pill } from "../components/Pill.tsx";
 import { Chip, PrimaryButton, TextButton, CloseIcon, PlusIcon } from "../components/ui.tsx";
@@ -34,6 +36,7 @@ export function Library({ me, nav }: { me: Me; nav: ReactNode }) {
   useEffect(() => { remember("/groups", groups); }, [groups]);
   useEffect(() => { remember("/tasks", tasks); }, [tasks]);
   const [open, setOpen] = useState<Open | null>(null);
+  const [usualsOpen, setUsualsOpen] = useState(false);
   const [showArchived, setShowArchived] = useState<Side | null>(null);
   const [error, setError] = useState("");
 
@@ -51,6 +54,19 @@ export function Library({ me, nav }: { me: Me; nav: ReactNode }) {
     <main className="mx-auto flex min-h-full max-w-[560px] flex-col gap-5 px-5 pb-32 pt-8 lg:max-w-[960px] lg:px-10 lg:pb-12 lg:pt-10">
       <h1 className="m-0 text-[36px] font-extrabold leading-none tracking-[-0.02em]">Library</h1>
       {error && <p role="alert" className="m-0 text-sm font-bold text-[#B4235A]">{error}</p>}
+      {tasks.some((t) => !t.archived) && (() => {
+        const usuals = tasks.filter((t) => !t.archived && t.usualDays?.length);
+        return (
+          <button type="button" onClick={() => setUsualsOpen(true)} className="flex items-center gap-3 rounded-[22px] border-0 bg-[#EEEAFF] p-4 text-left text-ink">
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-[17px] font-extrabold">Your usuals</span>
+              <span className="truncate text-[13px] font-semibold text-[#5B4BA8]">{usuals.length ? `${usuals.length} in your morning pick: ${usuals.map((t) => t.name).join(", ")}` : "Tasks already in your morning pick, on the days you choose"}</span>
+            </span>
+            <span className="flex-none rounded-full bg-ink px-3.5 py-2 text-[13px] font-extrabold text-white">{usuals.length ? "Edit" : "Set up"}</span>
+          </button>
+        );
+      })()}
+      {usualsOpen && <UsualsSheet tasks={tasks} groups={groups} onClose={() => setUsualsOpen(false)} onChanged={(t) => setTasks((all) => all.map((x) => (x.id === t.id ? t : x)))} />}
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-2 lg:items-start">
         {sides.map((side) => {
           const sec = SECTION[side];
@@ -358,7 +374,8 @@ function TaskRow({ task, colour, side, settings, open, groups, onToggle, onSave,
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex items-center gap-2.5 border-0 bg-transparent p-0 text-left text-ink">
         <Pill level={task.level} colour={colour} width={52} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-[15px] font-extrabold">{task.name}{task.repeatable ? " ↻" : ""}</span>
+          <span className="flex items-center gap-1.5 text-[15px] font-extrabold">{task.name}{task.repeatable ? " ↻" : ""}
+            {task.usualDays?.length ? <span className="rounded-full bg-[#EEEAFF] px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.04em] text-[#5B4BA8]">Usual</span> : null}</span>
           <span className="text-xs font-semibold text-quiet">
             {LEVELS[task.level]} · {valueText(task, settings)} · {FREQ_LABEL[task.frequency]}{task.preferredDay !== null ? ` · ${DAYS[task.preferredDay]}` : ""}
           </span>
@@ -387,6 +404,7 @@ function TaskRow({ task, colour, side, settings, open, groups, onToggle, onSave,
               <span className="text-xs font-medium text-quiet">Pops straight back up after you pop it</span></span>
             <input type="checkbox" checked={task.repeatable} onChange={(e) => onSave({ repeatable: e.target.checked })} className="h-6 w-6 accent-[#1E1B2E]" />
           </label>
+          <UsualsField compact days={task.usualDays ?? []} tough={!!task.usualTough} onChange={(usualDays, usualTough) => onSave({ usualDays, usualTough })} />
           <div className="flex items-center justify-between">
             <TextButton quiet onClick={onRemove}>Remove task</TextButton>
             <button type="button" onClick={onToggle} className="rounded-full border-0 bg-ink px-4 py-2 text-[13px] font-extrabold text-white">Done</button>

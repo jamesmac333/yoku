@@ -126,10 +126,15 @@ html[data-section="you"] main { --color-quiet: #625a7d; }
 @media (prefers-reduced-motion: reduce) { .added-pop { animation: none; } }
 
 /* A one-off just added: a soft lilac glow that breathes a few times, then settles to a ring */
-@keyframes pack-fresh { 0%, 100% { box-shadow: 0 0 0 3px #bfa9ee, 0 0 14px 4px rgba(191,169,238,.55); } 50% { box-shadow: 0 0 0 3px #bfa9ee, 0 0 26px 10px rgba(191,169,238,.85); } }
-.pack-fresh { border-radius: 18px; background: rgba(255,255,255,.7); animation: pack-fresh 1.6s ease-in-out 4; box-shadow: 0 0 0 3px #bfa9ee; }
-.pack-fresh-tag { animation: added-pop .35s cubic-bezier(.3,1.4,.5,1) both; }
-@media (prefers-reduced-motion: reduce) { .pack-fresh, .pack-fresh-tag { animation: none; } }
+/* A pill just added: drops into its pocket, glows softly a few times, and its "New" tag fades after a while */
+@keyframes pill-drop { 0% { transform: translateY(-18px) scale(.7); opacity: 0; } 60% { transform: translateY(2px) scale(1.06); opacity: 1; } 80% { transform: translateY(-1px) scale(.98); } 100% { transform: none; } }
+@keyframes fresh-halo { 0%, 100% { opacity: .25; transform: scale(.85); } 50% { opacity: .9; transform: scale(1.12); } }
+@keyframes fresh-tag-out { to { opacity: 0; transform: scale(.8); } }
+.pack-fresh-pill { position: relative; display: inline-flex; animation: pill-drop .55s cubic-bezier(.3,1.2,.5,1) both; }
+.pack-fresh-pill::before { content: ""; position: absolute; inset: -16px -12px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(170,145,235,.85), rgba(170,145,235,0)); opacity: 0; animation: fresh-halo 1.6s ease-in-out .35s 4; }
+.pack-fresh-tag { animation: added-pop .35s cubic-bezier(.3,1.4,.5,1) both, fresh-tag-out .4s ease-in 7.2s forwards; }
+@media (prefers-reduced-motion: reduce) { .pack-fresh-pill, .pack-fresh-pill::before { animation: none; } .pack-fresh-pill::before { opacity: .5; } .pack-fresh-tag { animation: none; } }
 
 /* Treat shop: a jar wobbles when it goes in the basket; the receipt prints out of the till */
 @keyframes shop-wobble { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-7deg) translateY(-3px); } 55% { transform: rotate(5deg); } 80% { transform: rotate(-2deg); } }

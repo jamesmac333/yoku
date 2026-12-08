@@ -273,15 +273,16 @@ function Cell({ item, colour, reward, highlighted, fresh, onPop, onHold, label }
       type="button" role="listitem"
       aria-label={popped ? `Popped: ${item.name}` : label ?? `Pop ${item.name}`}
       aria-disabled={popped}
-      className={`pack-cell relative flex h-full w-full select-none flex-col items-center gap-1.5 border-0 bg-transparent px-1 pt-3 font-[inherit] ${reward ? "pack-cell--pop" : ""} ${fresh && !popped ? "pack-fresh" : ""}`}
+      className={`pack-cell relative flex h-full w-full select-none flex-col items-center gap-1.5 border-0 bg-transparent px-1 pt-3 font-[inherit] ${reward ? "pack-cell--pop" : ""}`}
       style={highlighted ? { boxShadow: "inset 0 0 0 3px #1E1B2E", borderRadius: 18, background: "rgba(255,255,255,.55)" } : undefined}
       onPointerDown={start} onPointerUp={cancel} onPointerLeave={cancel} onPointerCancel={cancel}
       onContextMenu={(e) => { e.preventDefault(); if (!popped) onHold(item); }}
       onKeyDown={(e) => { if ((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu") { e.preventDefault(); if (!popped) onHold(item); } }}
       onClick={() => { if (held.current) { held.current = false; return; } if (!popped) onPop(item); }}
     >
-      {fresh && !popped && <span aria-hidden="true" className="pack-fresh-tag absolute -top-1.5 left-1/2 z-10 -translate-x-1/2 rounded-full bg-ink px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.06em] text-white">New</span>}
-      {popped ? <Popped level={item.level} seed={item.id} /> : <Pocket level={item.level} colour={colour} />}
+      {/* Just added: the pill drops into its pocket with a soft glow behind it, and a small "New" tag in the corner */}
+      {fresh && !popped && <span aria-hidden="true" className="pack-fresh-tag absolute right-1.5 top-1.5 z-10 rounded-full bg-[#8A6FE0] px-1.5 py-[3px] text-[9px] font-extrabold uppercase leading-none tracking-[0.06em] text-white">New</span>}
+      {popped ? <Popped level={item.level} seed={item.id} /> : fresh ? <span className="pack-fresh-pill"><span className="relative z-[1]"><Pocket level={item.level} colour={colour} /></span></span> : <Pocket level={item.level} colour={colour} />}
       <span className="line-clamp-2 text-center text-[13px] leading-tight" style={{ fontWeight: popped ? 700 : 800, color: popped ? "#666975" : "#1E1B2E" }}>
         {item.name}{item.round > 1 ? ` ×${item.round}` : ""}
       </span>

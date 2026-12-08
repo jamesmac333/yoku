@@ -72,7 +72,8 @@ export const api = {
   addToToday: (items: AddItem[]) => call<TodayView>("POST", "/today/items", { items }),
   removeFromToday: (itemId: string) => call<TodayView>("DELETE", `/today/items/${itemId}`),
   scheduled: () => call<ScheduledOneOff[]>("GET", "/scheduled"),
-  setEnergy: (energy: Energy) => call<void>("PUT", "/today/energy", { energy }),
+  /** Saves how you feel; before the day is confirmed it can change which usuals are in the pick */
+  setEnergy: (energy: Energy) => call<TodayView>("PUT", "/today/energy", { energy }),
   weekWrap: () => call<WeekWrap>("GET", "/stats/week"),
   shop: () => call<ShopView>("GET", "/shop"),
   stockTreat: (t: Pick<Treat, "name" | "tier" | "nudge" | "icon" | "colour">) => call<ShopView>("POST", "/shop/treats", t),
